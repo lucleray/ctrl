@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { HARNESSES, type GatewayCredits, type GatewayHarnessStatus, type GatewayKeyView, type GatewayView } from "../shared/types"
+import { HARNESSES, type GatewayHarnessStatus, type GatewayKeyView, type GatewayView } from "../shared/types"
 import { Icon } from "./icons"
 import { Toggle } from "./Toggle"
 
@@ -10,24 +10,11 @@ const open = (url: string) => void window.ctrl.openExternal(url)
 
 const DOTS: Record<GatewayHarnessStatus["state"], string> = { off: "disabled", on: "connected", pending: "pending", error: "failed" }
 
-function harnessText(harness: string, status: GatewayHarnessStatus): string {
-  switch (status.state) {
-    case "on":
-      return harness === "fx" ? "Uses the active key: new sessions, and open ones once restarted" : "Uses the active key"
-    case "pending":
-      return status.detail ? `Waiting: ${status.detail}` : "Setting up…"
-    case "error":
-      return status.detail ?? "Couldn't set it up"
-    default:
-      return "Uses its own login"
-  }
-}
-
-function creditsText(credits?: GatewayCredits) {
-  if (!credits) return "Checking balance…"
-  if ("error" in credits) return credits.error
-  const n = Number(credits.balance)
-  return `$${Number.isFinite(n) ? n.toFixed(2) : credits.balance} left`
+/** Shown only when a harness isn't using the key yet: green is enough when it is. */
+function harnessProblem(status: GatewayHarnessStatus): string | null {
+  if (status.state === "pending") return status.detail ? `Waiting: ${status.detail}` : "Setting up…"
+  if (status.state === "error") return status.detail ?? "Couldn't set it up"
+  return null
 }
 
 /** Name and key of a new key. The key is checked with AI Gateway before it's saved. */
@@ -120,9 +107,10 @@ function KeyRow({ k, active }: { k: GatewayKeyView; active: boolean }) {
               {k.label} {active && <span className="pill">Active</span>}
             </div>
           )}
-          <div className={`setting-desc${failed ? " mcp-error" : ""}`}>
-            <code>…{k.last4}</code> · {creditsText(k.credits)}
+          <div className="setting-desc">
+            <code>…{k.last4}</code>
           </div>
+          {failed && <div className="setting-desc mcp-error">{(k.credits as { error: string }).error}</div>}
         </div>
       </div>
       <div className="mcp-actions">
@@ -171,22 +159,30 @@ export function GatewaySettings({ gateway }: { gateway: GatewayView }) {
           </div>
           <Toggle on={gateway.enabled && !none} disabled={none} onChange={(on) => void window.ctrl.setGatewayEnabled(on)} />
         </div>
-        {gateway.enabled &&
-          !none &&
-          HARNESSES.map((h) => {
-            const status = gateway.harnesses[h.id]
-            return (
-              <div key={h.id} className="setting setting-indent">
-                <div className="mcp-name">
-                  <span className={`mcp-dot ${DOTS[status.state]}`} />
-                  <div>
-                    <div className="setting-title">{h.name}</div>
-                    <div className={`setting-desc adapter-status ${DOTS[status.state]}`}>{harnessText(h.id, status)}</div>
-                  </div>
-                </div>
+        {gateway.enabled && !none && (
+          <div className="setting setting-indent">
+            <div style={{ minWidth: 0 }}>
+              <div className="tool-harnesses">
+                {HARNESSES.map((h) => (
+                  <span key={h.id} className="tool-harness" title={harnessProblem(gateway.harnesses[h.id]) ?? undefined}>
+                    <span className={`mcp-dot ${DOTS[gateway.harnesses[h.id].state]}`} />
+                    <span>{h.name}</span>
+                  </span>
+                ))}
               </div>
-            )
-          })}
+              {HARNESSES.map((h) => {
+                const problem = harnessProblem(gateway.harnesses[h.id])
+                return (
+                  problem && (
+                    <div key={h.id} className={`setting-desc adapter-status ${DOTS[gateway.harnesses[h.id].state]}`}>
+                      {h.name}: {problem}
+                    </div>
+                  )
+                )
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       <h3 className="settings-subhead">Keys</h3>

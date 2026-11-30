@@ -322,10 +322,11 @@ where it lives.
   under them: a made-up session drawn with the current settings, the chat one with the real chat components
   (`src/renderer/AppearancePreview.tsx`). No harness-specific setting: the TUI keeps its own config's theme
 - AI Gateway: Vercel AI Gateway API keys, pasted with a name (link to create one on vercel.com), checked with AI
-  Gateway's `/v1/credits` before they're saved, each listed with its last 4 characters and balance. One is
+  Gateway's `/v1/credits` before they're saved (and again when the page opens: a red dot and the reason when AI
+  Gateway refuses one), each listed with its last 4 characters. One is
   active ("Use" switches, rename, remove with a confirm click). "Use AI Gateway for every session" (on with the
   first key) makes every harness send its model requests through AI Gateway with the active key, whatever login it
-  has on its own, with a status per harness. Keys are kept encrypted in `ai-gateway.json` (0600) with Electron's
+  has on its own, with a dot per harness (the reason only when one isn't using it yet). Keys are kept encrypted in `ai-gateway.json` (0600) with Electron's
   safeStorage, whose key is in the macOS Keychain (`src/main/gateway/service.ts`, `src/renderer/GatewaySettings.tsx`).
   opencode gets the key as one of its own credentials; fx runs in host-managed auth mode against a local relay on
   127.0.0.1 that adds the key, behind a secret made at each launch (`src/main/gateway/relay.ts`, [HARNESSES.md](HARNESSES.md))
