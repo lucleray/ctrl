@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { HARNESSES, type GatewayHarnessStatus, type GatewayKeyView, type GatewayView } from "../shared/types"
+import { HARNESSES, type GatewayKeyView, type GatewayView } from "../shared/types"
 import { Icon } from "./icons"
 import { Toggle } from "./Toggle"
 
@@ -7,15 +7,6 @@ import { Toggle } from "./Toggle"
 export const CREATE_KEY_URL = "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal"
 
 const open = (url: string) => void window.ctrl.openExternal(url)
-
-const DOTS: Record<GatewayHarnessStatus["state"], string> = { off: "disabled", on: "connected", pending: "pending", error: "failed" }
-
-/** Shown only when a harness isn't using the key yet: green is enough when it is. */
-function harnessProblem(status: GatewayHarnessStatus): string | null {
-  if (status.state === "pending") return status.detail ? `Waiting: ${status.detail}` : "Setting up…"
-  if (status.state === "error") return status.detail ?? "Couldn't set it up"
-  return null
-}
 
 /** Name and key of a new key. The key is checked with AI Gateway before it's saved. */
 function KeyEditor({ count, onDone }: { count: number; onDone(): void }) {
@@ -148,41 +139,29 @@ export function GatewaySettings({ gateway }: { gateway: GatewayView }) {
       <div className="settings-card">
         <div className="setting">
           <div>
-            <div className="setting-title">Use AI Gateway for every session</div>
+            <div className="setting-title">Use for all sessions</div>
             <div className="setting-desc">
-              Sessions send their model requests through{" "}
+              Every agent goes through{" "}
               <a href="https://vercel.com/ai-gateway" onClick={(e) => (e.preventDefault(), open(e.currentTarget.href))}>
                 Vercel AI Gateway
               </a>{" "}
-              with the active key, whichever harness runs them. Off: each harness uses its own login.
+              with the active key.
             </div>
           </div>
           <Toggle on={gateway.enabled && !none} disabled={none} onChange={(on) => void window.ctrl.setGatewayEnabled(on)} />
         </div>
-        {gateway.enabled && !none && (
-          <div className="setting setting-indent">
-            <div style={{ minWidth: 0 }}>
-              <div className="tool-harnesses">
-                {HARNESSES.map((h) => (
-                  <span key={h.id} className="tool-harness" title={harnessProblem(gateway.harnesses[h.id]) ?? undefined}>
-                    <span className={`mcp-dot ${DOTS[gateway.harnesses[h.id].state]}`} />
-                    <span>{h.name}</span>
-                  </span>
-                ))}
-              </div>
-              {HARNESSES.map((h) => {
-                const problem = harnessProblem(gateway.harnesses[h.id])
-                return (
-                  problem && (
-                    <div key={h.id} className={`setting-desc adapter-status ${DOTS[gateway.harnesses[h.id].state]}`}>
-                      {h.name}: {problem}
-                    </div>
-                  )
-                )
-              })}
-            </div>
-          </div>
-        )}
+        {gateway.enabled &&
+          !none &&
+          HARNESSES.map(
+            (h) =>
+              gateway.harnesses[h.id].state === "error" && (
+                <div key={h.id} className="setting setting-indent">
+                  <div className="setting-desc mcp-error">
+                    {h.name} can't use AI Gateway: {gateway.harnesses[h.id].detail ?? "something went wrong"}
+                  </div>
+                </div>
+              ),
+          )}
       </div>
 
       <h3 className="settings-subhead">Keys</h3>
