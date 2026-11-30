@@ -17,7 +17,7 @@ import type { ChatAttachment, ChatStats, Harness, ModelChoices, ModelRef, Runnin
 import { flushDraft, readDraft, writeDraft } from "./drafts"
 import { age } from "./format"
 import { Icon } from "./icons"
-import { FavoriteStar, keyOf, ModelPopover, nextRef } from "./ModelPicker"
+import { currentKey, keyOf, ModelPopover, nextRef, onKey } from "./ModelPicker"
 
 /**
  * opencode sessions as a chat, like remote control's phone view (src/remote/client.ts), for Settings →
@@ -1042,6 +1042,8 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
   const [model, setModel] = useState<ModelRef | null>(null)
   const [choices, setChoices] = useState<ModelChoices | null>(null)
   const [open, setOpen] = useState(false)
+  /** A key picked in the options whose models are listed to pick from (it doesn't have the current one) */
+  const [scope, setScope] = useState<string | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -1058,15 +1060,26 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
 
   useEffect(() => {
     let live = true
-    void window.ctrl.listModels(harness, directory).then((c) => live && setChoices(c), () => {})
+    const load = () => void window.ctrl.listModels(harness, directory).then((c) => live && setChoices(c), () => {})
+    load()
+    // Adding, renaming or removing an AI Gateway key changes the list.
+    let seen = ""
+    const off = window.ctrl.onState(({ gateway: g }) => {
+      const sig = `${g.enabled}|${g.keys.map((k) => `${k.id}:${k.label}`)}|${g.keysInOpencode}`
+      if (seen && sig !== seen) load()
+      seen = sig
+    })
     return () => {
       live = false
+      off()
     }
   }, [harness, directory])
 
   const current = model && choices?.models.find((m) => keyOf(m) === keyOf(model))
+  const key = currentKey(model, choices)
   const pick = (m: ModelRef, exact?: boolean) => {
     setOpen(false)
+    setScope(null)
     if (!choices) return
     const ref = nextRef(m, model, choices, exact)
     setModel(ref)
@@ -1079,6 +1092,18 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
     setModel(ref)
     void window.ctrl.chatSetModel(sessionID, ref)
   }
+  /** Same model and variant through another key, or that key's list when it doesn't have the model. */
+  const switchKey = (providerID: string) => {
+    if (!model || !choices) return
+    const ref = onKey(model, providerID, choices)
+    if (!ref) {
+      setScope(providerID)
+      return setOpen(true)
+    }
+    setModel(ref)
+    void window.ctrl.chatSetModel(sessionID, ref)
+    onPicked()
+  }
 
   return (
     <>
@@ -1090,7 +1115,6 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
         onClick={() => setOpen((o) => !o)}
       >
         <span className="chat-model-name">{current?.name ?? model?.id ?? "Model"}</span>
-        {current && choices?.byKey && choices.providers.length > 1 && <span className="chat-model-key">{current.providerName}</span>}
         <Icon name="chevron-down" />
       </button>
       {current && current.variants.length > 0 && (
@@ -1104,16 +1128,22 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
           }}
         />
       )}
-      {current && model && <FavoriteStar value={{ ...model, variant: model.variant && current.variants.includes(model.variant) ? model.variant : undefined }} />}
+      {key && choices && (
+        <SessionOptions
+          sections={[{ title: "AI Gateway key", options: choices.providers.map((p) => ({ id: p.id, label: p.name })), value: key.id, onChange: switchKey }]}
+        />
+      )}
       {open && choices && trigger.current && (
         <ModelPopover
           anchor={trigger.current}
           align="right"
           choices={choices}
           value={model}
+          scope={scope}
           onPick={pick}
           onClose={() => {
             setOpen(false)
+            setScope(null)
             onPicked()
           }}
         />
@@ -1304,6 +1334,75 @@ function Stats({ sessionID, running, activity }: { sessionID: string; running: b
 }
 
 /** The model's variants, in a small menu that opens upward (the composer sits at the bottom). */
+type OptionSection = { title: string; options: { id: string; label: string }[]; value: string; onChange(id: string): void }
+
+/** The session's other options, behind one button next to the model: for now the AI Gateway key, with 2+ keys. */
+function SessionOptions({ sections }: { sections: OptionSection[] }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const flat = sections.flatMap((s) => s.options.map((o) => ({ section: s, option: o })))
+  const [active, setActive] = useState(0)
+
+  useEffect(() => {
+    if (!open) return
+    setActive(Math.max(0, flat.findIndex((x) => x.section.value === x.option.id)))
+    const down = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
+    document.addEventListener("mousedown", down)
+    window.addEventListener("blur", () => setOpen(false), { once: true })
+    return () => document.removeEventListener("mousedown", down)
+  }, [open])
+
+  const pick = (i: number) => {
+    setOpen(false)
+    const x = flat[i]
+    if (x && x.option.id !== x.section.value) x.section.onChange(x.option.id)
+  }
+
+  return (
+    <div
+      className="chat-variant-wrap"
+      ref={root}
+      onKeyDown={(e) => {
+        if (!open) return
+        e.stopPropagation()
+        if (e.key === "Escape") (e.preventDefault(), setOpen(false))
+        else if (e.key === "ArrowDown") (e.preventDefault(), setActive((a) => Math.min(flat.length - 1, a + 1)))
+        else if (e.key === "ArrowUp") (e.preventDefault(), setActive((a) => Math.max(0, a - 1)))
+        else if (e.key === "Enter") (e.preventDefault(), pick(active))
+      }}
+    >
+      <button className={`chat-variant chat-options${open ? " open" : ""}`} title="Session options" onClick={() => setOpen((o) => !o)}>
+        <Icon name="sliders" />
+      </button>
+      {open && (
+        <div className="chat-variant-menu" role="listbox">
+          {sections.map((s) => (
+            <div key={s.title}>
+              <div className="chat-variant-heading">{s.title}</div>
+              {s.options.map((o) => {
+                const i = flat.findIndex((x) => x.section === s && x.option === o)
+                return (
+                  <div
+                    key={o.id}
+                    role="option"
+                    aria-selected={o.id === s.value}
+                    className={`chat-variant-option${i === active ? " active" : ""}`}
+                    onMouseMove={() => setActive(i)}
+                    onClick={() => pick(i)}
+                  >
+                    <span className="chat-variant-check">{o.id === s.value && <Icon name="check" />}</span>
+                    {o.label}
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function VariantMenu({ variants, value, onChange }: { variants: string[]; value?: string; onChange(v: string | undefined): void }) {
   const [open, setOpen] = useState(false)
   const options = [undefined, ...variants]

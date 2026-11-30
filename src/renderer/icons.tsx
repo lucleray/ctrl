@@ -16,6 +16,7 @@ const paths: Record<string, string> = {
   reset: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5",
   trash: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6",
   check: "M20 6 9 17l-5-5",
+  sliders: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
   star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z",
   download: "M12 3v12M7 10l5 5 5-5M5 21h14",
   plus: "M12 5v14M5 12h14",

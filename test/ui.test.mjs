@@ -26,6 +26,7 @@ const ctrl = {
   onChatPending: () => () => {},
   onChatInbox: () => () => {},
   onChatModelChanged: () => () => {},
+  onState: () => () => {},
   setDraft: (id, text) => void ctrl.calls.push(["setDraft", id, text]),
 }
 

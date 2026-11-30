@@ -123,6 +123,7 @@ export class GatewayService {
       active: this.data.active,
       storage: this.storageError,
       keys: this.data.keys.map(({ id, label, last4, addedAt }) => ({ id, label, last4, addedAt, credits: this.credits.get(id) })),
+      keysInOpencode: Object.keys(this.data.keyCredentials ?? {}),
       harnesses: {
         opencode: on ? this.opencodeStatus : OFF,
         fx: !on ? OFF : relay ? { state: "on" } : { state: "error", detail: "ctrl's local relay isn't running" },
@@ -371,6 +372,7 @@ export class GatewayService {
     }
     this.data.keyCredentials = creds
     this.save()
+    this.deps.onChange()
   }
 
   private async applyActive(api: OpencodeCredentials, want: StoredKey | undefined) {

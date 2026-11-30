@@ -16,10 +16,9 @@ type Props = {
 }
 
 type Row =
-  | { kind: "provider"; key: string; label: string; count: number }
-  | { kind: "vendor"; key: string; label: string }
+  | { kind: "heading"; key: string; label: string }
   | { kind: "model"; key: string; model: ModelOption }
-  /** model: where it resolves in the current tab; unset when this key doesn't have it. n: its ⌘ number */
+  /** model: where it resolves for the current key; unset when that key doesn't have it. n: its ⌘ number */
   | { kind: "favorite"; key: string; favorite: FavoriteModel; model?: ModelOption; n: number }
 
 /** "Opus 5.5 · fast": a favorite's label. */
@@ -39,26 +38,41 @@ export function nextRef(m: ModelRef, current: ModelRef | null, choices: ModelCho
   return { providerID: m.providerID, id: m.id, ...(variant ? { variant } : {}) }
 }
 
-/** ☆ for the current model + variant, next to the variant buttons. */
-export function FavoriteStar({ value }: { value: ModelRef }) {
-  const { has, toggle } = useFavorites()
-  const f = { id: value.id, ...(value.variant ? { variant: value.variant } : {}) }
-  const on = has(f)
-  return (
-    <button
-      className={`icon-btn model-fav-toggle ${on ? "on" : ""}`}
-      title={on ? "Remove from favorites" : "Add this model and variant to favorites (⌘1–9 in the model list)"}
-      onClick={() => toggle(f)}
-    >
-      <Icon name="star" />
-    </button>
-  )
+/** The same model and variant through another key; null when that key doesn't list the model. */
+export function onKey(value: ModelRef, providerID: string, choices: ModelChoices): ModelRef | null {
+  const m = choices.models.find((x) => x.providerID === providerID && x.id === value.id)
+  return m ? nextRef({ providerID, id: m.id }, value, choices) : null
 }
+
+/** The key a session's model goes through, when models come per AI Gateway key and there's more than one. */
+export function currentKey(value: ModelRef | null, choices: ModelChoices | null) {
+  if (!choices?.byKey || choices.providers.length < 2) return null
+  return choices.providers.find((p) => p.id === value?.providerID) ?? choices.providers[0]
+}
+
+const VENDORS: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  google: "Google",
+  xai: "xAI",
+  meta: "Meta",
+  mistral: "Mistral",
+  deepseek: "DeepSeek",
+  alibaba: "Alibaba",
+  moonshotai: "Moonshot AI",
+  zai: "Z.ai",
+  vmc: "Your team's virtual models",
+  private: "Your team's private models",
+  router: "Routers",
+}
+const vendorName = (v: string) => VENDORS[v] ?? v.charAt(0).toUpperCase() + v.slice(1)
 
 export function ModelPicker({ choices, error, value, onChange, enabled, fallback }: Props) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const current = value && choices?.models.find((m) => keyOf(m) === keyOf(value))
+  const key = currentKey(value, choices)
+  const [scope, setScope] = useState<string | null>(null)
 
   return (
     <>
@@ -74,9 +88,7 @@ export function ModelPicker({ choices, error, value, onChange, enabled, fallback
           ) : enabled && value ? (
             <>
               <span className="model-trigger-name">{current?.name ?? value.id}</span>
-              <span className="model-trigger-provider">
-                {current ? (value.variant ? `${current.providerName} · ${value.variant}` : current.providerName) : `${value.providerID} · unavailable`}
-              </span>
+              <span className="model-trigger-provider">{current ? current.providerName : `${value.providerID} · unavailable`}</span>
             </>
           ) : (
             <>
@@ -92,16 +104,41 @@ export function ModelPicker({ choices, error, value, onChange, enabled, fallback
           anchor={trigger.current!}
           choices={choices}
           value={value}
+          scope={scope}
           onPick={(m, exact) => {
             setOpen(false)
+            setScope(null)
             onChange(nextRef(m, value, choices, exact))
             trigger.current?.focus()
           }}
           onClose={() => {
             setOpen(false)
+            setScope(null)
             trigger.current?.focus()
           }}
         />
+      )}
+      {enabled && value && key && choices && (
+        <div className="model-variant">
+          <span className="model-variant-label">Key</span>
+          <div className="segmented">
+            {choices.providers.map((p) => (
+              <button
+                key={p.id}
+                className={p.id === key.id ? "on" : ""}
+                onClick={() => {
+                  const next = onKey(value, p.id, choices)
+                  if (next) return onChange(next)
+                  // That key doesn't list this model: pick one of its own.
+                  setScope(p.id)
+                  setOpen(true)
+                }}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {enabled && value && current && current.variants.length > 0 && (
         <div className="model-variant">
@@ -118,7 +155,6 @@ export function ModelPicker({ choices, error, value, onChange, enabled, fallback
               </button>
             ))}
           </div>
-          <FavoriteStar value={value} />
         </div>
       )}
     </>
@@ -135,6 +171,7 @@ export function ModelPopover({
   anchor,
   choices,
   value,
+  scope,
   onPick,
   onClose,
   align = "left",
@@ -144,6 +181,8 @@ export function ModelPopover({
   anchor: HTMLElement
   choices: ModelChoices
   value: ModelRef | null
+  /** With a model list per key: whose models to show; unset = the key `value` goes through */
+  scope?: string | null
   /** exact: m.variant is the one to use (a favorite), rather than keeping the current one */
   onPick(m: ModelRef, exact?: boolean): void
   onClose(): void
@@ -153,14 +192,14 @@ export function ModelPopover({
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState("")
   const byKey = !!choices.byKey
-  // One tab per key, starting on the session's: picking a model there moves the session to that key.
-  const [provider, setProvider] = useState<string | null>(() =>
-    byKey ? (choices.providers.find((p) => p.id === value?.providerID) ?? choices.providers[0])?.id ?? null : null,
-  )
+  // Per key, the list is that key's models (the key itself is picked elsewhere); otherwise tabs per provider.
+  const keyScope = byKey ? (scope ?? (choices.providers.find((p) => p.id === value?.providerID) ?? choices.providers[0])?.id ?? null) : null
+  const [tab, setTab] = useState<string | null>(null)
+  const provider = byKey ? keyScope : tab
   const selectedKey = value ? keyOf(value) : ""
   const [active, setActive] = useState(selectedKey)
   const { favorites, toggle, has } = useFavorites()
-  const single = choices.providers.length <= 1
+  const showTabs = !byKey && choices.providers.length > 1
 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
   const filtered = useMemo(
@@ -168,46 +207,28 @@ export function ModelPopover({
     [choices, provider, query],
   )
 
-  const counts = useMemo(() => {
-    const c = new Map<string, number>()
-    for (const m of choices.models) if (matches(m, terms)) c.set(m.providerID, (c.get(m.providerID) ?? 0) + 1)
-    return c
-  }, [choices, query])
-
   const rows = useMemo(() => {
     const out: Row[] = []
-    const scope = provider ? choices.models.filter((m) => m.providerID === provider) : choices.models
+    const scoped = provider ? choices.models.filter((m) => m.providerID === provider) : choices.models
     const favs = favorites
-      .map((f, i) => ({ f, n: i + 1, model: resolveFavorite(f, scope, value?.providerID) }))
+      .map((f, i) => ({ f, n: i + 1, model: resolveFavorite(f, scoped, value?.providerID) }))
       .filter(({ f, model }) => (model ? matches(model, terms) : !terms.length || terms.every((t) => f.id.toLowerCase().includes(t))))
     if (favs.length) {
-      out.push({ kind: "provider", key: "p:favorites", label: "Favorites", count: favs.length })
+      out.push({ kind: "heading", key: "h:favorites", label: "Favorites" })
       for (const { f, n, model } of favs) out.push({ kind: "favorite", key: `f:${f.id}#${f.variant ?? ""}`, favorite: f, model, n })
     }
-    let lastProvider = ""
-    let lastVendor = ""
+    let last = ""
     for (const m of filtered) {
-      if (m.providerID !== lastProvider) {
-        lastProvider = m.providerID
-        lastVendor = ""
-        // A tab per key already says whose models these are, and one provider needs no heading.
-        if (!byKey && !single)
-          out.push({
-            kind: "provider",
-            key: `p:${m.providerID}`,
-            label: m.providerName,
-            count: counts.get(m.providerID) ?? 0,
-          })
-        else if (favs.length && out.at(-1)?.kind === "favorite") out.push({ kind: "provider", key: "p:all", label: "All models", count: counts.get(m.providerID) ?? 0 })
-      }
-      if (m.vendor && m.vendor !== lastVendor) {
-        lastVendor = m.vendor
-        out.push({ kind: "vendor", key: `v:${m.providerID}:${m.vendor}`, label: m.vendor })
+      // Providers only matter on the "All" tab; otherwise models are grouped by who makes them.
+      const group = showTabs && !tab ? m.providerName : m.vendor ? vendorName(m.vendor) : m.providerName
+      if (group !== last) {
+        last = group
+        out.push({ kind: "heading", key: `h:${m.providerID}:${group}`, label: group })
       }
       out.push({ kind: "model", key: keyOf(m), model: m })
     }
     return out
-  }, [filtered, counts, provider, query, favorites, byKey, single])
+  }, [filtered, provider, query, favorites, showTabs, tab])
 
   const pickable = rows.filter((r) => r.kind === "model" || (r.kind === "favorite" && r.model))
 
@@ -215,7 +236,6 @@ export function ModelPopover({
   useEffect(() => {
     if (!pickable.some((r) => r.key === active)) setActive(pickable[0]?.key ?? "")
   }, [rows])
-
 
   // Position under the trigger (or above it when there's no room), right-aligned.
   const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" })
@@ -225,7 +245,7 @@ export function ModelPopover({
       const below = window.innerHeight - r.bottom - 16
       const above = r.top - 16
       const up = below < 320 && above > below
-      const width = Math.min(Math.max(r.width, 380), 560, window.innerWidth - 24)
+      const width = Math.min(Math.max(r.width, 320), 420, window.innerWidth - 24)
       const left = Math.max(12, Math.min(align === "right" ? r.right - width : r.left, window.innerWidth - width - 12))
       setStyle({
         left,
@@ -239,11 +259,13 @@ export function ModelPopover({
     return () => window.removeEventListener("resize", place)
   }, [anchor, align])
 
-  // Once placed (hidden elements can't take focus or scroll): focus search, center the current model.
+  // Once placed (hidden elements can't take focus or scroll): focus search, then show the favorites, or else
+  // the current model.
   const placed = style.visibility !== "hidden"
   useEffect(() => {
     if (!placed) return
     input.current?.focus()
+    if (favorites.length) return
     list.current
       ?.querySelector<HTMLElement>(`[data-key="${CSS.escape(selectedKey)}"]`)
       ?.scrollIntoView({ block: "center" })
@@ -292,9 +314,14 @@ export function ModelPopover({
     setActive(pickable[next].key)
   }
 
-  const tabs = byKey ? [] : [{ id: null as string | null, name: "All", count: [...counts.values()].reduce((a, b) => a + b, 0) }]
-  for (const p of choices.providers) tabs.push({ id: p.id, name: p.name, count: counts.get(p.id) ?? 0 })
-  const favoriteRows = rows.filter((r) => r.kind === "favorite")
+  const tabs = [{ id: null as string | null, name: "All" }, ...choices.providers]
+  const scopeName = byKey && choices.providers.length > 1 ? choices.providers.find((p) => p.id === keyScope)?.name : undefined
+
+  /** ☆ on a row: the current model stars with the variant in use, others with their default. */
+  const star = (m: ModelOption) => {
+    const variant = value && keyOf(value) === keyOf(m) && value.variant && m.variants.includes(value.variant) ? value.variant : undefined
+    return { id: m.id, ...(variant ? { variant } : {}) }
+  }
 
   return (
     <div
@@ -312,12 +339,12 @@ export function ModelPopover({
         else if (e.key === "Enter") (e.preventDefault(), active && pick(active))
         else if (e.metaKey && /^[1-9]$/.test(e.key)) {
           e.preventDefault()
-          const row = favoriteRows.find((r) => r.kind === "favorite" && r.n === Number(e.key))
+          const row = rows.find((r) => r.kind === "favorite" && r.n === Number(e.key))
           if (row) pick(row.key)
-        } else if (e.key === "Tab" && !single) {
+        } else if (e.key === "Tab" && showTabs) {
           e.preventDefault()
-          const i = tabs.findIndex((t) => t.id === provider)
-          setProvider(tabs[(i + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length].id)
+          const i = tabs.findIndex((t) => t.id === tab)
+          setTab(tabs[(i + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length].id)
         }
       }}
     >
@@ -325,7 +352,7 @@ export function ModelPopover({
         <Icon name="search" />
         <input
           ref={input}
-          placeholder="Search models…"
+          placeholder={scopeName ? `Search ${scopeName}'s models…` : "Search models…"}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           spellCheck={false}
@@ -337,18 +364,11 @@ export function ModelPopover({
         )}
       </div>
 
-      {!single && (
+      {showTabs && (
         <div className="model-tabs">
           {tabs.map((t) => (
-            <button
-              key={t.id ?? "all"}
-              className={`model-tab ${provider === t.id ? "on" : ""}`}
-              disabled={!byKey && t.count === 0 && provider !== t.id}
-              title={byKey ? "AI Gateway key: pick a model here to use this key" : undefined}
-              onClick={() => setProvider(t.id)}
-            >
+            <button key={t.id ?? "all"} className={`model-tab ${tab === t.id ? "on" : ""}`} onClick={() => setTab(t.id)}>
               {t.name}
-              <span className="model-tab-count">{t.count}</span>
             </button>
           ))}
         </div>
@@ -357,16 +377,9 @@ export function ModelPopover({
       <div className="model-list" ref={list}>
         {pickable.length === 0 && <div className="model-empty">{query ? `No models match “${query}”` : "No models"}</div>}
         {rows.map((r) => {
-          if (r.kind === "provider")
+          if (r.kind === "heading")
             return (
-              <div key={r.key} className="model-group">
-                {r.label}
-                <span>{r.count}</span>
-              </div>
-            )
-          if (r.kind === "vendor")
-            return (
-              <div key={r.key} className="model-vendor">
+              <div key={r.key} className="model-heading">
                 {r.label}
               </div>
             )
@@ -377,14 +390,14 @@ export function ModelPopover({
               <div
                 key={r.key}
                 data-key={r.key}
-                className={`model-row model-fav ${r.key === active ? "active" : ""} ${selected ? "selected" : ""} ${m ? "" : "missing"}`}
-                title={m ? undefined : byKey ? "This key doesn't list this model" : "Not available here"}
+                className={`model-row ${r.key === active ? "active" : ""} ${selected ? "selected" : ""} ${m ? "" : "missing"}`}
+                title={m ? undefined : "This key doesn't have this model"}
                 onMouseMove={() => m && r.key !== active && setActive(r.key)}
                 onClick={() => m && pick(r.key)}
               >
-                <span className="model-check">{selected && <Icon name="check" />}</span>
                 <span className="model-name">{favoriteLabel(r.favorite, m?.name ?? r.favorite.id)}</span>
-                {m ? r.n <= 9 && <kbd className="model-kbd">⌘{r.n}</kbd> : <span className="model-id">{byKey ? "not on this key" : "unavailable"}</span>}
+                {selected && <Icon name="check" />}
+                {m && r.n <= 9 && <kbd className="model-kbd">⌘{r.n}</kbd>}
                 <button
                   className="model-star on"
                   title="Remove from favorites"
@@ -399,7 +412,8 @@ export function ModelPopover({
             )
           }
           const selected = r.key === selectedKey
-          const starred = has({ id: r.model.id })
+          const f = star(r.model)
+          const starred = has(f)
           return (
             <div
               key={r.key}
@@ -408,15 +422,14 @@ export function ModelPopover({
               onMouseMove={() => r.key !== active && setActive(r.key)}
               onClick={() => pick(r.key)}
             >
-              <span className="model-check">{selected && <Icon name="check" />}</span>
               <span className="model-name">{r.model.name}</span>
-              <span className="model-id">{r.model.vendor ? r.model.id.slice(r.model.vendor.length + 1) : r.model.id}</span>
+              {selected && <Icon name="check" />}
               <button
                 className={`model-star ${starred ? "on" : ""}`}
-                title={starred ? "Remove from favorites" : "Add to favorites (pick a variant, then ☆ next to it, for a model + variant)"}
+                title={starred ? "Remove from favorites" : f.variant ? `Add to favorites with ${f.variant}` : "Add to favorites"}
                 onClick={(e) => {
                   e.stopPropagation()
-                  toggle({ id: r.model.id })
+                  toggle(f)
                 }}
               >
                 <Icon name="star" />
@@ -424,28 +437,6 @@ export function ModelPopover({
             </div>
           )
         })}
-      </div>
-
-      <div className="model-footer">
-        <span>
-          <kbd>↑↓</kbd> navigate
-        </span>
-        <span>
-          <kbd>↵</kbd> select
-        </span>
-        {favoriteRows.length > 0 && (
-          <span>
-            <kbd>⌘1–9</kbd> favorite
-          </span>
-        )}
-        {!single && (
-          <span>
-            <kbd>tab</kbd> {byKey ? "key" : "provider"}
-          </span>
-        )}
-        <span>
-          <kbd>esc</kbd> close
-        </span>
       </div>
     </div>
   )

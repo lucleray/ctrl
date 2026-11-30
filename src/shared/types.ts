@@ -356,6 +356,8 @@ export type GatewayView = {
   enabled: boolean
   active: string | null
   keys: GatewayKeyView[]
+  /** Keys whose own opencode provider is set up (a key per session): model lists change when this does */
+  keysInOpencode: string[]
   /** Why the macOS Keychain refused the last time ctrl saved or read a key; null when it worked or wasn't asked yet */
   storage: string | null
   harnesses: Record<Harness, GatewayHarnessStatus>

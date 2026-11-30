@@ -333,14 +333,18 @@ where it lives.
 - A key per session (opencode): while AI Gateway is on, each saved key is also an opencode provider of its own
   (`ctrl-<key id>`, named after the key, written into opencode's global `opencode.json`), inheriting AI Gateway's
   catalog (`canonical: "vercel"`: names, limits, variants) but listing only the chat models that key's
-  `/v1/models` returns (the public catalog plus the team's private, virtual and router models), each with its own
-  credential. The model pickers then show only those: a tab per key (Tab cycles them), no tabs for one key, and
-  picking a model in a key's tab moves the session to that key. AI Gateway's list doesn't drop the models a team's
-  provider allowlist blocks: those fail on their first request (`src/main/gateway/opencode-config.ts`)
-- Favorite models: ☆ on a model row (default variant) or next to the variant buttons (that model + variant)
-  stars it; favorites come first in every model picker, numbered for ⌘1–9 there, matched by model id so they
-  follow a session to another key (greyed out, "not on this key", when that key doesn't list the model).
-  `favoriteModels` in Settings (`src/renderer/favorites.ts`)
+  `/v1/models` returns (the public catalog plus the team's private, virtual and router models, with AI Gateway's
+  names), each with its own credential. The model lists then show only the models of the session's key. With 2+
+  keys, a session options button (sliders) next to the model in the chat composer has an "AI Gateway key" menu:
+  switching keeps the model and variant, or opens the new key's list when it doesn't have the model; Settings'
+  default model has a Key row instead. Lists refresh when keys change. AI Gateway's list doesn't drop the models
+  a team's provider allowlist blocks: those fail on their first request (`src/main/gateway/opencode-config.ts`)
+- Model list: search, Favorites first, then models by maker (Anthropic, OpenAI, your team's virtual models…),
+  names only; provider tabs only when models come from several providers outside AI Gateway keys
+- Favorite models: ☆ on a model row in the list (the session's current model stars with the variant in use,
+  others with their default) adds it to Favorites, numbered for ⌘1–9 in the list; matched by model id so they
+  follow a session to another key (greyed out when that key doesn't have the model). `favoriteModels` in
+  Settings (`src/renderer/favorites.ts`)
 - Sessions: harness for new sessions, what's installed, default folder for new sessions whose space has none
   (unset = ~; e.g. one shared folder so opencode loads a single location instead of one per worktree), default space for
   new chats (⌘N, New chat, the palette, `ctrl session new` with no `--space` and no parent; a deleted space falls back to
