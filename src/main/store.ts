@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS: Settings = {
   defaultModel: null,
   defaultFxModel: null,
   defaultModelEnabled: false,
+  favoriteModels: [],
   ctrlInstructions: true,
   adapterModes: {},
   shortcuts: {},

@@ -17,7 +17,7 @@ import type { ChatAttachment, ChatStats, Harness, ModelChoices, ModelRef, Runnin
 import { flushDraft, readDraft, writeDraft } from "./drafts"
 import { age } from "./format"
 import { Icon } from "./icons"
-import { keyOf, ModelPopover } from "./ModelPicker"
+import { FavoriteStar, keyOf, ModelPopover, nextRef } from "./ModelPicker"
 
 /**
  * opencode sessions as a chat, like remote control's phone view (src/remote/client.ts), for Settings →
@@ -1065,12 +1065,10 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
   }, [harness, directory])
 
   const current = model && choices?.models.find((m) => keyOf(m) === keyOf(model))
-  const pick = (m: ModelRef) => {
+  const pick = (m: ModelRef, exact?: boolean) => {
     setOpen(false)
-    // Keep the variant when the new model has one with the same name.
-    const next = choices?.models.find((x) => keyOf(x) === keyOf(m))
-    const variant = model?.variant && next?.variants.includes(model.variant) ? model.variant : undefined
-    const ref = variant ? { ...m, variant } : m
+    if (!choices) return
+    const ref = nextRef(m, model, choices, exact)
     setModel(ref)
     void window.ctrl.chatSetModel(sessionID, ref)
     onPicked()
@@ -1092,6 +1090,7 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
         onClick={() => setOpen((o) => !o)}
       >
         <span className="chat-model-name">{current?.name ?? model?.id ?? "Model"}</span>
+        {current && choices?.byKey && choices.providers.length > 1 && <span className="chat-model-key">{current.providerName}</span>}
         <Icon name="chevron-down" />
       </button>
       {current && current.variants.length > 0 && (
@@ -1105,6 +1104,7 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
           }}
         />
       )}
+      {current && model && <FavoriteStar value={{ ...model, variant: model.variant && current.variants.includes(model.variant) ? model.variant : undefined }} />}
       {open && choices && trigger.current && (
         <ModelPopover
           anchor={trigger.current}

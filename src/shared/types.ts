@@ -71,7 +71,17 @@ export type ModelChoices = {
   /** In display order: grouped by provider, then vendor, newest first */
   models: ModelOption[]
   providers: { id: string; name: string }[]
+  /** Each provider is one of the AI Gateway keys saved in ctrl: the picker shows a tab per key, none for one */
+  byKey?: boolean
 }
+
+/**
+ * A model and variant to switch to in one step (Settings → favoriteModels), whichever key or provider serves
+ * it: matched by model id ("anthropic/claude-opus-5.5"), so it follows a session to another key.
+ */
+export type FavoriteModel = { id: string; variant?: string }
+
+export const sameFavorite = (a: FavoriteModel, b: FavoriteModel) => a.id === b.id && (a.variant ?? "") === (b.variant ?? "")
 
 /** Space settings editable from the renderer; null clears a field. */
 export type SpacePatch = {
@@ -185,6 +195,8 @@ export type Settings = {
   defaultFxModel: ModelRef | null
   /** Off: ctrl passes no model and the harness's own default applies */
   defaultModelEnabled: boolean
+  /** Starred model + variant pairs, first in every model picker (⌘1–9 there) */
+  favoriteModels: FavoriteModel[]
   /** Attach the ctrl instruction (CTRL_INSTRUCTIONS) to opencode sessions; spaces can override */
   ctrlInstructions: boolean
   /** Rebound shortcuts; commands not listed use their defaults */

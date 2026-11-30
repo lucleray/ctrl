@@ -190,6 +190,101 @@ describe("opencode", () => {
   })
 })
 
+describe("a key per session (opencode)", () => {
+  /** AI Gateway's /v1/models per key, on top of /v1/credits. */
+  const MODELS = {
+    [KEY_A]: [
+      { id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", type: "language" },
+      { id: "vmc/heavy", type: "virtual" },
+      { id: "openai/text-embedding-3", type: "embedding" },
+    ],
+    [KEY_B]: [{ id: "anthropic/claude-opus-5.5", type: "language" }],
+  }
+  const modelsFetch = async (url, init) => {
+    const key = init.headers.authorization.replace("Bearer ", "")
+    if (String(url).endsWith("/v1/models")) return new Response(JSON.stringify({ object: "list", data: MODELS[key] ?? [] }))
+    return gatewayFetch({ [KEY_A]: "1", [KEY_B]: "2" })(url, init)
+  }
+
+  function keyed() {
+    const opencode = fakeOpencode()
+    let config = {}
+    const svc = new GatewayService(join(tmp, `gateway-${++n}.json`), {
+      crypto,
+      fetch: modelsFetch,
+      opencode: () => Promise.resolve(opencode.api),
+      relay: () => null,
+      opencodeProviders: async (providers) => {
+        const changed = JSON.stringify(providers) !== JSON.stringify(config)
+        config = providers
+        return changed
+      },
+      onChange() {},
+    })
+    return { svc, opencode, config: () => config }
+  }
+
+  test("each key gets its own provider with the chat models it lists, and its own credential", async () => {
+    const { svc, opencode, config } = keyed()
+    await svc.add("Work", KEY_A)
+    await svc.add("Personal", KEY_B)
+    await svc.syncOpencode()
+    const [work, personal] = svc.view().keys
+    assert.deepEqual(config(), {
+      [`ctrl-${work.id}`]: { name: "Work", canonical: "vercel", models: { "anthropic/claude-opus-5.5": { name: "Claude Opus 5.5" }, "vmc/heavy": {} } },
+      [`ctrl-${personal.id}`]: { name: "Personal", canonical: "vercel", models: { "anthropic/claude-opus-5.5": {} } },
+    })
+    const creds = opencode.list.filter((c) => c.integrationID.startsWith("ctrl-")).map(({ integrationID, key, active }) => ({ integrationID, key, active }))
+    assert.deepEqual(creds, [
+      { integrationID: `ctrl-${work.id}`, key: KEY_A, active: true },
+      { integrationID: `ctrl-${personal.id}`, key: KEY_B, active: true },
+    ])
+    assert.deepEqual(
+      svc.keyProviders().map((k) => k.label),
+      ["Work", "Personal"],
+    )
+  })
+
+  test("removing a key removes its provider and credential; turning AI Gateway off removes them all", async () => {
+    const { svc, opencode, config } = keyed()
+    await svc.add("Work", KEY_A)
+    await svc.add("Personal", KEY_B)
+    await svc.syncOpencode()
+    const [work, personal] = svc.view().keys
+    svc.remove(personal.id)
+    await svc.settled()
+    assert.deepEqual(Object.keys(config()), [`ctrl-${work.id}`])
+    assert.ok(!opencode.list.some((c) => c.integrationID === `ctrl-${personal.id}`))
+    svc.setEnabled(false)
+    await svc.settled()
+    assert.deepEqual(config(), {})
+    assert.ok(!opencode.list.some((c) => c.integrationID.startsWith("ctrl-")))
+    assert.deepEqual(svc.keyProviders(), [])
+  })
+})
+
+describe("opencode config", () => {
+  let withKeyProviders
+  before(async () => {
+    ;[{ withKeyProviders }] = await load(tmp, "src/main/gateway/opencode-config.ts")
+  })
+  const provider = { name: "Work", canonical: "vercel", models: { "anthropic/claude-opus-5.5": {} } }
+
+  test("replaces ctrl's providers and keeps everything else", () => {
+    const config = { mcp: { kit: {} }, providers: { acme: { name: "Acme" }, "ctrl-key_old": provider } }
+    assert.deepEqual(withKeyProviders(config, { "ctrl-key_new": provider }), {
+      mcp: { kit: {} },
+      providers: { acme: { name: "Acme" }, "ctrl-key_new": provider },
+    })
+    assert.deepEqual(withKeyProviders({ mcp: {}, providers: { "ctrl-key_old": provider } }, {}), { mcp: {} })
+  })
+
+  test("says when nothing changes", () => {
+    assert.equal(withKeyProviders({ providers: { "ctrl-key_a": provider } }, { "ctrl-key_a": provider }), null)
+    assert.equal(withKeyProviders({ mcp: {} }, {}), null)
+  })
+})
+
 describe("relay", () => {
   test("only answers paths under its secret, and passes the rest on", () => {
     assert.equal(relayPath("/s3cret/coding-agent/v1/chat/completions", "s3cret"), "/coding-agent/v1/chat/completions")

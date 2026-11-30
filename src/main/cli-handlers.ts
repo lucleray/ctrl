@@ -27,6 +27,7 @@ import {
   type SessionItem,
   type SessionStatus,
   type Settings,
+  type FavoriteModel,
   type SkillAudit,
   type SkillStatus,
   type Space,
@@ -498,6 +499,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     if (root === "adapterModes") return host.adapters().find((a) => a.id === sub)?.mode ?? null
     const value = sub ? (s[root] as Record<string, unknown>)[sub] : s[root]
     if (k.type.kind === "model") return formatModel(value as ModelRef | null)
+    if (k.type.kind === "favorites") return ((value ?? []) as FavoriteModel[]).map((f) => (f.variant ? `${f.id}#${f.variant}` : f.id))
     return value ?? null
   }
 
@@ -554,6 +556,19 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
         if (!SYSTEM_SOUNDS.includes(value))
           throw new CliError("USAGE", `${value} isn't a macOS sound`, { candidates: SYSTEM_SOUNDS })
         return value
+      case "favorites": {
+        if (value === null || value === "") return []
+        const list = Array.isArray(value) ? value : String(value).split(",")
+        return list.map((f) => {
+          if (typeof f === "string") {
+            const [id, variant] = f.trim().split("#")
+            if (!id) throw bad(describeType(type))
+            return { id, ...(variant ? { variant } : {}) }
+          }
+          if (!f || typeof f !== "object" || typeof f.id !== "string") throw bad(describeType(type))
+          return { id: f.id, ...(typeof f.variant === "string" && f.variant ? { variant: f.variant } : {}) }
+        })
+      }
       case "accelerators":
         if (value === null) return null
         if (typeof value === "string") return [value]
@@ -589,6 +604,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     defaultModelEnabled: false,
     defaultModel: null,
     defaultFxModel: null,
+    favoriteModels: [],
     ctrlInstructions: true,
     dockBadge: true,
     notifications: true,

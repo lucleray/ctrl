@@ -45,6 +45,7 @@ import { checkFx, FX_ENV, FX_HOME, FxSessions, fxEnv, rawID, SESSIONS_DIR, setFx
 import { fileCrypto, keychainCrypto } from "./gateway/crypto"
 import { GatewayRelay } from "./gateway/relay"
 import { GatewayService, type OpencodeCredentials } from "./gateway/service"
+import { writeKeyProviders } from "./gateway/opencode-config"
 import { FxTerminals, MAX_LIVE } from "./fx-terminals"
 import { sessionsOf, type HarnessSource } from "./harness"
 import { isPlaceholder, placeholderID, withUnstarted } from "./unstarted"
@@ -1241,6 +1242,23 @@ const listFxModels = (): Promise<ModelChoices> => {
   return choices
 }
 
+/**
+ * The models a new or open session can pick. With AI Gateway keys in ctrl, opencode's are only those of the
+ * keys' providers, one per key in the keys' order (byKey: the picker shows a tab per key, none for one key).
+ */
+const listModels = async (harness: Harness, directory?: string): Promise<ModelChoices> => {
+  if (harness === "fx") return listFxModels()
+  const choices = await opencode.listModels(directory)
+  const keys = gateway.keyProviders().filter((k) => choices.models.some((m) => m.providerID === k.providerID))
+  if (!keys.length) return choices
+  const rank = new Map(keys.map((k, i) => [k.providerID, i]))
+  return {
+    models: choices.models.filter((m) => rank.has(m.providerID)).sort((a, b) => rank.get(a.providerID)! - rank.get(b.providerID)!),
+    providers: keys.map((k) => ({ id: k.providerID, name: k.label })),
+    byKey: true,
+  }
+}
+
 // ---------- toasts & undo ----------
 
 const TOAST_MS = 8000
@@ -1534,6 +1552,8 @@ const gateway: GatewayService = new GatewayService(join(app.getPath("userData"),
   fetch: (...args) => fetch(...args),
   opencode: () => (opencodeStarted ? (opencode.credentials() as unknown as Promise<OpencodeCredentials>) : null),
   relay: () => gatewayRelay.baseUrl(),
+  opencodeProviders: (providers) => writeKeyProviders(providers),
+  configSettle: () => new Promise((r) => setTimeout(r, 1500)),
   onChange: () => {
     // fx lists the models of the provider and team it runs with.
     fxModelCache = undefined
@@ -1670,9 +1690,7 @@ function registerIpc() {
     store.setSettings({ defaultDirectory: res.filePaths[0] })
     push()
   })
-  ipcMain.handle("models:list", (_e, harness: Harness, directory?: string) =>
-    harness === "fx" ? listFxModels() : opencode.listModels(directory),
-  )
+  ipcMain.handle("models:list", (_e, harness: Harness, directory?: string) => listModels(harness, directory))
   ipcMain.handle("space:move", (_e, id: string, index: number) => {
     store.moveSpace(id, index)
     push()
@@ -2142,7 +2160,7 @@ const cliHost: CliHost = {
   },
   worktrees,
   rootSession: async (id) => (harnessOf(id) === "opencode" ? opencode.rootSession(id) : null),
-  models: (harness, directory) => (harness === "fx" ? listFxModels() : opencode.listModels(directory)),
+  models: (harness, directory) => listModels(harness, directory),
   mcp: () => opencode.mcp,
   reconnectMcp: (name) => opencode.reconnectMcp(name),
   tools: () => tools.items(),

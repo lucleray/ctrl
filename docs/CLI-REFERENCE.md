@@ -1532,6 +1532,7 @@ ctrl events [--type <type>...] [--session <session>...]
 | `defaultModelEnabled` | boolean | Off: ctrl passes no model and the harness picks its own |
 | `defaultModel` | "<provider>/<model>[#<variant>]" \| {providerID,id,variant?} \| null | opencode model for new sessions, used when defaultModelEnabled |
 | `defaultFxModel` | "<model>[#<effort>]" \| {providerID:"fx",id,variant?} \| null | fx model for new sessions, used when defaultModelEnabled |
+| `favoriteModels` | "<model>[#<variant>],…" \| {id,variant?}[] \| null (model ids without a provider, e.g. anthropic/claude-opus-5.5#high) | Starred model + variant pairs, first in every model picker (⌘1–9 there), whichever key or provider serves them |
 | `ctrlInstructions` | boolean | Invisible instruction on opencode sessions: tells the agent it runs in ctrl, how to look around with the ctrl CLI and how to take a git worktree; spaces can override |
 | `dockBadge` | boolean | Dock badge with the sessions waiting on you |
 | `notifications` | boolean | macOS notifications when a background session needs you, finishes or fails |

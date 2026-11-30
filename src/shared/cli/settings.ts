@@ -14,6 +14,7 @@ export type SettingType =
   | { kind: "model"; harness: "opencode" | "fx" }
   | { kind: "sound" }
   | { kind: "accelerators" }
+  | { kind: "favorites" }
 
 export type SettingKey = { key: string; type: SettingType; description: string }
 
@@ -49,6 +50,11 @@ export const SETTING_KEYS: SettingKey[] = [
     key: "defaultFxModel",
     type: { kind: "model", harness: "fx" },
     description: "fx model for new sessions, used when defaultModelEnabled",
+  },
+  {
+    key: "favoriteModels",
+    type: { kind: "favorites" },
+    description: "Starred model + variant pairs, first in every model picker (⌘1–9 there), whichever key or provider serves them",
   },
   {
     key: "ctrlInstructions",
@@ -137,6 +143,8 @@ export function describeType(t: SettingType): string {
       return "system sound name | absolute path | null"
     case "accelerators":
       return "string[] | null"
+    case "favorites":
+      return '"<model>[#<variant>],…" | {id,variant?}[] | null (model ids without a provider, e.g. anthropic/claude-opus-5.5#high)'
   }
 }
 

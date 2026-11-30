@@ -27,7 +27,23 @@ type Persisted = {
    * opencode before, put back when ctrl stops managing it.
    */
   opencode?: { credentialID: string; keyID: string; previous?: string }
+  /** Per key: the credential ctrl added to opencode for that key's own provider (keyProvider) */
+  keyCredentials?: Record<string, string>
 }
+
+/** opencode provider ids ctrl owns, one per saved key: `ctrl-<key id>`. */
+export const KEY_PROVIDER_PREFIX = "ctrl-"
+export const keyProvider = (keyID: string) => `${KEY_PROVIDER_PREFIX}${keyID}`
+
+/** A key's opencode provider: AI Gateway's catalog (names, limits, variants), limited to what the key lists. */
+export type KeyProviderConfig = { name: string; canonical: string; models: Record<string, { name?: string }> }
+
+/** A model a key lists; name: AI Gateway's, for the models opencode's catalog doesn't know yet */
+export type KeyModel = { id: string; name?: string }
+
+/** Model types AI Gateway lists that a coding session can talk to. */
+const CHAT_TYPES = new Set(["language", "virtual", "router"])
+const MODELS_TTL_MS = 10 * 60_000
 
 /**
  * Encrypts keys at rest: Electron's safeStorage, whose own key lives in the macOS Keychain. Only called when a
@@ -55,6 +71,13 @@ type Deps = {
   opencode(): Promise<OpencodeCredentials> | null
   /** The relay's address (src/main/gateway/relay.ts); null while it doesn't listen */
   relay(): string | null
+  /**
+   * Writes the per-key providers into opencode's config (replacing every earlier `ctrl-` one); resolves to
+   * whether anything changed. Unset: keys only reach opencode through the active one (no key per session).
+   */
+  opencodeProviders?(providers: Record<string, KeyProviderConfig>): Promise<boolean>
+  /** Waits for opencode to load a config change (tests pass a no-op) */
+  configSettle?(): Promise<void>
   onChange(): void
   now?(): number
 }
@@ -174,6 +197,33 @@ export class GatewayService {
     }
   }
 
+  private models = new Map<string, { at: number; ids: KeyModel[] }>()
+
+  /** The chat models a key lists (AI Gateway's /v1/models: the public catalog plus the team's own), cached. */
+  async keyModels(id: string, fresh = false): Promise<KeyModel[]> {
+    const cached = this.models.get(id)
+    if (cached && !fresh && this.now() - cached.at < MODELS_TTL_MS) return cached.ids
+    const stored = this.data.keys.find((k) => k.id === id)
+    if (!stored) return []
+    try {
+      const res = await this.deps.fetch(`${GATEWAY_URL}/v1/models`, { headers: { authorization: `Bearer ${this.secret(stored)}` } })
+      if (!res.ok) throw new Error(`AI Gateway answered ${res.status}`)
+      const body = (await res.json()) as { data?: { id: string; name?: string; type?: string }[] }
+      const ids = (body.data ?? []).filter((m) => !m.type || CHAT_TYPES.has(m.type)).map((m) => (m.name ? { id: m.id, name: m.name } : { id: m.id }))
+      this.models.set(id, { at: this.now(), ids })
+      return ids
+    } catch (err) {
+      if (cached) return cached.ids
+      throw err
+    }
+  }
+
+  /** The saved keys in order, with their opencode provider: what the model picker shows a tab for. */
+  keyProviders(): { keyID: string; providerID: string; label: string }[] {
+    if (!this.isOn() || !this.deps.opencodeProviders) return []
+    return this.data.keys.map((k) => ({ keyID: k.id, providerID: keyProvider(k.id), label: k.label }))
+  }
+
   /** Checks the key, then saves it. The first key becomes active and turns AI Gateway on. Returns an error to show. */
   async add(label: string, key: string): Promise<string | null> {
     key = key.trim()
@@ -204,6 +254,7 @@ export class GatewayService {
     if (this.data.keys.length === before) return
     this.plain.delete(id)
     this.credits.delete(id)
+    this.models.delete(id)
     if (this.data.active === id) this.data.active = this.data.keys[0]?.id ?? null
     this.changed()
   }
@@ -238,9 +289,11 @@ export class GatewayService {
           return this.credits.set(k.id, { error: "Couldn't read the key from the macOS Keychain" })
         }
         this.credits.set(k.id, await this.check(key))
+        await this.keyModels(k.id, true).catch(() => {})
       }),
     )
     this.deps.onChange()
+    void this.syncOpencode()
   }
 
   private changed() {
@@ -270,6 +323,57 @@ export class GatewayService {
     if (!pending) return this.setOpencode(want ? { state: "pending", detail: "opencode isn't running" } : OFF)
     if (want) this.setOpencode({ state: "pending" })
     const api = await pending
+    await this.applyKeyProviders(api)
+    await this.applyActive(api, want)
+  }
+
+  /**
+   * One opencode provider per saved key (`ctrl-<key id>`, named after the key), listing the models that key
+   * lists, each with its own credential: a session picks a key by picking a model of its provider.
+   */
+  private async applyKeyProviders(api: OpencodeCredentials) {
+    const write = this.deps.opencodeProviders
+    if (!write) return
+    const keys = this.isOn() ? this.data.keys : []
+    const providers: Record<string, KeyProviderConfig> = {}
+    for (const k of keys) {
+      const ids = await this.keyModels(k.id).catch(() => null)
+      if (!ids) continue
+      providers[keyProvider(k.id)] = { name: k.label, canonical: OPENCODE_INTEGRATION, models: Object.fromEntries(ids.map((m) => [m.id, m.name ? { name: m.name } : {}])) }
+    }
+    if (await write(providers)) await this.deps.configSettle?.()
+    const creds = { ...this.data.keyCredentials }
+    const list = await api.list()
+    for (const [keyID, credentialID] of Object.entries(creds)) {
+      if (providers[keyProvider(keyID)]) continue
+      if (list.some((c) => c.id === credentialID)) await api.remove({ credentialID }).catch(() => {})
+      delete creds[keyID]
+    }
+    for (const k of keys) {
+      const integrationID = keyProvider(k.id)
+      if (!providers[integrationID]) continue
+      const current = list.find((c) => c.id === creds[k.id])
+      if (current) {
+        if (!current.active) await api.activate({ credentialID: current.id })
+        continue
+      }
+      // opencode learns about a new provider when it reloads its config: retry until it does.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const created = await api.create({ integrationID, label: `ctrl: ${k.label}`, value: { type: "key", key: this.secret(k) }, activate: true })
+          creds[k.id] = created.id
+          break
+        } catch (err) {
+          if (attempt >= 5) throw err
+          await this.deps.configSettle?.()
+        }
+      }
+    }
+    this.data.keyCredentials = creds
+    this.save()
+  }
+
+  private async applyActive(api: OpencodeCredentials, want: StoredKey | undefined) {
     const list = (await api.list()).filter((c) => c.integrationID === OPENCODE_INTEGRATION)
     const ours = this.data.opencode
     const current = ours && list.find((c) => c.id === ours.credentialID)
