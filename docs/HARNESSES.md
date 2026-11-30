@@ -12,6 +12,38 @@ Sessions of both kinds sit side by side in the sidebar, in Recents and inside th
   **Settings → Sessions** shows what's installed, with the install command for what isn't.
 - **fx sessions have an `fx` tag** in the sidebar. opencode sessions have no tag.
 
+## Principle: configure once, every harness follows
+
+ctrl is not an opencode app or an fx app. It's one app that runs any harness, and the place you configure
+them all. You set things up once in ctrl, and ctrl applies them to every harness, so you never have to
+configure a harness by hand.
+
+```text
+             Settings (in ctrl's words)
+   theme · text size · model · instructions · skills · tools · worktrees
+                          │
+                 ctrl applies each one
+            ┌─────────────┼─────────────┐
+            ▼             ▼             ▼
+        opencode         fx         next harness
+   (config, plugin)  (profiles, env)    (...)
+```
+
+- **Settings are high level, in ctrl's words.** "Dark theme", "bigger text", "this model", "these skills",
+  "these MCP servers", not "opencode's `cli.json`" or "fx's `settings.json`". A setting is named and described
+  without a harness in it.
+- **ctrl does the per-harness work.** Each harness gets the setting the way it understands it: config files,
+  environment variables, agent profiles, skill folders, CLI flags. That code lives behind the harness interface
+  (`HarnessSource` in `src/main/harness.ts`, see [Adding a harness](#adding-a-harness)), not in the settings UI.
+- **One setting, all harnesses.** A new setting applies to every harness ctrl runs. When one can't take it
+  yet, the setting stays generic: its row in the [support table](#support-table) says what's missing and why,
+  instead of a harness-specific setting or "opencode only" in the UI.
+- **Switching harness just works.** Picking another harness for a space, or the app, must not mean setting
+  anything up again.
+
+When building a feature, ask: where would a user set this, in ctrl's words? How does it reach each harness?
+What does the support table say for each?
+
 ## How each one runs
 
 ```text
@@ -78,9 +110,12 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | Drop files from Finder | ✅ | ✅ | |
 | Drag a resource onto the terminal | ✅ | ✅ | Pastes its link, or its session mention |
 | ⌘-click links, wrapped URLs | ✅ | ✅ | opencode 2.0.26+ opens clicked links itself (a plain click works too), ctrl only handles them for older versions |
-| Theme for the terminal | ✅ | ⚠️ | fx follows ctrl's light/dark; pick an fx theme in `~/.fx/settings.json` |
+| Light / dark (Settings → Appearance) | ✅ | ✅ | opencode: the TUI's theme follows it · fx: told through a color scheme report (`CSI ?997`) |
+| Terminal theme (Settings → Appearance) | ✅ | ❌ | The setting picks an opencode theme only · fx: its own theme in `~/.fx/settings.json`, by hand |
+| Text size (Settings → Appearance) | ✅ | ✅ | ctrl-side: the terminals' font size |
+| ctrl's skills and command (Settings → Agents: `read-session`, `ctrl`) | ✅ | ✅ | Installed in `~/.config/opencode/skills`, which fx reads too |
 | MCP servers: scan, status, set up, sign in | ✅ | ✅ | opencode: its service pushes status, sign-in through `/mcps`. fx: `fx mcp list` / `show` polled only while an fx session is open, `fx mcp add` / `login` run by ctrl |
-| CLI checks (Settings → Tools) | ✅ | ✅ | ctrl runs them; a `session` fix types its prompt into the opencode TUI |
+| Fix a broken tool (toast or Settings → Tools) | ✅ | ⚠️ | ctrl runs the CLI checks for both · a fix always opens a new opencode session with its prompt typed in, even for an fx MCP server or when fx is the default harness |
 | `/new`, `/resume` inside the terminal followed by the sidebar | ✅ | ✅ | |
 | `ctrl` CLI: list, file, archive, focus, rename, reference, read | ✅ | ✅ | [CLI.md](CLI.md) |
 | `ctrl` CLI: `self` | ✅ | ✅ | opencode: `OPENCODE_SESSION_ID` · fx: `CTRL_TERM_ID`, only in fx processes ctrl runs |

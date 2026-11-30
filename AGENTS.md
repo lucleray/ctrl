@@ -71,6 +71,9 @@ This repo is public: anyone can read the code, docs, tests, demo data, screensho
 - `README.md` is for people deciding to install ctrl: keep it short. Technical details go in `docs/`
   (`ARCHITECTURE.md`, `DEVELOPMENT.md`, `USAGE.md`).
 - README screenshots come from demo data: `node scripts/demo/capture.mjs` (`docs/DEVELOPMENT.md` → Screenshots).
+- ctrl is harness-agnostic: settings are configured once, in ctrl's words, and ctrl applies them to every
+  harness. Follow the principle in [docs/HARNESSES.md](docs/HARNESSES.md#principle-configure-once-every-harness-follows)
+  for every setting or feature you add.
 - ctrl runs two harnesses, opencode and fx: keep [docs/HARNESSES.md](docs/HARNESSES.md)'s support table current
   when a feature works differently (or not at all) for one of them.
 - The `ctrl` CLI is for agents: follow the principles in [docs/CLI.md](docs/CLI.md) for every command you add.

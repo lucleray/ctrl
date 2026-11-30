@@ -11,6 +11,9 @@ How ctrl works inside. For what it does, see [FEATURES.md](FEATURES.md); for run
 - **Scalable.** ctrl must not get slower as sessions pile up. Work is proportional to what changed, not to how
   much history exists, and queries touch a bounded number of rows. When adding a feature, ask how it behaves with
   10× the sessions.
+- **Configure once, every harness follows.** ctrl is one app for any harness (opencode, fx, ...). Settings are
+  high level and harness-neutral, and ctrl applies each one to every harness for the user, who never configures
+  a harness by hand. See [HARNESSES.md → Principle](HARNESSES.md#principle-configure-once-every-harness-follows).
 
 ## Overview
 
