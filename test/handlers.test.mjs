@@ -46,7 +46,6 @@ function setup({ sessions = [], current = null } = {}) {
       { id: "github", mode: store.data.settings.adapterModes.github ?? "live", cli: { command: "gh" } },
       { id: "notion", mode: store.data.settings.adapterModes.notion ?? "links" },
     ],
-    themes: () => ({ builtin: ["opencode", "tokyonight"], custom: [] }),
     toast: (message, view) => (calls.push(["toast", message, view]), "t1"),
   }
   const handlers = createHandlers(host)
@@ -219,7 +218,6 @@ describe("settings", () => {
     const items = run("settings list").items
     const byKey = Object.fromEntries(items.map((i) => [i.key, i]))
     assert.equal(byKey.fontSize.value, byKey.fontSize.default)
-    assert.deepEqual(byKey.tuiTheme.values, ["opencode", "tokyonight"])
     assert.deepEqual(byKey["shortcuts.palette"].value, ["Cmd+P", "Cmd+K"])
     assert.equal(byKey["adapterModes.github"].value, "live")
     assert.ok(byKey["soundChoices.failed"])
@@ -235,8 +233,6 @@ describe("settings", () => {
     fails(() => set("appearance", "purple"), "USAGE")
     assert.equal(set("sounds", "false").value, false)
     fails(() => set("sounds", "nope"), "USAGE")
-    assert.equal(set("tuiTheme", "tokyonight").value, "tokyonight")
-    fails(() => set("tuiTheme", "nope"), "USAGE")
     assert.equal(set("defaultModel", "openrouter/claude#high").value, "openrouter/claude#high")
     assert.deepEqual(store.data.settings.defaultModel, { providerID: "openrouter", id: "claude", variant: "high" })
     assert.equal(set("defaultFxModel", "gpt#low").value, "gpt#low")

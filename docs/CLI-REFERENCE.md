@@ -1447,8 +1447,7 @@ ctrl events [--type <type>...] [--session <session>...]
 | Key | Type | Meaning |
 |---|---|---|
 | `appearance` | "system" \| "light" \| "dark" | App light/dark mode |
-| `tuiTheme` | string \| null | opencode TUI theme name; null follows opencode's cli.json (choices in `values`) |
-| `fontSize` | integer 9-24 | Terminal text size in px |
+| `fontSize` | integer 9-24 | Session text size in px (terminal and chat) |
 | `defaultHarness` | "opencode" \| "fx" | Harness new sessions start with; spaces can override |
 | `defaultDirectory` | folder path \| null | Folder new sessions start in when their space doesn't set one; null = ~ |
 | `defaultSpace` | space id \| name:<name> \| null | Space new chats land in (⌘N, New chat, `session new` with no --space and no parent); null = no space |
@@ -1461,7 +1460,7 @@ ctrl events [--type <type>...] [--session <session>...]
 | `sounds` | boolean | Sounds when a session needs you, fails or finishes |
 | `soundsWhenFocused` | boolean | Also play sounds while ctrl is focused |
 | `remoteControl` | boolean | Remote control: serve a web page on your Tailscale network to use ctrl from your phone |
-| `sessionView` | "terminal" \| "chat" | How opencode sessions show: the embedded TUI (terminal) or a chat view (chat). fx sessions always use their terminal |
+| `sessionView` | "terminal" \| "chat" | Chat UI: each agent's own terminal (terminal) or the unified chat (chat). New fx sessions keep the one they start with |
 | `worktreeRoot` | string \| null | Folder git worktrees are created in (`ctrl worktree up`); null = ~/.ctrl/worktrees. Worktrees that exist stay where they are |
 | `worktreePoolAuto` | boolean | Size each repo's warm worktree pool from the last 7 days of use, at most 4; off = one warm worktree per repo (repos with a fixed size keep it) |
 | `worktreeCleanup` | boolean | Every hour and after a session is archived: release the worktrees of archived and deleted sessions, remove worktree folders nothing tracks |

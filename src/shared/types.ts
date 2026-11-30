@@ -161,8 +161,6 @@ export type Appearance = "system" | "light" | "dark"
 
 export type Settings = {
   appearance: Appearance
-  /** opencode theme for the embedded TUI; null = whatever cli.json says */
-  tuiTheme: string | null
   /** Dock badge with the number of sessions waiting on you */
   dockBadge: boolean
   /** macOS notifications when a background session needs you or finishes */
@@ -173,7 +171,7 @@ export type Settings = {
   soundsWhenFocused: boolean
   /** Per event: a macOS system sound name (SYSTEM_SOUNDS), an absolute file path, or null for silence */
   soundChoices: Record<SoundEvent, string | null>
-  /** Terminal font size in px */
+  /** Session text size in px: the terminals' font size, and the chat view's scale (13 = 100%) */
   fontSize: number
   /** Harness for new sessions; spaces can override */
   defaultHarness: Harness
@@ -242,12 +240,6 @@ export const DEFAULT_SOUND_CHOICES: Record<SoundEvent, string | null> = {
   "needs-input": "Glass",
   failed: "Basso",
   finished: "Hero",
-}
-
-export type ThemeInfo = {
-  builtin: string[]
-  custom: string[]
-  cliDefault?: string
 }
 
 /** Installs opencode V2 (https://opencode.ai/v2/docs/) */
@@ -352,7 +344,6 @@ export type AppState = {
   update: UpdateStatus
   ui: UiState
   settings: Settings
-  themes: ThemeInfo
   dark: boolean
   spaces: Space[]
   assignments: Record<string, string>
@@ -749,7 +740,7 @@ export type CtrlApi = {
   onPtyData(cb: (termID: string, data: string, end: number) => void): () => void
   /** The terminal restarted: clear it */
   onPtyReset(cb: (termID: string) => void): () => void
-  /** Chat view (Settings → Appearance → Sessions as chat): the newest page of an opencode session, and watch it */
+  /** Chat view (Settings → Appearance → Chat UI: Unified): the newest page of an opencode session, and watch it */
   chatOpen(sessionID: string): Promise<ChatOpened>
   /** Stop watching (the chat view went away) */
   chatClose(): Promise<void>

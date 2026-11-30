@@ -988,6 +988,210 @@ button {
   text-decoration: none;
 }
 
+/* ---------- Settings → Appearance: Chat UI options and the live preview ---------- */
+
+.view-options {
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.view-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.view-option.on {
+  color: var(--text);
+}
+
+.view-thumb {
+  position: relative;
+  width: 84px;
+  height: 60px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  padding: 8px 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.view-option:hover .view-thumb {
+  border-color: var(--muted);
+}
+
+.view-option.on .view-thumb {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.view-thumb i {
+  display: block;
+  height: 3px;
+  width: 80%;
+  border-radius: 2px;
+}
+
+.view-thumb i.short {
+  width: 50%;
+}
+
+.view-thumb b {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  height: 8px;
+}
+
+.view-thumb.terminal {
+  background: #1c1c1b;
+  font-family: "SF Mono", Menlo, monospace;
+}
+
+.view-thumb.terminal i {
+  background: rgba(233, 233, 231, 0.45);
+  border-radius: 0;
+}
+
+.view-thumb.terminal i.prompt {
+  background: rgba(233, 233, 231, 0.8);
+}
+
+.view-thumb.terminal i.ok {
+  background: #3fb950;
+  width: 60%;
+}
+
+.view-thumb.terminal i.ok.short {
+  width: 45%;
+}
+
+.view-thumb.terminal b {
+  border: 1px solid rgba(233, 233, 231, 0.35);
+}
+
+.view-thumb.chat {
+  background: var(--titlebar-bg);
+}
+
+.view-thumb.chat i {
+  background: var(--muted);
+  opacity: 0.5;
+}
+
+.view-thumb.chat i.bubble {
+  align-self: flex-end;
+  width: 45%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--accent);
+  opacity: 1;
+  margin-bottom: 2px;
+}
+
+.view-thumb.chat b {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+}
+
+.appearance-preview {
+  position: relative;
+  height: 360px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Pinned to the bottom like a real chat: at a bigger text size, the top is what gets cut. */
+.appearance-preview .chat-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding-top: 20px;
+}
+
+.appearance-preview .chat-column {
+  width: 100%;
+}
+
+.appearance-preview .chat-composer textarea::placeholder {
+  color: var(--placeholder);
+}
+
+.term-sample {
+  position: absolute;
+  inset: 0;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8em;
+  font-family: "SF Mono", Menlo, Monaco, monospace;
+  line-height: 1.4;
+  background: #ffffff;
+  color: #1f1f1f;
+}
+
+.appearance-preview.dark .term-sample {
+  background: #1c1c1b;
+  color: #e9e9e7;
+}
+
+.term-sample .term-log {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.35em;
+  overflow: hidden;
+}
+
+.term-sample .term-user {
+  margin-bottom: 0.6em;
+}
+
+.term-sample .term-reply {
+  margin-top: 0.6em;
+}
+
+.term-sample .term-accent {
+  color: var(--accent);
+}
+
+.term-sample .term-ok {
+  color: #1f9d55;
+}
+
+.term-sample .term-dim {
+  opacity: 0.55;
+}
+
+.term-sample .term-input {
+  border: 1px solid currentColor;
+  border-color: rgba(127, 127, 127, 0.4);
+  padding: 0.4em 0.6em;
+}
+
+.term-sample .term-cursor {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.1em;
+  vertical-align: text-bottom;
+  background: currentColor;
+  opacity: 0.7;
+}
+
 .stepper {
   display: inline-flex;
   align-items: center;
@@ -2780,7 +2984,7 @@ body.resizing .terminal-pane.active {
   outline: none;
 }
 
-/* ---------- chat view (Settings → Appearance → opencode sessions: Chat) ---------- */
+/* ---------- chat view (Settings → Appearance → Chat UI: Unified) ---------- */
 
 /* The TUI stays laid out underneath (same size, no reflow), just out of sight. */
 .terminal-stack.concealed {
@@ -2796,6 +3000,8 @@ body.resizing .terminal-pane.active {
   background: var(--titlebar-bg);
   user-select: text;
   --chat-code-bg: rgba(0, 0, 0, 0.05);
+  /* Settings → Appearance → Text size (App.tsx), scaled from 13px */
+  zoom: var(--text-zoom, 1);
 }
 
 @media (prefers-color-scheme: dark) {

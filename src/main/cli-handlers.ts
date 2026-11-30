@@ -31,7 +31,6 @@ import {
   type SkillStatus,
   type Space,
   type SpacePatch,
-  type ThemeInfo,
   type UiState,
   type UpdateStatus,
   isResourceArchived,
@@ -91,7 +90,6 @@ export type CliHost = {
   stop(sessionID: string): Promise<boolean>
   setSettings(patch: Partial<Settings>): void
   setUi(patch: Partial<UiState>): void
-  themes(): ThemeInfo
   adapters(): AdapterInfo[]
   toast(message: string, viewSessionID?: string): string
   window(action?: "show" | "hide" | "raise"): { visible: boolean; focused: boolean }
@@ -525,11 +523,6 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       case "string": {
         if (value === null || value === "") return null
         if (typeof value !== "string") throw bad("a string or null")
-        if (key === "tuiTheme") {
-          const themes = host.themes()
-          if (![...themes.builtin, ...themes.custom].includes(value))
-            throw new CliError("USAGE", `No opencode theme named ${value}`, { hint: "ctrl settings list (see tuiTheme values)" })
-        }
         return value
       }
       case "space":
@@ -586,7 +579,6 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
 
   const DEFAULTS: Partial<Record<string, unknown>> = {
     appearance: "system",
-    tuiTheme: null,
     fontSize: FONT_SIZE.default,
     defaultHarness: "opencode",
     defaultDirectory: null,
@@ -1129,13 +1121,11 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
 
     // ----- settings -----
     "settings list": () => {
-      const themes = host.themes()
       return {
         items: expandedKeys().map((k) => ({
           key: k.key,
           type: describeType(k.type),
           ...(k.type.kind === "enum" ? { values: k.type.values } : {}),
-          ...(k.key === "tuiTheme" ? { values: [...themes.builtin, ...themes.custom] } : {}),
           ...(k.type.kind === "sound" ? { values: SYSTEM_SOUNDS } : {}),
           default: defaultOf(k.key),
           value: readSetting(k),

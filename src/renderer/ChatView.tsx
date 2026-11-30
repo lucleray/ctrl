@@ -21,7 +21,7 @@ import { keyOf, ModelPopover } from "./ModelPicker"
 
 /**
  * opencode sessions as a chat, like remote control's phone view (src/remote/client.ts), for Settings →
- * Appearance → Sessions as chat. Same reads (src/main/remote-chat.ts), plus what only the desktop shows:
+ * Appearance → Chat UI: Unified. Same reads (src/main/remote-chat.ts), plus what only the desktop shows:
  * thinking text and full shell commands. The TUI keeps running underneath, so switching back is instant.
  */
 
@@ -748,6 +748,48 @@ function Tool({ part }: { part: Extract<ChatPart, { type: "tool" }> }) {
       ) : (
         <span className="chat-tool-summary">{part.summary}</span>
       )}
+    </div>
+  )
+}
+
+const SAMPLE: ChatItem[] = [
+  { id: "u1", kind: "user", time: 0, text: "Why do the tests fail on CI but pass on my machine?" },
+  {
+    id: "a1",
+    kind: "assistant",
+    time: 0,
+    live: false,
+    parts: [
+      { type: "reasoning" },
+      { type: "tool", name: "bash", summary: "Run the tests", status: "done", command: "npm test" },
+      { type: "tool", name: "read", summary: ".github/workflows/ci.yml", status: "done" },
+      { type: "text", text: "CI runs **Node 20**, your machine runs Node 22. I pinned it in `.nvmrc` and the tests pass on both." },
+    ],
+  },
+]
+
+/** A made-up conversation drawn like a real one, for Settings → Appearance's preview. */
+export function ChatSample() {
+  return (
+    <div className="chat-view" aria-hidden>
+      <div className="chat-list">
+        <div className="chat-column">
+          {SAMPLE.map((i) => (
+            <Message key={i.id} item={i} sessionID="" />
+          ))}
+        </div>
+      </div>
+      <div className="chat-bottom">
+        <div className="chat-column">
+          <div className="chat-composer">
+            <div className="chat-composer-row">
+              <div className="chat-input">
+                <textarea rows={1} placeholder="Message" readOnly tabIndex={-1} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

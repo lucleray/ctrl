@@ -111,8 +111,8 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | Drag a resource onto the terminal | ✅ | ✅ | Pastes its link, or its session mention |
 | ⌘-click links, wrapped URLs | ✅ | ✅ | opencode 2.0.26+ opens clicked links itself (a plain click works too), ctrl only handles them for older versions |
 | Light / dark (Settings → Appearance) | ✅ | ✅ | opencode: the TUI's theme follows it · fx: told through a color scheme report (`CSI ?997`) |
-| Terminal theme (Settings → Appearance) | ✅ | ❌ | The setting picks an opencode theme only · fx: its own theme in `~/.fx/settings.json`, by hand |
-| Text size (Settings → Appearance) | ✅ | ✅ | ctrl-side: the terminals' font size |
+| Terminal theme | ⚠️ | ⚠️ | No ctrl setting yet: each keeps its own (opencode's `cli.json`, fx's `~/.fx/settings.json`) |
+| Text size (Settings → Appearance) | ✅ | ✅ | ctrl-side: the terminals' font size, and the chat view's scale |
 | ctrl's skills and command (Settings → Agents: `read-session`, `ctrl`) | ✅ | ✅ | Installed in `~/.config/opencode/skills`, which fx reads too |
 | MCP servers: scan, status, set up, sign in | ✅ | ✅ | opencode: its service pushes status, sign-in through `/mcps`. fx: `fx mcp list` / `show` polled only while an fx session is open, `fx mcp add` / `login` run by ctrl |
 | Fix a broken tool (toast or Settings → Tools) | ✅ | ⚠️ | ctrl runs the CLI checks for both · a fix always opens a new opencode session with its prompt typed in, even for an fx MCP server or when fx is the default harness |
@@ -124,7 +124,7 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | `ctrl` typing without sending (`--no-submit`, `reference`) | ⚠️ | ✅ | opencode: one TUI, so the session must be on screen (`--focus`) |
 | `ctrl session stop` | ✅ | ⚠️ | fx: Escape to its fx process, only for sessions open in ctrl |
 | Remote control: chat on the phone | ✅ | ⚠️ | fx: sessions created as a chat open on the phone like opencode ones; terminal ones are listed (rename, move, archive) but open on the Mac only |
-| Chat view on the desktop (Settings → Appearance) | ✅ | ⚠️ | opencode: any session, switched any time, the TUI underneath. fx: a session is a chat one or a terminal one for good, picked by the setting when it's created (`fx acp` holds the session like a terminal would, so it can't be both) |
+| Unified chat on the desktop (Settings → Appearance → Chat UI) | ✅ | ⚠️ | opencode: any session, switched any time, the TUI underneath. fx: a session is a chat one or a terminal one for good, picked by the setting when it's created (`fx acp` holds the session like a terminal would, so it can't be both) |
 | Chat: queued messages (inbox) | ✅ | ⚠️ | fx: a message sent mid-turn steers; it waits in the inbox until fx takes it (fx has no queue yet: vercel-labs/fx#1786) |
 | Chat: question forms | ✅ | ❌ | fx 0.0.17 asks its questions in plain text over ACP (vercel-labs/fx#1879 brings forms) |
 | Chat: cost and context under the composer | ✅ | ⚠️ | fx: context from its `usage_update`, no cost |

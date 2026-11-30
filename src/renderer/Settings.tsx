@@ -17,6 +17,7 @@ import {
   OPENCODE_INSTALL,
   type AdapterMode,
   type CliInfo,
+  type SessionView,
   type Settings as SettingsData,
   type SkillStatus,
   type CliStatus,
@@ -35,6 +36,7 @@ import { CLI_TOOL_PRESETS, cliToolID } from "../shared/tools"
 import { age, shortPath } from "./format"
 import { SkillsSection } from "./SkillSettings"
 import { ToolScan } from "./ToolScan"
+import { AppearancePreview, ViewThumb } from "./AppearancePreview"
 import { Icon } from "./icons"
 import { ModelPicker } from "./ModelPicker"
 import { ShortcutSettings } from "./ShortcutSettings"
@@ -48,7 +50,10 @@ const APPEARANCES: { value: Appearance; label: string }[] = [
   { value: "dark", label: "Dark" },
 ]
 
-const DEFAULT = "__default__"
+const SESSION_VIEWS: { value: SessionView; label: string; hint: string }[] = [
+  { value: "terminal", label: "Terminal", hint: "Each agent in its own terminal interface, as if you ran it yourself" },
+  { value: "chat", label: "Unified", hint: "Every agent in the same chat, like on your phone: messages, tools and a composer" },
+]
 
 
 /** Dark modules on white with a quiet zone, so phone cameras read it in dark mode too. */
@@ -916,7 +921,7 @@ type SectionID =
 
 /** The sidebar, in order. `keywords` find a section by words none of its rows say. */
 const SECTIONS: { id: SectionID; label: string; icon: string; group?: string; keywords?: string }[] = [
-  { id: "appearance", label: "Appearance", icon: "sun", group: "General", keywords: "dark light font zoom chat terminal" },
+  { id: "appearance", label: "Appearance", icon: "sun", group: "General", keywords: "dark mode light font text size zoom chat ui terminal unified preview" },
   { id: "sessions", label: "Sessions", icon: "terminal", group: "General" },
   { id: "notifications", label: "Notifications", icon: "bell", group: "General", keywords: "alerts" },
   { id: "shortcuts", label: "Shortcuts", icon: "keyboard", group: "General", keywords: "keyboard keys hotkeys" },
@@ -1023,7 +1028,7 @@ export function Settings({
   onClose(): void
   onFixTool(id: string): void
 }) {
-  const { settings, themes } = state
+  const { settings } = state
   const key = (id: Parameters<typeof shortcutLabel>[0]) => shortcutLabel(id, settings.shortcuts)
   const zoomKeys = [key("zoom-in"), key("zoom-out"), key("zoom-reset")]
 
@@ -1067,112 +1072,82 @@ export function Settings({
 
   const bodies: Record<SectionID, ReactNode> = {
     appearance: (
-      <div className="settings-card">
-        <div className="setting">
-          <div>
-            <div className="setting-title">Theme</div>
-            <div className="setting-desc">Applies to the app and the embedded opencode TUI.</div>
-          </div>
-          <div className="segmented">
-            {APPEARANCES.map((a) => (
-              <button
-                key={a.value}
-                className={settings.appearance === a.value ? "on" : ""}
-                onClick={() => void window.ctrl.setSettings({ appearance: a.value })}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="setting">
-          <div>
-            <div className="setting-title">Sessions</div>
-            <div className="setting-desc">
-              Show them in their terminal, or as a chat like on your phone. opencode sessions switch any time, with
-              the TUI running underneath. New fx sessions start as whichever is picked, and keep it.
+      <>
+        <div className="settings-card">
+          <div className="setting">
+            <div>
+              <div className="setting-title">Dark mode</div>
+              <div className="setting-desc">Light or dark, or follow macOS.</div>
             </div>
-          </div>
-          <div className="segmented">
-            {(["terminal", "chat"] as const).map((v) => (
-              <button
-                key={v}
-                className={settings.sessionView === v ? "on" : ""}
-                onClick={() => void window.ctrl.setSettings({ sessionView: v })}
-              >
-                {v === "terminal" ? "Terminal" : "Chat"}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="setting">
-          <div>
-            <div className="setting-title">opencode theme</div>
-            <div className="setting-desc">
-              Only for the TUI inside ctrl. Your global cli.json is left untouched. Changing it restarts the TUI.
-            </div>
-          </div>
-          <select
-            value={settings.tuiTheme ?? DEFAULT}
-            onChange={(e) =>
-              void window.ctrl.setSettings({ tuiTheme: e.target.value === DEFAULT ? null : e.target.value })
-            }
-          >
-            <option value={DEFAULT}>Default{themes.cliDefault ? ` (${themes.cliDefault})` : ""}</option>
-            {themes.custom.length > 0 && (
-              <optgroup label="Custom">
-                {themes.custom.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <optgroup label="Built-in">
-              {themes.builtin.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
+            <div className="segmented">
+              {APPEARANCES.map((a) => (
+                <button
+                  key={a.value}
+                  className={settings.appearance === a.value ? "on" : ""}
+                  onClick={() => void window.ctrl.setSettings({ appearance: a.value })}
+                >
+                  {a.label}
+                </button>
               ))}
-            </optgroup>
-          </select>
-        </div>
-
-        <div className="setting">
-          <div>
-            <div className="setting-title">Text size</div>
-            <div className="setting-desc">
-              Font size of the terminal.
-              {zoomKeys.every(Boolean) && ` Also ${zoomKeys[0]}, ${zoomKeys[1]} and ${zoomKeys[2]} to reset.`}
             </div>
           </div>
-          <div className="stepper">
-            <button
-              title={`Smaller${zoomKeys[1] ? ` (${zoomKeys[1]})` : ""}`}
-              disabled={settings.fontSize <= FONT_SIZE.min}
-              onClick={() => void window.ctrl.setSettings({ fontSize: settings.fontSize - 1 })}
-            >
-              −
-            </button>
-            <button
-              className="stepper-value"
-              title={`Reset to default${zoomKeys[2] ? ` (${zoomKeys[2]})` : ""}`}
-              onClick={() => void window.ctrl.setSettings({ fontSize: FONT_SIZE.default })}
-            >
-              {settings.fontSize}px
-            </button>
-            <button
-              title={`Larger${zoomKeys[0] ? ` (${zoomKeys[0]})` : ""}`}
-              disabled={settings.fontSize >= FONT_SIZE.max}
-              onClick={() => void window.ctrl.setSettings({ fontSize: settings.fontSize + 1 })}
-            >
-              +
-            </button>
+
+          <div className="setting">
+            <div>
+              <div className="setting-title">Chat UI</div>
+              <div className="setting-desc">How sessions look: each agent's own terminal, or one chat that's the same for all.</div>
+            </div>
+            <div className="view-options">
+              {SESSION_VIEWS.map((v) => (
+                <button
+                  key={v.value}
+                  className={`view-option${settings.sessionView === v.value ? " on" : ""}`}
+                  title={v.hint}
+                  onClick={() => void window.ctrl.setSettings({ sessionView: v.value })}
+                >
+                  <ViewThumb view={v.value} />
+                  <span>{v.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="setting">
+            <div>
+              <div className="setting-title">Text size</div>
+              <div className="setting-desc">
+                Size of the text in sessions{zoomKeys.every(Boolean) && ` (${zoomKeys[0]}, ${zoomKeys[1]}, ${zoomKeys[2]})`}.
+              </div>
+            </div>
+            <div className="stepper">
+              <button
+                title={`Smaller${zoomKeys[1] ? ` (${zoomKeys[1]})` : ""}`}
+                disabled={settings.fontSize <= FONT_SIZE.min}
+                onClick={() => void window.ctrl.setSettings({ fontSize: settings.fontSize - 1 })}
+              >
+                −
+              </button>
+              <button
+                className="stepper-value"
+                title={`Reset to default${zoomKeys[2] ? ` (${zoomKeys[2]})` : ""}`}
+                onClick={() => void window.ctrl.setSettings({ fontSize: FONT_SIZE.default })}
+              >
+                {settings.fontSize}px
+              </button>
+              <button
+                title={`Larger${zoomKeys[0] ? ` (${zoomKeys[0]})` : ""}`}
+                disabled={settings.fontSize >= FONT_SIZE.max}
+                onClick={() => void window.ctrl.setSettings({ fontSize: settings.fontSize + 1 })}
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+
+        <h3 className="settings-subhead">Preview</h3>
+        <AppearancePreview view={settings.sessionView} dark={state.dark} fontSize={settings.fontSize} />
+      </>
     ),
 
     sessions: (
