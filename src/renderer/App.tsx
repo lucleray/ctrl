@@ -33,8 +33,7 @@ const EMPTY: AppState = {
     resourcesOpen: true,
     resourcesWidth: 300,
   },
-  settings: { appearance: "system", tuiTheme: null, dockBadge: true, notifications: true, sounds: true, soundsWhenFocused: false, soundChoices: DEFAULT_SOUND_CHOICES, fontSize: FONT_SIZE.default, defaultHarness: "opencode", defaultDirectory: null, defaultSpace: null, defaultModel: null, defaultFxModel: null, defaultModelEnabled: false, ctrlInstructions: true, shortcuts: {}, adapterModes: {}, companion: false, remoteControl: false, sessionView: "terminal", worktreeRoot: null, worktreePoolAuto: true, worktreeCleanup: true, worktreeUpdateRepos: false },
-  themes: { builtin: [], custom: [] },
+  settings: { appearance: "system", dockBadge: true, notifications: true, sounds: true, soundsWhenFocused: false, soundChoices: DEFAULT_SOUND_CHOICES, fontSize: FONT_SIZE.default, defaultHarness: "opencode", defaultDirectory: null, defaultSpace: null, defaultModel: null, defaultFxModel: null, defaultModelEnabled: false, ctrlInstructions: true, shortcuts: {}, adapterModes: {}, companion: false, remoteControl: false, sessionView: "terminal", worktreeRoot: null, worktreePoolAuto: true, worktreeCleanup: true, worktreeUpdateRepos: false },
   dark: false,
   spaces: [],
   assignments: {},
@@ -110,6 +109,12 @@ export function App() {
     void window.ctrl.getState().then(setState)
     return window.ctrl.onState(setState)
   }, [])
+
+  // Text size reaches the chat views as a scale, the terminals as their font size (TerminalStack).
+  useEffect(
+    () => document.documentElement.style.setProperty("--text-zoom", String(state.settings.fontSize / FONT_SIZE.default)),
+    [state.settings.fontSize],
+  )
 
   const open = useCallback((id: string) => {
     setSettings(false)

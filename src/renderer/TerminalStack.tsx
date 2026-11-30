@@ -91,7 +91,7 @@ type Props = {
   opencodeOpensLinks: boolean
   /** Terminals showing one of these sessions are read-only until it's unarchived */
   archived: Record<string, number>
-  /** The chat view covers it (Settings → Appearance → Sessions as chat): it keeps running but never takes focus */
+  /** The chat view covers it (Settings → Appearance → Chat UI: Unified): it keeps running but never takes focus */
   concealed?: boolean
 }
 

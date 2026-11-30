@@ -19,12 +19,7 @@ export type SettingKey = { key: string; type: SettingType; description: string }
 
 export const SETTING_KEYS: SettingKey[] = [
   { key: "appearance", type: { kind: "enum", values: ["system", "light", "dark"] }, description: "App light/dark mode" },
-  {
-    key: "tuiTheme",
-    type: { kind: "string", nullable: true },
-    description: "opencode TUI theme name; null follows opencode's cli.json (choices in `values`)",
-  },
-  { key: "fontSize", type: { kind: "int", min: 9, max: 24 }, description: "Terminal text size in px" },
+  { key: "fontSize", type: { kind: "int", min: 9, max: 24 }, description: "Session text size in px (terminal and chat)" },
   {
     key: "defaultHarness",
     type: { kind: "enum", values: ["opencode", "fx"] },
@@ -76,7 +71,7 @@ export const SETTING_KEYS: SettingKey[] = [
   {
     key: "sessionView",
     type: { kind: "enum", values: ["terminal", "chat"] },
-    description: "How opencode sessions show: the embedded TUI (terminal) or a chat view (chat). fx sessions always use their terminal",
+    description: "Chat UI: each agent's own terminal (terminal) or the unified chat (chat). New fx sessions keep the one they start with",
   },
   {
     key: "worktreeRoot",

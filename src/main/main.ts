@@ -21,7 +21,6 @@ import {
   type SoundEvent,
   type SpacePatch,
   type TermInfo,
-  type ThemeInfo,
   type Toast,
   type CliToolConfig,
   type SkillAudit,
@@ -65,7 +64,6 @@ import type { Worktree, WorktreeJobID } from "../shared/worktrees"
 
 import { Terminal } from "./terminal"
 import { WrappedLinks } from "./wrapped-links" // wrapped-links
-import { cliThemeName, listThemes } from "./themes"
 import { Companion } from "../companion/companion"
 
 const root = join(fileURLToPath(import.meta.url), "../..")
@@ -192,7 +190,6 @@ const state = (): AppState => ({
   drafts: store.data.drafts,
   ui: store.data.ui,
   settings: store.data.settings,
-  themes,
   dark: nativeTheme.shouldUseDarkColors,
   sessions: pendingDeletes.size ? sessions.filter((s) => !pendingDeletes.has(s.id)) : sessions,
   currentSessionID: currentSessionID(),
@@ -832,17 +829,15 @@ const updater = new Updater(app.getVersion(), {
   quit: () => app.quit(),
 })
 
-let themes: ThemeInfo = { builtin: [], custom: [] }
-const loadThemes = () => (themes = { ...listThemes(), cliDefault: cliThemeName() })
 
 /** Applies appearance to the app chrome and the matching theme/mode to the embedded TUI. */
 const applyTheme = () => {
-  const { appearance, tuiTheme } = store.data.settings
+  const { appearance } = store.data.settings
   nativeTheme.themeSource = appearance
   const dark = nativeTheme.shouldUseDarkColors
   win?.setBackgroundColor(dark ? DARK_BG : LIGHT_BG)
-  // Nested objects merge over cli.json, so omitting `name` keeps the user's theme.
-  const overrides = { theme: { mode: dark ? "dark" : "light", ...(tuiTheme ? { name: tuiTheme } : {}) } }
+  // Nested objects merge over cli.json: only the mode, so the user's own theme stays.
+  const overrides = { theme: { mode: dark ? "dark" : "light" } }
   terminal.setCliOverrides(overrides, opencodeRoute)
   fxTerms.colorScheme(dark)
   push()
@@ -861,7 +856,6 @@ const applySettings = (patch: Partial<Settings>) => {
   if (patch.shortcuts && !headless) companion.updateShortcuts()
   if (Object.keys(patch).some((key) => key.startsWith("worktree"))) worktrees.settingsChanged()
   if (patch.sessionView !== undefined) warmFxChat()
-  loadThemes()
   applyTheme()
 }
 
@@ -2080,7 +2074,6 @@ const cliHost: CliHost = {
     store.setUi(patch)
     push()
   },
-  themes: () => themes,
   adapters: () => adapters.adapters,
   toast: (message, viewSessionID) => toast({ icon: "check", message, viewSessionID }),
   window: (action) => {
@@ -2387,7 +2380,6 @@ app.whenReady().then(async () => {
   await terminal.init()
   if (store.data.settings.remoteControl) void remote.setEnabled(true)
   watchBridge()
-  loadThemes()
   applyTheme()
   // When following the OS, re-theme (and restart the TUI) as the OS flips light/dark.
   nativeTheme.on("updated", () => {
