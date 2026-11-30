@@ -1386,6 +1386,18 @@ button {
   opacity: 0.5;
 }
 
+/* An icon next to the label (Add key, Copy link): centered on the text, at the label's size. */
+.btn:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn > svg {
+  width: 12px;
+  height: 12px;
+}
+
 .btn.danger {
   background: #ef4444;
   border-color: #ef4444;
