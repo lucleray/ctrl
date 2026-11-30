@@ -2162,6 +2162,7 @@ const cliHost: CliHost = {
     return target.refresh()
   },
   skills: (rescan?: boolean) => (rescan || !skillAudit ? scanSkills() : skillAudit),
+  gateway,
   update: async (action) => {
     if (action === "check") await updater.check()
     else await updater.install()

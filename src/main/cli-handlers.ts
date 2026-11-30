@@ -43,6 +43,7 @@ import type { Handler } from "./cli-server"
 import type { Store } from "./store"
 import type { Worktree, WorktreeView } from "../shared/worktrees"
 import type { WorktreeService } from "./worktrees/service"
+import type { GatewayService } from "./gateway/service"
 
 /** What the CLI needs from main. main.ts implements it with the same functions the UI uses. */
 export type CliHost = {
@@ -125,6 +126,8 @@ export type CliHost = {
     WorktreeService,
     "up" | "down" | "setup" | "settingUp" | "find" | "all" | "ofSession" | "describe" | "delivered" | "name" | "view" | "repo" | "configure" | "forget" | "prewarm" | "cleanup" | "update"
   >
+  /** Vercel AI Gateway keys (src/main/gateway) */
+  gateway: Pick<GatewayService, "view" | "add" | "activate" | "setEnabled" | "settled">
   /** opencode: the session a subagent session belongs to (itself for a root session); null when there's no such session */
   rootSession(sessionID: string): Promise<string | null>
   skill(name: "read-session" | "ctrl", action?: "install" | "uninstall"): SkillStatus
@@ -715,6 +718,27 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
   // ---------- tools ----------
 
   /** "cli:aws", "mcp:linear", or a bare id/name: CLI configs first, then MCP servers. */
+  /** A saved AI Gateway key by id or name (case-insensitive). */
+  const gatewayKey = (raw: string) => {
+    const keys = host.gateway.view().keys
+    const byID = keys.find((k) => k.id === raw)
+    if (byID) return byID
+    const named = keys.filter((k) => k.label.toLowerCase() === raw.toLowerCase())
+    const candidates = keys.map((k) => ({ id: k.id, label: k.label }))
+    if (named.length > 1) throw new CliError("AMBIGUOUS", `${named.length} keys are named "${raw}"`, { hint: "Pass an id instead", candidates })
+    if (!named.length) throw new CliError("NOT_FOUND", `No AI Gateway key ${raw}`, { hint: "ctrl gateway status", candidates })
+    return named[0]
+  }
+
+  const setGateway = async (enabled: boolean) => {
+    const view = host.gateway.view()
+    if (enabled && !view.keys.length)
+      throw new CliError("CONFLICT", "No AI Gateway key saved yet", { hint: "ctrl gateway add --name Work --key -" })
+    host.gateway.setEnabled(enabled)
+    await host.gateway.settled()
+    return { enabled, changed: view.enabled !== enabled, harnesses: host.gateway.view().harnesses }
+  }
+
   const toolID = (raw: string) => {
     const tools = host.tools()
     const id = tools.some((t) => t.id === raw)
@@ -1382,6 +1406,28 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     },
     "skill list": (args) => skillView(host.skills(), args),
     "skill scan": (args) => skillView(host.skills(true), args),
+
+    // ----- AI Gateway -----
+    "gateway status": () => host.gateway.view(),
+    "gateway add": async (args) => {
+      const before = host.gateway.view()
+      const error = await host.gateway.add(String(args.name ?? ""), String(args.key ?? ""))
+      if (error) throw new CliError(error === "This key is already saved" ? "CONFLICT" : "USAGE", error, { hint: "ctrl gateway status" })
+      const added = host.gateway.view().keys.find((k) => !before.keys.some((b) => b.id === k.id))!
+      if (args.use) host.gateway.activate(added.id)
+      await host.gateway.settled()
+      const { id, label, last4 } = added
+      return { id, label, last4, active: host.gateway.view().active === id, changed: true }
+    },
+    "gateway use": async (args) => {
+      const key = gatewayKey(String(args.key))
+      const changed = host.gateway.view().active !== key.id
+      host.gateway.activate(key.id)
+      await host.gateway.settled()
+      return { id: key.id, label: key.label, changed, harnesses: host.gateway.view().harnesses }
+    },
+    "gateway on": () => setGateway(true),
+    "gateway off": () => setGateway(false),
 
     // ----- worktrees -----
     "worktree up": async (args, req, stream) => {

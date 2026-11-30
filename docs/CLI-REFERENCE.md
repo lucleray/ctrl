@@ -15,6 +15,7 @@
 - **search**: [`search`](#search)
 - **resources**: [`resources list`](#resources-list) · [`resources refresh`](#resources-refresh) · [`resources archive`](#resources-archive) · [`resources unarchive`](#resources-unarchive)
 - **models**: [`models list`](#models-list)
+- **gateway**: [`gateway status`](#gateway-status) · [`gateway add`](#gateway-add) · [`gateway use`](#gateway-use) · [`gateway on`](#gateway-on) · [`gateway off`](#gateway-off)
 - **mcp**: [`mcp list`](#mcp-list) · [`mcp reconnect`](#mcp-reconnect)
 - **tools**: [`tools list`](#tools-list) · [`tools check`](#tools-check) · [`tools scan`](#tools-scan) · [`tools add`](#tools-add) · [`tools remove`](#tools-remove)
 - **skill**: [`skill status`](#skill-status) · [`skill install`](#skill-install) · [`skill list`](#skill-list) · [`skill scan`](#skill-scan) · [`skill uninstall`](#skill-uninstall)
@@ -895,6 +896,83 @@ ctrl models list [--harness opencode|fx] [--directory <directory>] [--query <que
 | `--query <query>` | Name or id contains this text |
 
 **Returns:** `{items:[{ref, providerID, id, name, providerName, variants}]}`
+
+### gateway status
+
+Vercel AI Gateway: the saved keys, the active one, and whether each harness uses it
+
+```text
+ctrl gateway status
+```
+
+- Keys are never returned, only their last 4 characters. `credits` is the balance from the last check (Settings → AI Gateway checks again on open).
+- While `enabled`, every session sends its model requests through AI Gateway with the active key.
+
+**Returns:** `{enabled, active, keys:[{id, label, last4, addedAt, credits?}], harnesses:{opencode:{state, detail?}, fx:{state, detail?}}}`
+
+- **Harness:** opencode: the key is one of opencode's credentials (`ctrl: <name>`, active for its vercel provider)
+- **Harness:** fx: runs against ctrl's local relay, which adds the key. Turning AI Gateway on or off reaches fx sessions opened after
+
+### gateway add
+
+Saves an AI Gateway API key after checking it with AI Gateway; the first one turns AI Gateway on *(changes state)*
+
+```text
+ctrl gateway add [--name <name>] --key <key> [--use]
+```
+
+- Pass the key on stdin (`--key -`) so it doesn't show up in `ps` or shell history, e.g. from the Keychain: `security find-generic-password -s my-key -w | ctrl gateway add --name Work --key -`.
+- Never print or paste the key itself. Saved encrypted with the macOS Keychain.
+
+| Argument | Meaning |
+|---|---|
+| `--name <name>` | Shown in Settings, e.g. "Work" |
+| `--key <key>` | The key. `-` reads stdin (use it) · required |
+| `--use / --no-use` | Make it the active key |
+
+**Returns:** `{id, label, last4, active, changed}`
+
+```bash
+security find-generic-password -s my-gateway-key -w | ctrl gateway add --name Work --key - --use
+```
+
+### gateway use
+
+Makes a saved key the one every session uses, and waits until each harness has it *(changes state)*
+
+```text
+ctrl gateway use <id|name>
+```
+
+| Argument | Meaning |
+|---|---|
+| `<id\|name>` | Key id or name (case-insensitive) · required |
+
+**Returns:** `{id, label, changed, harnesses}`
+
+```bash
+ctrl gateway use Personal
+```
+
+### gateway on
+
+Every session uses AI Gateway with the active key *(changes state)*
+
+```text
+ctrl gateway on
+```
+
+**Returns:** `{enabled, changed, harnesses}`
+
+### gateway off
+
+Each harness goes back to its own login (opencode gets its previous AI Gateway credential back) *(changes state)*
+
+```text
+ctrl gateway off
+```
+
+**Returns:** `{enabled, changed, harnesses}`
 
 ### mcp list
 

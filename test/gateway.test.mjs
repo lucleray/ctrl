@@ -6,10 +6,15 @@ import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-gateway-test-")
-let GatewayService, relayPath, relayHeaders
+let GatewayService, relayPath, relayHeaders, createHandlers
 
 before(async () => {
-  ;[{ GatewayService }, { relayPath, relayHeaders }] = await load(tmp, "src/main/gateway/service.ts", "src/main/gateway/relay.ts")
+  ;[{ GatewayService }, { relayPath, relayHeaders }, { createHandlers }] = await load(
+    tmp,
+    "src/main/gateway/service.ts",
+    "src/main/gateway/relay.ts",
+    "src/main/cli-handlers.ts",
+  )
 })
 
 const KEY_A = "vck_test_aaaa1111"
@@ -199,5 +204,33 @@ describe("relay", () => {
       KEY_A,
     )
     assert.deepEqual(headers, { "content-type": "application/json", "user-agent": "fx/0.0.17", authorization: `Bearer ${KEY_A}` })
+  })
+})
+
+describe("ctrl gateway", () => {
+  const cli = (svc) => {
+    const handlers = createHandlers({ gateway: svc })
+    return (command, args = {}) => handlers[command](args, { v: 1, command, args, caller: {} }, {})
+  }
+  const rejects = (promise, code) => assert.rejects(promise, (err) => (assert.equal(err.code, code, err.message), true))
+
+  test("add checks and saves without ever returning the key; use switches by name; on needs a key", async () => {
+    const opencode = fakeOpencode()
+    const { svc } = service({ opencode })
+    const run = cli(svc)
+    await rejects(run("gateway on"), "CONFLICT")
+    const work = await run("gateway add", { name: "Work", key: KEY_A })
+    assert.deepEqual({ ...work, id: undefined }, { id: undefined, label: "Work", last4: "1111", active: true, changed: true })
+    await rejects(run("gateway add", { name: "Again", key: KEY_A }), "CONFLICT")
+    await rejects(run("gateway add", { key: "vck_unknown" }), "USAGE")
+    await run("gateway add", { name: "Personal", key: KEY_B })
+    const used = await run("gateway use", { key: "personal" })
+    assert.equal(used.changed, true)
+    assert.equal(used.harnesses.opencode.state, "on", "replies once opencode has the key")
+    assert.equal(opencode.list[0].label, "ctrl: Personal")
+    await rejects(run("gateway use", { key: "nope" }), "NOT_FOUND")
+    assert.ok(!JSON.stringify(run("gateway status")).includes(KEY_B))
+    assert.deepEqual(await run("gateway off"), { enabled: false, changed: true, harnesses: { opencode: { state: "off" }, fx: { state: "off" } } })
+    assert.equal(opencode.list.length, 0)
   })
 })

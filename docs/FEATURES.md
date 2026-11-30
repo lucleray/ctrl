@@ -459,6 +459,9 @@ where it lives.
   (every repo with pool and usage, or add / change / forget one), `prewarm`, `cleanup` (dry run unless `--apply`),
   `update` (run the update job now). Everything in Settings → Worktrees has a command: the folder and the job
   toggles are settings (`worktreeRoot`, `worktreePoolAuto`, `worktreeCleanup`, `worktreeUpdateRepos`)
+- AI Gateway: `gateway status` (keys by name and last 4 characters, balance, each harness), `add` (key on stdin,
+  `--key -`, checked before it's saved; `--use`), `use <id|name>` and `on` / `off`, which reply once opencode has
+  the change. No command removes a key: that stays in Settings
 - Sessions: list / filter / page, get, new (space settings apply, `--prompt`, background unless `--focus`,
   always replies within 12s: a stuck harness gives a `TIMEOUT` that says whether the session was created),
   focus, rename, move, archive / unarchive, send, wait for a status, stop, `ref`,

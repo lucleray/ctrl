@@ -259,6 +259,11 @@ export class GatewayService {
     return this.queue
   }
 
+  /** Resolves once opencode has every change made so far. */
+  settled(): Promise<void> {
+    return this.queue
+  }
+
   private async applyOpencode() {
     const pending = this.deps.opencode()
     const want = this.isOn() ? this.activeKey()! : undefined

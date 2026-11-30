@@ -693,6 +693,60 @@ export const COMMANDS: CommandSpec[] = [
     details: ["`ref` is the value to pass to --model or settings."],
   },
 
+  // ---------- AI Gateway ----------
+  {
+    name: "gateway status",
+    summary: "Vercel AI Gateway: the saved keys, the active one, and whether each harness uses it",
+    details: [
+      "Keys are never returned, only their last 4 characters. `credits` is the balance from the last check (Settings → AI Gateway checks again on open).",
+      "While `enabled`, every session sends its model requests through AI Gateway with the active key.",
+    ],
+    args: [],
+    returns: "{enabled, active, keys:[{id, label, last4, addedAt, credits?}], harnesses:{opencode:{state, detail?}, fx:{state, detail?}}}",
+    harness: [
+      "opencode: the key is one of opencode's credentials (`ctrl: <name>`, active for its vercel provider)",
+      "fx: runs against ctrl's local relay, which adds the key. Turning AI Gateway on or off reaches fx sessions opened after",
+    ],
+  },
+  {
+    name: "gateway add",
+    summary: "Saves an AI Gateway API key after checking it with AI Gateway; the first one turns AI Gateway on",
+    details: [
+      "Pass the key on stdin (`--key -`) so it doesn't show up in `ps` or shell history, e.g. from the Keychain: `security find-generic-password -s my-key -w | ctrl gateway add --name Work --key -`.",
+      "Never print or paste the key itself. Saved encrypted with the macOS Keychain.",
+    ],
+    args: [
+      { name: "name", type: "string", description: "Shown in Settings, e.g. \"Work\"" },
+      { name: "key", type: "string", required: true, description: "The key. `-` reads stdin (use it)" },
+      { name: "use", type: "bool", description: "Make it the active key" },
+    ],
+    returns: "{id, label, last4, active, changed}",
+    examples: ["security find-generic-password -s my-gateway-key -w | ctrl gateway add --name Work --key - --use"],
+    mutates: true,
+  },
+  {
+    name: "gateway use",
+    summary: "Makes a saved key the one every session uses, and waits until each harness has it",
+    args: [{ name: "key", type: "string", positional: true, required: true, placeholder: "<id|name>", description: "Key id or name (case-insensitive)" }],
+    returns: "{id, label, changed, harnesses}",
+    examples: ["ctrl gateway use Personal"],
+    mutates: true,
+  },
+  {
+    name: "gateway on",
+    summary: "Every session uses AI Gateway with the active key",
+    args: [],
+    returns: "{enabled, changed, harnesses}",
+    mutates: true,
+  },
+  {
+    name: "gateway off",
+    summary: "Each harness goes back to its own login (opencode gets its previous AI Gateway credential back)",
+    args: [],
+    returns: "{enabled, changed, harnesses}",
+    mutates: true,
+  },
+
   // ---------- mcp, tools, skill ----------
   {
     name: "mcp list",
