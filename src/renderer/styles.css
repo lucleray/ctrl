@@ -1051,18 +1051,26 @@ button {
   height: 8px;
 }
 
+/* Same colors as the terminals (TerminalStack's palette): white in light mode, near-black in dark mode. */
 .view-thumb.terminal {
-  background: #1c1c1b;
-  font-family: "SF Mono", Menlo, monospace;
+  background: #ffffff;
+  --thumb-ink: 31, 31, 31;
+}
+
+@media (prefers-color-scheme: dark) {
+  .view-thumb.terminal {
+    background: #1c1c1b;
+    --thumb-ink: 233, 233, 231;
+  }
 }
 
 .view-thumb.terminal i {
-  background: rgba(233, 233, 231, 0.45);
+  background: rgba(var(--thumb-ink), 0.4);
   border-radius: 0;
 }
 
 .view-thumb.terminal i.prompt {
-  background: rgba(233, 233, 231, 0.8);
+  background: rgba(var(--thumb-ink), 0.8);
 }
 
 .view-thumb.terminal i.ok {
@@ -1075,7 +1083,7 @@ button {
 }
 
 .view-thumb.terminal b {
-  border: 1px solid rgba(233, 233, 231, 0.35);
+  border: 1px solid rgba(var(--thumb-ink), 0.35);
 }
 
 .view-thumb.chat {
