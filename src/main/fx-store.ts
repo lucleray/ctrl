@@ -18,6 +18,16 @@ export const FX_HOME = process.env.CTRL_FX_HOME || join(homedir(), ".fx")
 export const SESSIONS_DIR = join(FX_HOME, "sessions")
 /** Environment for the fx processes ctrl runs, so they use the same profile folder (fx ≥ 0.0.17 reads FX_HOME). */
 export const FX_ENV: Record<string, string> = process.env.CTRL_FX_HOME ? { FX_HOME: process.env.CTRL_FX_HOME } : {}
+
+let settingsEnv: () => Record<string, string> = () => ({})
+
+/** ctrl settings that reach fx through its environment, like AI Gateway (src/main/gateway). */
+export function setFxSettingsEnv(env: () => Record<string, string>) {
+  settingsEnv = env
+}
+
+/** FX_ENV plus ctrl's settings, for the fx processes that run sessions. */
+export const fxEnv = (): Record<string, string> => ({ ...FX_ENV, ...settingsEnv() })
 export const V2_DIR = join(SESSIONS_DIR, "v2")
 export const INDEX_FILE = join(V2_DIR, "index.jsonl")
 

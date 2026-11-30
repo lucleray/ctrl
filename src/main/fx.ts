@@ -22,7 +22,7 @@ import {
   type TurnState,
 } from "./fx-store"
 
-export { FX_ENV, FX_HOME, SESSIONS_DIR } from "./fx-store"
+export { FX_ENV, FX_HOME, fxEnv, setFxSettingsEnv, SESSIONS_DIR } from "./fx-store"
 
 /** ctrl id ("fx:KvHk…") ↔ fx's own id ("KvHk…"). */
 export const fxID = (raw: string) => `${FX_PREFIX}${raw}`

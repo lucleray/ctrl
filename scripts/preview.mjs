@@ -123,6 +123,8 @@ process.env.CTRL_DEV_APP_ENV = JSON.stringify({
   // Unix socket paths max out at 104 bytes: keep it out of the deeper sandbox folder.
   CTRL_SOCKET_PATH: join(dir, "ctrl.sock"),
   CTRL_SKILLS_DIR: join(sandbox, "skills"),
+  // The sandbox HOME has no Keychain: AI Gateway keys are encrypted with a key file instead.
+  CTRL_SECRETS_FILE: join(sandbox, "ctrl", "secrets.key"),
   ...(ghToken ? { GH_TOKEN: ghToken } : {}),
 })
 process.env.CTRL_REMOTE_PORT = String(port)

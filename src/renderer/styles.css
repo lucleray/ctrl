@@ -1386,6 +1386,12 @@ button {
   opacity: 0.5;
 }
 
+.btn.danger {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #fff;
+}
+
 /* ---------- MCP servers ---------- */
 
 .mcp-name {
@@ -1848,6 +1854,10 @@ body.resizing .terminal-pane.active {
 
 .switch.on span {
   transform: translateX(14px);
+}
+
+.switch:disabled {
+  opacity: 0.5;
 }
 
 /* ---------- sidebar alert ---------- */

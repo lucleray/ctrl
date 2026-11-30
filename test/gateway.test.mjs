@@ -1,0 +1,203 @@
+// AI Gateway (src/main/gateway): saved keys, what each harness gets, and the relay's request rewriting.
+import assert from "node:assert/strict"
+import { readFileSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { before, describe, test } from "node:test"
+import { load, tmpDir } from "./helpers.mjs"
+
+const tmp = tmpDir("ctrl-gateway-test-")
+let GatewayService, relayPath, relayHeaders
+
+before(async () => {
+  ;[{ GatewayService }, { relayPath, relayHeaders }] = await load(tmp, "src/main/gateway/service.ts", "src/main/gateway/relay.ts")
+})
+
+const KEY_A = "vck_test_aaaa1111"
+const KEY_B = "vck_test_bbbb2222"
+
+/** Reversible, and visibly not the key, so a test can tell the file holds no key in plain text. */
+const crypto = {
+  encrypt: (s) => Buffer.from(s).reverse().toString("base64"),
+  decrypt: (s) => Buffer.from(s, "base64").reverse().toString(),
+}
+
+/** AI Gateway's /v1/credits: known keys get a balance, others a 401. */
+const gatewayFetch = (balances) => async (_url, init) => {
+  const key = init.headers.authorization.replace("Bearer ", "")
+  if (!(key in balances)) return new Response(JSON.stringify({ error: { message: "Authentication failed" } }), { status: 401 })
+  return new Response(JSON.stringify({ balance: balances[key], total_used: "1.50", token_pass: null }))
+}
+
+/** opencode's credential API over an in-memory list. */
+function fakeOpencode(initial = []) {
+  const list = initial.map((c) => ({ ...c }))
+  let seq = 0
+  const activate = (id) => {
+    const cred = list.find((c) => c.id === id)
+    for (const c of list) if (c.integrationID === cred.integrationID) c.active = c.id === id
+  }
+  return {
+    list,
+    api: {
+      list: async () => list.map(({ key, ...c }) => ({ ...c })),
+      create: async ({ integrationID, label, value, activate: on }) => {
+        const id = `cred_ctrl${++seq}`
+        list.push({ id, integrationID, label, active: false, key: value.key })
+        if (on) activate(id)
+        return { id }
+      },
+      activate: async ({ credentialID }) => activate(credentialID),
+      remove: async ({ credentialID }) => void list.splice(list.findIndex((c) => c.id === credentialID), 1),
+    },
+  }
+}
+
+let n = 0
+function service({ balances = { [KEY_A]: "12.345", [KEY_B]: "3" }, opencode = null, relay = "http://127.0.0.1:4000/secret" } = {}) {
+  const file = join(tmp, `gateway-${++n}.json`)
+  const svc = new GatewayService(file, {
+    crypto,
+    fetch: gatewayFetch(balances),
+    opencode: () => (opencode ? Promise.resolve(opencode.api) : null),
+    relay: () => relay,
+    onChange: () => {},
+    now: () => 1_700_000_000_000,
+  })
+  return { svc, file }
+}
+
+describe("keys", () => {
+  test("a key AI Gateway refuses isn't saved", async () => {
+    const { svc } = service()
+    assert.equal(await svc.add("Work", "vck_unknown"), "AI Gateway doesn't accept this key")
+    assert.equal(svc.view().keys.length, 0)
+  })
+
+  test("the first key is checked, saved encrypted, made active, and turns AI Gateway on", async () => {
+    const { svc, file } = service()
+    assert.equal(await svc.add(" Work ", ` ${KEY_A}\n`), null)
+    const view = svc.view()
+    assert.equal(view.enabled, true)
+    assert.deepEqual(view.keys, [
+      { id: view.active, label: "Work", last4: "1111", addedAt: 1_700_000_000_000, credits: { balance: "12.345", used: "1.50" } },
+    ])
+    const raw = readFileSync(file, "utf8")
+    assert.ok(!raw.includes(KEY_A), "the key isn't in the file in plain text")
+    assert.equal(statSync(file).mode & 0o777, 0o600)
+    assert.equal(svc.key(), KEY_A)
+  })
+
+  test("keys survive a restart, and the same key isn't saved twice", async () => {
+    const { svc, file } = service()
+    await svc.add("Work", KEY_A)
+    const again = new GatewayService(file, { crypto, fetch: gatewayFetch({ [KEY_A]: "1" }), opencode: () => null, relay: () => null, onChange() {} })
+    assert.equal(again.key(), KEY_A)
+    assert.equal(await again.add("Copy", KEY_A), "This key is already saved")
+  })
+
+  test("a second key waits until it's picked; removing the active one falls back to the next", async () => {
+    const { svc } = service()
+    await svc.add("Work", KEY_A)
+    await svc.add("Personal", KEY_B)
+    const [work, personal] = svc.view().keys
+    assert.equal(svc.view().active, work.id)
+    svc.activate(personal.id)
+    assert.equal(svc.key(), KEY_B)
+    svc.remove(personal.id)
+    assert.equal(svc.view().active, work.id)
+    svc.remove(work.id)
+    assert.equal(svc.view().active, null)
+    assert.equal(svc.key(), null)
+  })
+})
+
+describe("fx", () => {
+  test("runs in host-managed mode against the relay while AI Gateway is on, and as it is otherwise", async () => {
+    const { svc } = service()
+    assert.deepEqual(svc.fxEnv(), {})
+    await svc.add("Work", KEY_A)
+    assert.deepEqual(svc.fxEnv(), {
+      FX_PROVIDER: "gateway",
+      FX_AUTH_MODE: "host-managed",
+      FX_GATEWAY_BASE_URL: "http://127.0.0.1:4000/secret",
+      FX_GATEWAY_CHAT_URL: "http://127.0.0.1:4000/secret/v4/ai/language-model",
+    })
+    assert.equal(svc.view().harnesses.fx.state, "on")
+    svc.setEnabled(false)
+    assert.deepEqual(svc.fxEnv(), {})
+    assert.equal(svc.key(), null, "the relay stops sending a key")
+  })
+
+  test("without the relay, fx keeps its own login and the status says why", async () => {
+    const { svc } = service({ relay: null })
+    await svc.add("Work", KEY_A)
+    assert.deepEqual(svc.fxEnv(), {})
+    assert.equal(svc.view().harnesses.fx.state, "error")
+  })
+})
+
+describe("opencode", () => {
+  const theirs = { id: "cred_theirs", integrationID: "vercel", label: "default", active: true, key: "vck_theirs" }
+
+  test("gets the active key as its own credential, replaced on switch, and its previous one back when off", async () => {
+    const opencode = fakeOpencode([theirs, { id: "cred_openai", integrationID: "openai", label: "default", active: true }])
+    const { svc } = service({ opencode })
+    await svc.add("Work", KEY_A)
+    await svc.syncOpencode()
+    const vercel = () => opencode.list.filter((c) => c.integrationID === "vercel").map(({ label, active, key }) => ({ label, active, key }))
+    assert.deepEqual(vercel(), [
+      { label: "default", active: false, key: "vck_theirs" },
+      { label: "ctrl: Work", active: true, key: KEY_A },
+    ])
+    assert.equal(svc.view().harnesses.opencode.state, "on")
+
+    await svc.add("Personal", KEY_B)
+    svc.activate(svc.view().keys[1].id)
+    await svc.syncOpencode()
+    assert.deepEqual(vercel(), [
+      { label: "default", active: false, key: "vck_theirs" },
+      { label: "ctrl: Personal", active: true, key: KEY_B },
+    ])
+
+    svc.setEnabled(false)
+    await svc.syncOpencode()
+    assert.deepEqual(vercel(), [{ label: "default", active: true, key: "vck_theirs" }])
+    assert.equal(opencode.list.find((c) => c.id === "cred_openai").active, true, "other providers aren't touched")
+    assert.equal(svc.view().harnesses.opencode.state, "off")
+  })
+
+  test("a rename relabels its credential; syncing again changes nothing", async () => {
+    const opencode = fakeOpencode()
+    const { svc } = service({ opencode })
+    await svc.add("Work", KEY_A)
+    await svc.syncOpencode()
+    svc.rename(svc.view().active, "Acme")
+    await svc.syncOpencode()
+    await svc.syncOpencode()
+    assert.deepEqual(opencode.list.map(({ label, active }) => ({ label, active })), [{ label: "ctrl: Acme", active: true }])
+  })
+
+  test("waits while opencode isn't running", async () => {
+    const { svc } = service()
+    await svc.add("Work", KEY_A)
+    await svc.syncOpencode()
+    assert.deepEqual(svc.view().harnesses.opencode, { state: "pending", detail: "opencode isn't running" })
+  })
+})
+
+describe("relay", () => {
+  test("only answers paths under its secret, and passes the rest on", () => {
+    assert.equal(relayPath("/s3cret/coding-agent/v1/chat/completions", "s3cret"), "/coding-agent/v1/chat/completions")
+    assert.equal(relayPath("/s3cret?x=1", "s3cret"), "/?x=1")
+    assert.equal(relayPath("/s3cretX/v1/models", "s3cret"), null)
+    assert.equal(relayPath("/v1/models", "s3cret"), null)
+  })
+
+  test("swaps whatever credential the harness sent for the key, and drops connection headers", () => {
+    const headers = relayHeaders(
+      { host: "127.0.0.1:4000", authorization: "Bearer nope", "x-api-key": "nope", connection: "keep-alive", "content-type": "application/json", "user-agent": "fx/0.0.17" },
+      KEY_A,
+    )
+    assert.deepEqual(headers, { "content-type": "application/json", "user-agent": "fx/0.0.17", authorization: `Bearer ${KEY_A}` })
+  })
+})

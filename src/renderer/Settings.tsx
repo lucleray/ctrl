@@ -43,6 +43,7 @@ import { ShortcutSettings } from "./ShortcutSettings"
 import { shortcutLabel } from "../shared/shortcuts"
 import { Toggle } from "./Toggle"
 import { WorktreeSettings } from "./WorktreeSettings"
+import { GatewaySettings } from "./GatewaySettings"
 
 const APPEARANCES: { value: Appearance; label: string }[] = [
   { value: "system", label: "System" },
@@ -911,6 +912,7 @@ type SectionID =
   | "notifications"
   | "shortcuts"
   | "agents"
+  | "gateway"
   | "tools"
   | "skills"
   | "worktrees"
@@ -926,6 +928,7 @@ const SECTIONS: { id: SectionID; label: string; icon: string; group?: string; ke
   { id: "notifications", label: "Notifications", icon: "bell", group: "General", keywords: "alerts" },
   { id: "shortcuts", label: "Shortcuts", icon: "keyboard", group: "General", keywords: "keyboard keys hotkeys" },
   { id: "agents", label: "Agents", icon: "bot", group: "Integrations", keywords: "skills" },
+  { id: "gateway", label: "AI Gateway", icon: "triangle", group: "Integrations", keywords: "vercel api keys token models provider credits billing login" },
   { id: "tools", label: "Tools", icon: "plug", group: "Integrations", keywords: "mcp servers cli credentials login aws" },
   { id: "skills", label: "Skills", icon: "book", group: "Integrations", keywords: "audit claude codex cursor plugins agents" },
   { id: "worktrees", label: "Worktrees", icon: "git-branch", group: "Integrations", keywords: "git checkout repo repositories pool warm branch cleanup" },
@@ -1065,6 +1068,7 @@ export function Settings({
   const alerts: Partial<Record<SectionID, boolean>> = {
     sessions: state.opencodeServer?.state === "broken",
     tools: state.tools.some((t) => TOOL_BROKEN.includes(t.state)),
+    gateway: state.gateway.enabled && Object.values(state.gateway.harnesses).some((h) => h.state === "error"),
     worktrees: state.worktrees.repos.some((r) => !!r.error),
     adapters: state.adapters.some((a) => a.mode !== "off" && a.status?.state === "error"),
     about: state.update.state === "available",
@@ -1340,6 +1344,8 @@ export function Settings({
         <CliRow cli={state.cli} skill={state.cliSkill} />
       </div>
     ),
+
+    gateway: <GatewaySettings gateway={state.gateway} />,
 
     tools: <ToolsSection tools={state.tools} setUp={state.toolsSetUp} onFix={onFixTool} />,
 

@@ -361,6 +361,11 @@ export class OpenCodeService implements HarnessSource {
     await this.refreshMcp()
   }
 
+  /** opencode's saved credentials (provider keys, MCP logins), once the service is up: AI Gateway keys go here (src/main/gateway). */
+  async credentials() {
+    return (await this.ready).credential
+  }
+
   async reconnectMcp(server: string) {
     await this.client!.mcp.connect({ server, location: { directory: MCP_DIR } })
     await this.refreshMcp()

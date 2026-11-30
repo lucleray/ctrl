@@ -132,6 +132,8 @@ npm run test:slow  # tests that run real git (test/slow/): the worktree pool, a 
 - `CTRL_WORKTREE_ROOT=/tmp/worktrees` create git worktrees there (`ctrl worktree up`). Without it, the
   installed app uses `~/.ctrl/worktrees` and every other run its own `~/.ctrl/worktrees-<state folder name>`
   (`worktrees-ctrl-dev`, `worktrees-<preview label>`), with its own `worktrees.json` in its state folder
+- `CTRL_SECRETS_FILE=/tmp/secrets.key` encrypt AI Gateway keys with a key kept in that file instead of the
+  macOS Keychain (`npm run preview` sets it: its sandbox HOME has no Keychain, and macOS would ask to reset one)
 - `CTRL_EVAL='...'` run JS in the renderer 3s after load
 - `CTRL_SCREENSHOT=/tmp/shot.png CTRL_SCREENSHOT_DELAY=8000` capture the window
 - `CTRL_SEND='["space:settings","spc_x"]'` send a main → renderer event 2s after load

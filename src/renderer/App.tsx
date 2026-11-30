@@ -52,6 +52,7 @@ const EMPTY: AppState = {
   toolsSetUp: true,
   worktrees: { root: "", repos: [], jobs: { pool: { at: null, summary: null }, cleanup: { at: null, summary: null }, update: { at: null, summary: null } } },
   adapters: [],
+  gateway: { enabled: false, active: null, keys: [], storage: null, harnesses: { opencode: { state: "off" }, fx: { state: "off" } } },
   remote: { state: "off" },
 }
 

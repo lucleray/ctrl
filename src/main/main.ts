@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, shell } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, screen, shell } from "electron"
 import { execFile } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -41,7 +41,10 @@ import { ADAPTERS, adapterOf, boardPlacement, resourceType } from "../shared/ada
 import { AdapterService } from "./adapters/service"
 import { fxInstructionsText, fxProfile, syncFxProfiles, type FxInstructions } from "./fx-profiles"
 import { FxChat } from "./fx-chat"
-import { checkFx, FX_ENV, FX_HOME, FxSessions, rawID, SESSIONS_DIR } from "./fx"
+import { checkFx, FX_ENV, FX_HOME, FxSessions, fxEnv, rawID, SESSIONS_DIR, setFxSettingsEnv } from "./fx"
+import { fileCrypto, keychainCrypto } from "./gateway/crypto"
+import { GatewayRelay } from "./gateway/relay"
+import { GatewayService, type OpencodeCredentials } from "./gateway/service"
 import { FxTerminals, MAX_LIVE } from "./fx-terminals"
 import { sessionsOf, type HarnessSource } from "./harness"
 import { isPlaceholder, placeholderID, withUnstarted } from "./unstarted"
@@ -201,6 +204,7 @@ const state = (): AppState => ({
   toolsSetUp: tools.setUp,
   worktrees: worktrees.view(),
   adapters: adapters.adapters,
+  gateway: gateway.view(),
   // Without a usable opencode, the setup screen (or Settings) explains what's wrong instead.
   problem:
     (opencodeCheck.state === "ok"
@@ -342,7 +346,7 @@ if (store.data.termSize) fxTerms.size = store.data.termSize
 const fxChat = new FxChat(
   {
     bin: () => (fxCheck.state === "ok" ? fxCheck.bin : undefined),
-    env: () => ({ ...childEnv(), ...FX_ENV, FX_AUTO_UPGRADE: "0", FX_SOUND: "off" }),
+    env: () => ({ ...childEnv(), ...fxEnv(), FX_AUTO_UPGRADE: "0", FX_SOUND: "off" }),
     isChat: (id) => store.isFxChat(id),
     directory: (id) => fx.get(id)?.directory ?? store.data.unstarted[id]?.directory,
     onOpen: (id, proc, cwd, background) => {
@@ -685,6 +689,7 @@ const recheckOpencode = async () => {
     // An open Archived section shows sessions the recent sync leaves out.
     if (!store.data.ui.archivedCollapsed) void opencode.loadOlder()
     opencode.start().catch(report)
+    void gateway.syncOpencode()
     const size = store.data.termSize ?? fxTerms.size
     terminal.start(size.cols, size.rows)
     // On screen at launch unless an fx session takes its place (restoreOpen).
@@ -1208,7 +1213,7 @@ const listFxModels = (): Promise<ModelChoices> => {
   if (fxModelCache && Date.now() - fxModelCache.at < FX_MODEL_CACHE_MS) return fxModelCache.choices
   const bin = fxCheck.bin
   const choices = new Promise<ModelChoices>((resolve, reject) => {
-    execFile(bin, ["models", "--json"], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+    execFile(bin, ["models", "--json"], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...fxEnv() } }, (err, stdout) => {
       type Listed = { id: string; name?: string; efforts?: string[] }
       let json: { ids?: string[]; models?: Listed[] }
       try {
@@ -1518,6 +1523,25 @@ const worktrees: WorktreeService = new WorktreeService(join(app.getPath("userDat
     push()
   },
 })
+
+// ---------- AI Gateway ----------
+
+const GATEWAY_OFF = "AI Gateway is turned off in ctrl (Settings → AI Gateway). Restart this session to use fx's own login."
+
+const gateway: GatewayService = new GatewayService(join(app.getPath("userData"), "ai-gateway.json"), {
+  // Previews run in a sandbox HOME, which has no Keychain.
+  crypto: process.env.CTRL_SECRETS_FILE ? fileCrypto(process.env.CTRL_SECRETS_FILE) : keychainCrypto(safeStorage),
+  fetch: (...args) => fetch(...args),
+  opencode: () => (opencodeStarted ? (opencode.credentials() as unknown as Promise<OpencodeCredentials>) : null),
+  relay: () => gatewayRelay.baseUrl(),
+  onChange: () => {
+    // fx lists the models of the provider and team it runs with.
+    fxModelCache = undefined
+    push()
+  },
+})
+const gatewayRelay = new GatewayRelay(() => gateway.key(), GATEWAY_OFF)
+setFxSettingsEnv(() => gateway.fxEnv())
 
 const worktreeMeta = (wt: Worktree): ResourceMeta => {
   const branch = worktrees.knownBranch(wt)
@@ -1870,6 +1894,12 @@ function registerIpc() {
 
   ipcMain.handle("opencode:recheck", () => Promise.all([recheckOpencode(), recheckFx(), opencode.checkHealth()]))
   ipcMain.handle("opencode:restart", () => restartOpencode())
+  ipcMain.handle("gateway:add", (_e, label: string, key: string) => gateway.add(label, key))
+  ipcMain.handle("gateway:remove", (_e, id: string) => gateway.remove(id))
+  ipcMain.handle("gateway:rename", (_e, id: string, label: string) => gateway.rename(id, label))
+  ipcMain.handle("gateway:activate", (_e, id: string) => gateway.activate(id))
+  ipcMain.handle("gateway:enable", (_e, enabled: boolean) => gateway.setEnabled(enabled))
+  ipcMain.handle("gateway:refresh", () => gateway.refresh())
   ipcMain.handle("skill:install", () => installSkill())
   ipcMain.handle("skill:uninstall", () => {
     skill.uninstall()
@@ -2387,7 +2417,9 @@ app.whenReady().then(async () => {
   })
   createWindow()
   // Both checks first: the session on screen at quit comes back, whichever harness it belongs to.
-  void Promise.all([recheckOpencode(), recheckFx()])
+  // The relay first: fx sessions reopened at launch get its address (src/main/gateway).
+  const relay = gatewayRelay.start().catch((err) => console.error("[ctrl] AI Gateway relay failed", err))
+  void Promise.all([recheckOpencode(), recheckFx(), relay])
     .finally(harnessesChecked)
     .then(restoreOpen)
   search.start()
@@ -2452,5 +2484,6 @@ app.on("will-quit", () => {
   adapters.stop()
   tools.stop()
   worktrees.stop()
+  gatewayRelay.stop()
   updater.stop()
 })

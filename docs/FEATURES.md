@@ -312,7 +312,7 @@ where it lives.
 ## Settings (⌘,)
 
 - One section at a time, picked from a list on the left (General: Appearance, Sessions, Notifications, Shortcuts;
-  Integrations: Agents, Tools, Skills, Resource adapters, Companion; About). A red dot marks a section that needs you
+  Integrations: Agents, AI Gateway, Tools, Skills, Resource adapters, Companion; About). A red dot marks a section that needs you
   (broken opencode service, failing MCP server, CLI check or adapter, update available). Reopening comes back to the last section
 - Search box above the list (focused on open, ⌘F): shows the matching rows of every section, matches highlighted,
   sections without matches dimmed in the list. Enter or a section title opens that section, Esc clears
@@ -321,6 +321,14 @@ where it lives.
   tooltip), text size for every session (the terminals' font size, the chat view's scale), and a live preview
   under them: a made-up session drawn with the current settings, the chat one with the real chat components
   (`src/renderer/AppearancePreview.tsx`). No harness-specific setting: the TUI keeps its own config's theme
+- AI Gateway: Vercel AI Gateway API keys, pasted with a name (link to create one on vercel.com), checked with AI
+  Gateway's `/v1/credits` before they're saved, each listed with its last 4 characters and balance. One is
+  active ("Use" switches, rename, remove with a confirm click). "Use AI Gateway for every session" (on with the
+  first key) makes every harness send its model requests through AI Gateway with the active key, whatever login it
+  has on its own, with a status per harness. Keys are kept encrypted in `ai-gateway.json` (0600) with Electron's
+  safeStorage, whose key is in the macOS Keychain (`src/main/gateway/service.ts`, `src/renderer/GatewaySettings.tsx`).
+  opencode gets the key as one of its own credentials; fx runs in host-managed auth mode against a local relay on
+  127.0.0.1 that adds the key, behind a secret made at each launch (`src/main/gateway/relay.ts`, [HARNESSES.md](HARNESSES.md))
 - Sessions: harness for new sessions, what's installed, default folder for new sessions whose space has none
   (unset = ~; e.g. one shared folder so opencode loads a single location instead of one per worktree), default space for
   new chats (⌘N, New chat, the palette, `ctrl session new` with no `--space` and no parent; a deleted space falls back to

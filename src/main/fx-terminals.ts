@@ -4,7 +4,7 @@ import { createRequire } from "node:module"
 import type { IPty } from "node-pty"
 import type { TermInfo } from "../shared/types"
 import { childEnv } from "./child-env"
-import { findFx, FX_ENV, rawID, type LiveStatus } from "./fx"
+import { findFx, fxEnv, rawID, type LiveStatus } from "./fx"
 
 const pty: typeof import("node-pty") = createRequire(import.meta.url)("node-pty")
 
@@ -287,7 +287,7 @@ export class FxTerminals {
     const bin = findFx()
     const env = {
       ...childEnv({ CTRL_TERM_ID: term.id }),
-      ...FX_ENV,
+      ...fxEnv(),
       ...term.opts.env,
       TERM: "xterm-256color",
       COLORTERM: "truecolor",

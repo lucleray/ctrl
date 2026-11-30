@@ -329,6 +329,26 @@ export type OpencodeServer =
   | { state: "ok"; version: string; pid: number }
   | { state: "broken"; version: string; pid: number }
 
+/** An AI Gateway key's balance, in dollars as AI Gateway writes them, or why it couldn't be read. */
+export type GatewayCredits = { balance: string; used: string } | { error: string }
+
+/** One saved AI Gateway key. The key itself never leaves the main process. */
+export type GatewayKeyView = { id: string; label: string; last4: string; addedAt: number; credits?: GatewayCredits }
+
+/** Whether a harness's sessions use the active AI Gateway key. on · pending: being set up · error: couldn't be */
+export type GatewayHarnessStatus = { state: "off" | "on" | "pending" | "error"; detail?: string }
+
+/** Vercel AI Gateway (Settings → AI Gateway, src/main/gateway): saved keys, the active one, and each harness. */
+export type GatewayView = {
+  /** Every session uses the active key */
+  enabled: boolean
+  active: string | null
+  keys: GatewayKeyView[]
+  /** Why the macOS Keychain refused the last time ctrl saved or read a key; null when it worked or wasn't asked yet */
+  storage: string | null
+  harnesses: Record<Harness, GatewayHarnessStatus>
+}
+
 export type AppState = {
   /** ctrl's own version */
   version: string
@@ -373,6 +393,7 @@ export type AppState = {
   worktrees: WorktreesView
   /** Resource adapters (live details for links), in Settings order */
   adapters: AdapterInfo[]
+  gateway: GatewayView
   /** Ongoing connection trouble (opencode service or embedded TUI); clears itself */
   problem?: string
   /** Last failed action; dismissable */
@@ -721,6 +742,15 @@ export type CtrlApi = {
   recheckOpencode(): Promise<void>
   /** Replaces the running opencode service with a fresh one (stops runs in progress) */
   restartOpencode(): Promise<void>
+  /** Checks an AI Gateway key and saves it encrypted; resolves to an error to show, or null once saved */
+  addGatewayKey(label: string, key: string): Promise<string | null>
+  removeGatewayKey(id: string): Promise<void>
+  renameGatewayKey(id: string, label: string): Promise<void>
+  /** The key every session uses */
+  activateGatewayKey(id: string): Promise<void>
+  setGatewayEnabled(enabled: boolean): Promise<void>
+  /** Reads every key's balance again */
+  refreshGateway(): Promise<void>
   installSkill(): Promise<void>
   uninstallSkill(): Promise<void>
   /** Puts `ctrl` on PATH (~/.local/bin) and installs the ctrl skill */
