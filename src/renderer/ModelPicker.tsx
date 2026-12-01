@@ -230,9 +230,7 @@ export function ModelPopover({
           star: { on: true, toggle: () => toggle(f), title: "Remove from favorites" },
         })
       })
-      if (!favorites.length)
-        out.push({ key: "hint", label: <span className="model-hint">No favorites yet: ☆ a model in More models</span> })
-      out.push({ key: "h:sep", label: "", heading: true })
+      if (out.length) out.push({ key: "h:sep", label: "", heading: true })
       out.push({ key: "more", label: "More models", icon: "list", opens: true, run: () => go({ kind: "all" }) })
       if (keys.length) out.push({ key: "keys", label: "AI Gateway key", icon: "key", detail: scopeName, opens: true, run: () => go({ kind: "keys" }) })
       return out
