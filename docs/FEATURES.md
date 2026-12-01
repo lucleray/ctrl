@@ -257,6 +257,14 @@ where it lives.
   into the hidden TUI
 - One-line composer with one button: send, or stop (■) while a turn runs and nothing's typed. Enter sends, ⇧↩ new
   line, Esc stops; paste or drop images to attach them
+- `/` commands: typing `/` lists the session's commands above the composer, filtered as you type (↑↓ to pick,
+  Enter or a click runs it, Tab puts it in the box to add arguments, Esc closes the list). The phone shows the same
+  list: tap one to run it. A message that is one of them (`/name args`, no attachments) runs it instead of being
+  sent (`src/main/chat.ts`). Each harness lists its own (`HarnessChat.commands`, `src/main/harness.ts`): opencode
+  has `/compact`, which summarizes the conversation once a running turn is over (`session.compact`, queued). fx has
+  none over ACP yet, so `/compact` there is a plain message
+- Compactions show as a divider across the conversation: "Compacting the conversation…", then "Conversation
+  compacted" (or "Compaction failed" with why), whether `/compact` or a full context started it. The phone too
 - Type to focus: a key typed (or ⌘V) while focus is nowhere in particular (after clicking a message, the
   sidebar, a button) goes to the composer, without clicking it first. Coming back to the window puts the caret
   back in it. Fields, the terminal and open pickers keep their keys, and nothing happens under the palette,

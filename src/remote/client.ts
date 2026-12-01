@@ -2,6 +2,7 @@ import "./style.css"
 import MarkdownIt from "markdown-it"
 import type { ChatPending, FormAnswer, FormField, RemoteBoardCard, RemoteSearchHit, RemoteSnapshot } from "../main/remote"
 import type { ChatItem } from "../main/remote-chat"
+import type { ChatCommand } from "../shared/types"
 
 /**
  * Remote control's web app, served by src/main/remote.ts. Screens are routed by the URL hash so the
@@ -31,7 +32,7 @@ type Inbound =
   | { t: "board"; cards: RemoteBoardCard[] }
   | { t: "created"; id: string }
   | { t: "search"; seq: number; q: string; hits: RemoteSearchHit[]; status: { indexing: boolean } }
-  | { t: "chat"; id: string; title?: string; items: ChatItem[]; cursor: string | null; pending: ChatPending[] }
+  | { t: "chat"; id: string; title?: string; items: ChatItem[]; cursor: string | null; pending: ChatPending[]; commands?: ChatCommand[] }
   | { t: "chat-more"; id: string; items: ChatItem[]; cursor: string | null }
   | { t: "chat-update"; id: string; items: ChatItem[] }
   | { t: "chat-pending"; id: string; pending: ChatPending[] }
@@ -951,6 +952,8 @@ let chat:
       items: Map<string, ChatItem>
       cursor: string | null
       pending: ChatPending[]
+      /** `/` commands the composer offers (sending one runs it) */
+      commands: ChatCommand[]
       loaded: boolean
       loadingMore: boolean
     }
@@ -968,7 +971,7 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 const TOOL_ICONS: Record<string, string> = { running: "◌", background: "↗", done: "✓", error: "✕", stopped: "■" }
 
 function showChat(id: string) {
-  if (chat?.id !== id) chat = { id, items: new Map(), cursor: null, pending: [], loaded: false, loadingMore: false }
+  if (chat?.id !== id) chat = { id, items: new Map(), cursor: null, pending: [], commands: [], loaded: false, loadingMore: false }
   notice = ""
   render()
   send({ t: "chat", id })
@@ -982,6 +985,7 @@ function chatReceive(msg: ChatInbound) {
     chat.items = new Map(msg.items.map((i) => [i.id, i]))
     chat.cursor = msg.cursor
     chat.pending = msg.pending
+    chat.commands = msg.commands ?? []
     chat.title = msg.title
     chat.loaded = true
     drawMessages()
@@ -1049,6 +1053,10 @@ function itemEl(i: ChatItem) {
       h("span", { className: "tool-name" }, i.source),
       h("span", { className: "tool-summary" }, `${i.outcome} in the background${i.text ? ` · ${i.text}` : ""}`),
     )
+  }
+  if (i.kind === "compaction") {
+    const label = i.status === "running" ? "Compacting the conversation…" : i.status === "failed" ? `Compaction failed · ${i.error}` : "Conversation compacted"
+    return h("div", { className: `compaction ${i.status}` }, h("span", {}, label))
   }
   const parts = i.parts.map((p) => {
     if (p.type === "text") {
@@ -1346,6 +1354,7 @@ function renderChat(id: string) {
   // text by the paste handler below. Return types a new line (the phone's keyboard); the button sends.
   const input = h("div", { className: "composer-input", contentEditable: "true", role: "textbox", enterKeyHint: "enter" })
   input.dataset.placeholder = "Message"
+  const keepFocus = (e: PointerEvent) => e.preventDefault()
   const text = () => input.innerText.replace(/\n$/, "")
   // Each photo goes in the text as `[Image 1]`, like opencode's TUI, so the agent sees where it goes. Only
   // the ones whose placeholder is still in the text are sent.
@@ -1396,10 +1405,34 @@ function renderChat(id: string) {
     else input.append(s)
     drawTray()
   }
+  // `/` and the start of a command's name, nothing else typed: the commands that match, tap one to run it.
+  const commandMenu = h("div", { className: "command-menu", hidden: true })
+  const drawCommands = () => {
+    const t = text()
+    const query = /^\/\S*$/.test(t) ? t.slice(1).toLowerCase() : null
+    const matches = query === null ? [] : (chat?.commands ?? []).filter((c) => c.name.toLowerCase().startsWith(query))
+    commandMenu.hidden = !matches.length
+    commandMenu.replaceChildren(
+      ...matches.map((c) =>
+        h(
+          "button",
+          { className: "command", onpointerdown: keepFocus, onclick: () => runCommand(c) },
+          h("span", { className: "command-name" }, `/${c.name}`),
+          h("span", { className: "command-description" }, c.description),
+        ),
+      ),
+    )
+  }
+  const runCommand = (c: ChatCommand) => {
+    send({ t: "chat-send", text: `/${c.name}` })
+    input.replaceChildren()
+    drawCommands()
+  }
   // Deleting everything can leave a <br> behind, which hides the placeholder.
   input.addEventListener("input", () => {
     if (!text().trim() && input.childNodes.length && !input.querySelector("img")) input.replaceChildren()
     drawTray()
+    drawCommands()
   })
   const picker = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true }) as HTMLInputElement
   const addPhotos = async (picked: File[]) => {
@@ -1447,8 +1480,8 @@ function renderChat(id: string) {
     input.replaceChildren()
     photos = []
     drawTray()
+    drawCommands()
   }
-  const keepFocus = (e: PointerEvent) => e.preventDefault()
   const el = h(
     "div",
     { className: "session chat" },
@@ -1462,6 +1495,7 @@ function renderChat(id: string) {
     ...(notice ? [h("div", { className: "notice" }, notice)] : []),
     h("div", { className: "chat-list" }, h("div", { className: "chat-top" })),
     h("div", { className: "chat-asks" }),
+    commandMenu,
     tray,
     h(
       "div",

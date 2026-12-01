@@ -26,6 +26,8 @@ export type ChatItem =
     }
   /** A shell or subagent that ran in the background ended: what opencode tells the agent, which starts a turn. */
   | { id: string; kind: "note"; time: number; source: Backgrounded; outcome: "finished" | "failed" | "stopped"; text: string }
+  /** The conversation was summarized to free up context: by `/compact` (manual) or once it filled up (auto). */
+  | { id: string; kind: "compaction"; time: number; status: "running" | "completed" | "failed"; reason: "auto" | "manual"; error?: string }
 
 export type ChatPart =
   | { type: "text"; text: string }
@@ -101,6 +103,11 @@ function toItem(m: Message, detail: boolean): ChatItem | null {
     const exit = typeof m.metadata.exit === "number" ? m.metadata.exit : 0
     const outcome = m.metadata.state !== "completed" ? "stopped" : exit ? "failed" : "finished"
     return { id: m.id, kind: "note", time: m.time.created, source, outcome, text: summarize({ description: m.description }).summary }
+  }
+  if (m.type === "compaction") {
+    const status = m.status === "running" || m.status === "failed" ? m.status : "completed"
+    const error = status === "failed" ? String(m.error?.message ?? m.error?.type ?? "Failed") : undefined
+    return { id: m.id, kind: "compaction", time: m.time.created, status, reason: m.reason === "manual" ? "manual" : "auto", ...(error ? { error } : {}) }
   }
   if (m.type !== "assistant") return null
   const parts: ChatPart[] = []

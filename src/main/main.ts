@@ -575,6 +575,7 @@ const desktopChat = new DesktopChat({
   page: (sessionID) => chat.page(sessionID, undefined, true),
   pending: chat.pending,
   inbox: chat.inbox,
+  commands: chat.commands,
   updated: (sessionID, items) => send("chat:update", sessionID, items),
   pendingChanged: (sessionID, pending) => send("chat:pending", sessionID, pending),
   inboxChanged: (sessionID, inbox) => send("chat:inbox", sessionID, inbox),

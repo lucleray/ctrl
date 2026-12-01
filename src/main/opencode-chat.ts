@@ -2,9 +2,11 @@ import type { OpenCode } from "@opencode/client"
 import type { HarnessChat } from "./harness"
 import type { ChatPending, FormAnswer } from "./remote"
 import { chatImage, chatInbox, chatPage } from "./remote-chat"
-import type { ChatAttachment, ChatStats, ModelRef } from "../shared/types"
+import type { ChatAttachment, ChatCommand, ChatStats, ModelRef } from "../shared/types"
 
 type Client = ReturnType<typeof OpenCode.make>
+
+const COMMANDS: ChatCommand[] = [{ name: "compact", description: "Summarize the conversation to free up context" }]
 
 type Deps = {
   /** The connected client; throws while opencode isn't connected. */
@@ -89,6 +91,15 @@ export class OpenCodeChat implements HarnessChat {
         sessionID,
         model: { providerID: String(model.providerID), id: String(model.id), ...(model.variant ? { variant: String(model.variant) } : {}) },
       })
+    },
+  }
+
+  commands = {
+    list: (): ChatCommand[] => COMMANDS,
+    run: async (sessionID: string, name: string) => {
+      if (name !== "compact") throw new Error(`Unknown command: /${name}`)
+      // Queued: a turn that's running finishes first, then opencode compacts.
+      await this.deps.client().session.compact({ sessionID, delivery: "queue" })
     },
   }
 
