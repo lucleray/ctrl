@@ -127,6 +127,8 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | Unified chat on the desktop (Settings → Appearance → Chat UI) | ✅ | ⚠️ | opencode: any session, switched any time, the TUI underneath. fx: a session is a chat one or a terminal one for good, picked by the setting when it's created (`fx acp` holds the session like a terminal would, so it can't be both) |
 | Chat: queued messages (inbox) | ✅ | ⚠️ | fx: a message sent mid-turn steers; it waits in the inbox until fx takes it (fx has no queue yet: vercel-labs/fx#1786) |
 | Chat: question forms | ✅ | ❌ | fx 0.0.17 asks its questions in plain text over ACP (vercel-labs/fx#1879 brings forms) |
+| Chat: `/` commands (desktop and phone) | ✅ | ❌ | opencode: `/compact` (`session.compact`, queued after a running turn) · fx: lists no commands over ACP (`availableCommands: []`) and reads `/compact` as a plain message |
+| Chat: compactions shown in the conversation | ✅ | ❌ | opencode: its compaction messages (running, done, failed) · fx: sends no compaction event over ACP |
 | Chat: cost and context under the composer | ✅ | ⚠️ | fx: context from its `usage_update`, no cost |
 | Chat: PDFs attached to a message | ✅ | ⚠️ | fx: sent as an embedded resource, untested with fx 0.0.17 |
 | AI Gateway: every session uses the active key (Settings → AI Gateway) | ✅ | ⚠️ | opencode: ctrl adds the key to opencode's credentials (`ctrl: <name>`, active for its `vercel` provider) and puts back the one that was active when you turn it off; switching keys reaches running sessions · fx: runs with `FX_AUTH_MODE=host-managed` and `FX_PROVIDER=gateway` against ctrl's local relay, which adds the key (`src/main/gateway/relay.ts`). Switching keys reaches its next request; turning AI Gateway on or off reaches sessions opened after (open ones once restarted) |
@@ -152,7 +154,7 @@ simply hidden for harnesses that don't implement it.
      sent mid-turn from a chat is read without waiting for it.
    - `chat`: its sessions as a chat, on the desktop (Settings → Appearance) and the phone. A `HarnessChat`
      reads pages of messages as ctrl's chat items, sends, stops and answers permissions; inbox, question forms,
-     images, model and stats are optional, and `handles()` says which sessions are chat ones when not all are.
+     images, model, stats and `/` commands (`commands`) are optional, and `handles()` says which sessions are chat ones when not all are.
      `src/main/opencode-chat.ts` reads opencode's client; `src/main/fx-chat.ts` runs `fx acp` and builds the
      items from its updates (`src/main/acp/`, reusable for any agent that speaks ACP). `src/main/chat.ts`
      routes the chat views to them.

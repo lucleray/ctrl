@@ -113,6 +113,22 @@ describe("chatPage", () => {
     assert.equal(items[0].outcome, "stopped")
     assert.equal(items[1].error, "Rate limited")
   })
+
+  test("compactions: running, done and failed, auto or by /compact", async () => {
+    const { items } = await chatPage(
+      fakeClient([
+        { id: "c3", type: "compaction", time: t(3), status: "failed", reason: "manual", error: { type: "x", message: "Too long" } },
+        { id: "c2", type: "compaction", time: t(2), status: "running", reason: "auto", summary: "", recent: "" },
+        { id: "c1", type: "compaction", time: t(1), status: "completed", reason: "auto", summary: "s", recent: "r" },
+      ]),
+      "ses_a",
+    )
+    assert.deepEqual(items, [
+      { id: "c1", kind: "compaction", time: 1, status: "completed", reason: "auto" },
+      { id: "c2", kind: "compaction", time: 2, status: "running", reason: "auto" },
+      { id: "c3", kind: "compaction", time: 3, status: "failed", reason: "manual", error: "Too long" },
+    ])
+  })
 })
 
 describe("inbox and images", () => {

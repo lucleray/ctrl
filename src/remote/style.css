@@ -692,6 +692,26 @@ button {
   text-align: left;
 }
 
+.compaction {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.compaction::before,
+.compaction::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+
+.compaction.failed {
+  color: #ef4444;
+}
+
 .thinking {
   font-size: 13px;
   color: var(--muted);
@@ -1073,6 +1093,46 @@ button {
 
 .photo-tray[hidden] {
   display: none;
+}
+
+/* The `/` commands matching what's typed, above the composer */
+.command-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.command-menu[hidden] {
+  display: none;
+}
+
+.command {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 15px;
+}
+
+.command:active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+
+.command-name {
+  flex-shrink: 0;
+  font-family: "SF Mono", Menlo, monospace;
+}
+
+.command-description {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
 }
 
 .photo-tray + .composer {

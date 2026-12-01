@@ -1,10 +1,12 @@
 import type { ChatPending } from "./remote"
 import type { ChatItem, ChatPage, ChatQueued } from "./remote-chat"
+import type { ChatCommand } from "../shared/types"
 
 type Deps = {
   page(sessionID: string): Promise<ChatPage>
   pending(sessionID: string): ChatPending[]
   inbox(sessionID: string): Promise<ChatQueued[]>
+  commands(sessionID: string): ChatCommand[]
   updated(sessionID: string, items: ChatItem[]): void
   pendingChanged(sessionID: string, pending: ChatPending[]): void
   inboxChanged(sessionID: string, inbox: ChatQueued[]): void
@@ -37,7 +39,7 @@ export class DesktopChat {
     this.pendingJSON = JSON.stringify(pending)
     this.inboxJSON = JSON.stringify(inbox)
     this.sent = new Map(page.items.map((i) => [i.id, JSON.stringify(i)]))
-    return { ...page, pending, inbox }
+    return { ...page, pending, inbox, commands: this.deps.commands(sessionID) }
   }
 
   close() {

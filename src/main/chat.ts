@@ -1,7 +1,7 @@
 import type { HarnessChat, HarnessSource } from "./harness"
 import type { FormAnswer } from "./remote"
 import type { ChatQueued } from "./remote-chat"
-import type { ChatAttachment, ChatStats, ModelRef, SessionStatus } from "../shared/types"
+import type { ChatAttachment, ChatCommand, ChatStats, ModelRef, SessionStatus } from "../shared/types"
 
 /** How long a message sent mid-turn waits before what holds the turn goes to the background: most shells are done by then. */
 export const BACKGROUND_GRACE_MS = 3000
@@ -63,9 +63,19 @@ export function createChat(deps: Deps) {
       return chat.inbox ? chat.inbox(sessionID) : []
     },
     title: (sessionID: string) => deps.title(sessionID),
-    /** Steers a running turn; a shell or subagent that holds it back goes to the background (what ⌃B does in opencode's TUI). */
+    /** The `/` commands the session's composer offers (none: its harness has no commands). */
+    commands: (sessionID: string): ChatCommand[] => chatOf(sessionID)?.commands?.list(sessionID) ?? [],
+    /**
+     * Steers a running turn; a shell or subagent that holds it back goes to the background (what ⌃B does in
+     * opencode's TUI). A message that is one of the harness's `/` commands runs it instead (no message id).
+     */
     send: async (sessionID: string, text: string, attachments: ChatAttachment[]) => {
       const chat = need(sessionID)
+      const command = !attachments.length && text.trim().match(/^\/(\S+)(?:\s+([\s\S]*))?$/)
+      if (command && chat.commands?.list(sessionID).some((c) => c.name === command[1])) {
+        await chat.commands.run(sessionID, command[1], command[2]?.trim() ?? "")
+        return undefined
+      }
       // Before sending: the turn this message starts in an idle session is not one to cut short.
       const midTurn = deps.status(sessionID) === "running"
       const id = await chat.send(sessionID, text, attachments)

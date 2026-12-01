@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { networkInterfaces } from "node:os"
 import { extname, join } from "node:path"
 import { WebSocketServer, type WebSocket } from "ws"
-import type { ChatAttachment, Harness, IndexStatus, RemoteStatus, SearchHit, SessionStatus } from "../shared/types"
+import type { ChatAttachment, ChatCommand, Harness, IndexStatus, RemoteStatus, SearchHit, SessionStatus } from "../shared/types"
 import type { ChatPage } from "./remote-chat"
 
 /** A permission or question waiting on you, shown above the chat's composer */
@@ -91,6 +91,8 @@ type Deps = {
     answer(sessionID: string, formID: string, answer: FormAnswer | null): Promise<void>
     pending(sessionID: string): ChatPending[]
     title(sessionID: string): string | undefined
+    /** The `/` commands its composer offers; sending one runs it */
+    commands(sessionID: string): ChatCommand[]
   }
   /** Why a session can't be opened from the phone, if it can't */
   cantOpen(sessionID: string): string | null
@@ -446,7 +448,8 @@ export class RemoteServer {
     if (viewer.seq !== seq || viewer.chat !== sessionID) return
     const pending = this.deps.chat.pending(sessionID)
     viewer.pendingJSON = JSON.stringify(pending)
-    this.send(viewer, { t: "chat", id: sessionID, title: this.deps.chat.title(sessionID), ...page, pending })
+    const commands = this.deps.chat.commands(sessionID)
+    this.send(viewer, { t: "chat", id: sessionID, title: this.deps.chat.title(sessionID), ...page, pending, commands })
   }
 
   /** Something happened in a session (text streamed, a tool ran, a turn ended): refresh phones chatting in it. */

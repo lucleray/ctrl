@@ -12,6 +12,9 @@ export type ModelRef = { providerID: string; id: string; variant?: string }
  */
 export type ChatAttachment = { uri: string; label?: string }
 
+/** A `/` command the chat composer offers (HarnessChat.commands): `/name`, run instead of sent as a message */
+export type ChatCommand = { name: string; description: string }
+
 /** The coding agent behind a session. Sessions of both kinds live side by side, even in one space. */
 export type Harness = "opencode" | "fx"
 
@@ -817,7 +820,7 @@ export type CtrlApi = {
   onChatDraft(cb: (text: string, target?: "home") => void): () => void
 }
 
-export type ChatOpened = ChatPage & { pending: ChatPending[]; inbox: ChatQueued[] }
+export type ChatOpened = ChatPage & { pending: ChatPending[]; inbox: ChatQueued[]; commands: ChatCommand[] }
 
 /** Under the chat composer: spend so far (USD) and context used (limit null: unknown) */
 export type ChatStats = { cost: number; context: { used: number; limit: number | null } | null }

@@ -1,4 +1,4 @@
-import type { ChatAttachment, ChatStats, Harness, ModelRef, RunningWork, SessionActivity, SessionItem } from "../shared/types"
+import type { ChatAttachment, ChatCommand, ChatStats, Harness, ModelRef, RunningWork, SessionActivity, SessionItem } from "../shared/types"
 import type { ChatPending, FormAnswer } from "./remote"
 import type { ChatPage, ChatQueued } from "./remote-chat"
 
@@ -100,6 +100,14 @@ export interface HarnessChat {
   }
   /** Spend so far and how full the context is (under the composer). */
   stats?(sessionID: string): Promise<ChatStats>
+  /**
+   * `/` commands: the composer lists them as you type `/`, and a message that is one of them (`/name args`,
+   * no attachments) runs it instead of being sent (src/main/chat.ts).
+   */
+  commands?: {
+    list(sessionID: string): ChatCommand[]
+    run(sessionID: string, name: string, args: string): Promise<void>
+  }
 
   /**
    * Set by main: something happened in a session (text streamed, a tool ran, a message was sent), so chats

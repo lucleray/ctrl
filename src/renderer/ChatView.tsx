@@ -13,7 +13,7 @@ import {
 } from "react"
 import type { ChatPending, FormAnswer, FormField } from "../main/remote"
 import type { ChatItem, ChatPart, ChatQueued } from "../main/remote-chat"
-import type { ChatAttachment, ChatStats, Harness, ModelChoices, ModelRef, RunningWork, SessionActivity, SessionItem } from "../shared/types"
+import type { ChatAttachment, ChatCommand, ChatStats, Harness, ModelChoices, ModelRef, RunningWork, SessionActivity, SessionItem } from "../shared/types"
 import { flushDraft, readDraft, writeDraft } from "./drafts"
 import { age } from "./format"
 import { Icon } from "./icons"
@@ -145,6 +145,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
   const [cursor, setCursor] = useState<string | null>(null)
   const [pending, setPending] = useState<ChatPending[]>([])
   const [inbox, setInbox] = useState<ChatQueued[]>([])
+  const [commands, setCommands] = useState<ChatCommand[]>([])
   /** Sent from here, shown right away until the inbox (or the message list) has them */
   const [sent, setSent] = useState<ChatQueued[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -170,6 +171,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
     setCursor(null)
     setPending([])
     setInbox([])
+    setCommands([])
     setSent([])
     setLoaded(false)
     setError(null)
@@ -182,6 +184,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
         setCursor(page.cursor)
         setPending(page.pending)
         setInbox(page.inbox)
+        setCommands(page.commands)
         setLoaded(true)
       })
       .catch((err) => live && setError(String(err?.message ?? err)))
@@ -337,6 +340,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
               sendTitle={running ? "Steer (Enter)" : "Send (Enter)"}
               onSubmit={submit}
               onStop={running ? stop : undefined}
+              commands={commands}
             />
             <div className="chat-meta">
               <Stats sessionID={sessionID} running={running} activity={session?.activity} />
@@ -400,6 +404,8 @@ type ComposerProps = {
   draftID?: string
   /** The draft main kept for it (AppState.drafts), when this run has none */
   savedDraft?: string
+  /** `/` commands, listed above the box while what's typed is `/` and the start of one of their names */
+  commands?: ChatCommand[]
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -414,7 +420,7 @@ const lineCount = (s: string) => s.split("\n").length
  * Its own component, so typing never re-renders the messages.
  */
 const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
-  { placeholder, sendTitle, disabled, onSubmit, onStop, draftID, savedDraft },
+  { placeholder, sendTitle, disabled, onSubmit, onStop, draftID, savedDraft, commands = [] },
   ref,
 ) {
   /** Token label → the text it stands for */
@@ -526,6 +532,29 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
   const labels = [...tokenLabels, ...attachments.map((a) => a.label)]
   const empty = !text.trim()
 
+  // `/` and the start of a command's name, nothing else typed: the commands that match, until Esc.
+  const [menuOff, setMenuOff] = useState<string | null>(null)
+  const [picked, setPicked] = useState(0)
+  const query = /^\/\S*$/.test(text) && text !== menuOff ? text.slice(1).toLowerCase() : null
+  const matches = query === null ? [] : commands.filter((c) => c.name.toLowerCase().startsWith(query))
+  const menu = matches.length > 0
+  const pick = Math.min(picked, matches.length - 1)
+  useEffect(() => setPicked(0), [query])
+
+  /** Runs a command from the menu: its name alone, sent like a message (main runs it instead). */
+  const runCommand = (c: ChatCommand) => {
+    onSubmit(`/${c.name}`, [])
+    setText("")
+  }
+  /** Puts a command's name in the box, to type arguments after it. */
+  const completeCommand = (c: ChatCommand) => {
+    const el = input.current
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(0, el.value.length)
+    insert(`/${c.name} `)
+  }
+
   const submit = () => {
     if (empty || disabled) return
     let out = text
@@ -569,6 +598,25 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
 
   return (
     <div className={`chat-composer${disabled ? " disabled" : ""}`}>
+      {menu && (
+        <div className="chat-commands" role="listbox">
+          {matches.map((c, n) => (
+            <button
+              key={c.name}
+              role="option"
+              aria-selected={n === pick}
+              className={`chat-command${n === pick ? " active" : ""}`}
+              onMouseEnter={() => setPicked(n)}
+              // Keep the focus in the box.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => !disabled && runCommand(c)}
+            >
+              <span className="chat-command-name">/{c.name}</span>
+              <span className="chat-command-description">{c.description}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {attachments.length > 0 && (
         <div className="chat-tray">
           {attachments.map((a) => (
@@ -598,6 +646,29 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
             onChange={(e) => setText(e.target.value)}
             onScroll={(e) => backdrop.current && (backdrop.current.scrollTop = e.currentTarget.scrollTop)}
             onKeyDown={(e) => {
+              if (menu && !e.nativeEvent.isComposing) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault()
+                  const step = e.key === "ArrowDown" ? 1 : -1
+                  setPicked((pick + step + matches.length) % matches.length)
+                  return
+                }
+                if (e.key === "Tab") {
+                  e.preventDefault()
+                  completeCommand(matches[pick])
+                  return
+                }
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault()
+                  if (!disabled) runCommand(matches[pick])
+                  return
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault()
+                  setMenuOff(text)
+                  return
+                }
+              }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 submit()
@@ -822,6 +893,15 @@ const Message = memo(function Message({ item, sessionID }: { item: ChatItem; ses
             {item.text && ` · ${item.text}`}
           </span>
         </div>
+      </div>
+    )
+  }
+  if (item.kind === "compaction") {
+    const label =
+      item.status === "running" ? "Compacting the conversation…" : item.status === "failed" ? `Compaction failed · ${item.error}` : "Conversation compacted"
+    return (
+      <div className={`chat-compaction ${item.status}`} title={item.reason === "auto" ? "The context was full" : "/compact"}>
+        <span>{label}</span>
       </div>
     )
   }
