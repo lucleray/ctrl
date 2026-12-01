@@ -79,7 +79,7 @@ function KeyRow({ k, active }: { k: GatewayKeyView; active: boolean }) {
   return (
     <div className="setting">
       <div className="mcp-name">
-        <span className={`mcp-dot ${active ? (failed ? "failed" : "connected") : "disabled"}`} />
+        <span className={`mcp-dot ${failed ? "failed" : "connected"}`} />
         <div style={{ minWidth: 0 }}>
           {renaming ? (
             <input
@@ -95,7 +95,7 @@ function KeyRow({ k, active }: { k: GatewayKeyView; active: boolean }) {
             />
           ) : (
             <div className="setting-title">
-              {k.label} {active && <span className="pill">Active</span>}
+              {k.label} {active && <span className="pill">Default</span>}
             </div>
           )}
           <div className="setting-desc">
@@ -107,7 +107,7 @@ function KeyRow({ k, active }: { k: GatewayKeyView; active: boolean }) {
       <div className="mcp-actions">
         {!active && (
           <button className="btn" onClick={() => void window.ctrl.activateGatewayKey(k.id)}>
-            Use
+            Set as default
           </button>
         )}
         {confirm ? (
@@ -129,7 +129,7 @@ function KeyRow({ k, active }: { k: GatewayKeyView; active: boolean }) {
   )
 }
 
-/** Settings → AI Gateway: the keys ctrl keeps, the active one, and whether every harness uses it. */
+/** Settings → AI Gateway: the keys ctrl keeps, the default one, and whether every harness uses them. */
 export function GatewaySettings({ gateway }: { gateway: GatewayView }) {
   const [adding, setAdding] = useState(false)
   useEffect(() => void window.ctrl.refreshGateway(), [])
@@ -145,7 +145,7 @@ export function GatewaySettings({ gateway }: { gateway: GatewayView }) {
               <a href="https://vercel.com/ai-gateway" onClick={(e) => (e.preventDefault(), open(e.currentTarget.href))}>
                 Vercel AI Gateway
               </a>{" "}
-              with the active key.
+              with your keys.
             </div>
           </div>
           <Toggle on={gateway.enabled && !none} disabled={none} onChange={(on) => void window.ctrl.setGatewayEnabled(on)} />
@@ -183,7 +183,7 @@ export function GatewaySettings({ gateway }: { gateway: GatewayView }) {
               <div className="setting-desc">
                 {none
                   ? "Paste an AI Gateway API key. Keep a few (work, personal) and switch between them here."
-                  : "Switching keys applies to every session's next request."}
+                  : "Sessions pick their key in the model menu. The default is used otherwise."}
               </div>
             </div>
             <button className="btn" onClick={() => setAdding(true)}>

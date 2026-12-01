@@ -323,8 +323,9 @@ where it lives.
   (`src/renderer/AppearancePreview.tsx`). No harness-specific setting: the TUI keeps its own config's theme
 - AI Gateway: Vercel AI Gateway API keys, pasted with a name (link to create one on vercel.com), checked with AI
   Gateway's `/v1/credits` before they're saved (and again when the page opens: a red dot and the reason when AI
-  Gateway refuses one), each listed with its last 4 characters. One is
-  active ("Use" switches, rename, remove with a confirm click). "Use for all sessions" (on with the
+  Gateway refuses one), each listed with its last 4 characters. One is the
+  default (green dot like the others, a "Default" pill; "Set as default" switches, rename, remove with a confirm
+  click): fx, and sessions that didn't pick a key in their model menu, use it. "Use for all sessions" (on with the
   first key) makes every harness send its model requests through AI Gateway with the active key, whatever login it
   has on its own. A harness only shows up when it can't use the key (opencode's credential API failed, fx's relay isn't running). Keys are kept encrypted in `ai-gateway.json` (0600) with Electron's
   safeStorage, whose key is in the macOS Keychain (`src/main/gateway/service.ts`, `src/renderer/GatewaySettings.tsx`).
