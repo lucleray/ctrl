@@ -1777,6 +1777,11 @@ button {
   color: var(--text);
 }
 
+.model-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .model-detail {
   flex-shrink: 0;
   font-size: 12px;

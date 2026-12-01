@@ -109,9 +109,10 @@ export function ModelPicker({ choices, error, value, onChange, enabled, fallback
           anchor={trigger.current!}
           choices={choices}
           value={value}
-          onPick={(m) => {
-            setOpen(false)
+          onPick={(m, keepOpen) => {
             onChange(m)
+            if (keepOpen) return
+            setOpen(false)
             trigger.current?.focus()
           }}
           onClose={() => {
@@ -169,8 +170,8 @@ export function ModelPopover({
   anchor: HTMLElement
   choices: ModelChoices
   value: ModelRef | null
-  /** The model and variant to switch to */
-  onPick(m: ModelRef): void
+  /** The model and variant to switch to; keepOpen: the menu stays (a key switch) */
+  onPick(m: ModelRef, keepOpen?: boolean): void
   onClose(): void
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -184,7 +185,7 @@ export function ModelPopover({
   )
   const scopeName = keys.find((k) => k.id === scope)?.name
   const scoped = useMemo(() => (scope ? choices.models.filter((m) => m.providerID === scope) : choices.models), [choices, scope])
-  const [view, setView] = useState<View>(() => (favorites.length ? { kind: "home" } : { kind: "all" }))
+  const [view, setView] = useState<View>({ kind: "home" })
   const [query, setQuery] = useState("")
   const current = describe(value, choices)
 
@@ -229,6 +230,8 @@ export function ModelPopover({
           star: { on: true, toggle: () => toggle(f), title: "Remove from favorites" },
         })
       })
+      if (!favorites.length)
+        out.push({ key: "hint", label: <span className="model-hint">No favorites yet: ☆ a model in More models</span> })
       out.push({ key: "h:sep", label: "", heading: true })
       out.push({ key: "more", label: "More models", icon: "list", opens: true, run: () => go({ kind: "all" }) })
       if (keys.length) out.push({ key: "keys", label: "AI Gateway key", icon: "key", detail: scopeName, opens: true, run: () => go({ kind: "keys" }) })
@@ -242,9 +245,10 @@ export function ModelPopover({
         run: () => {
           setScope(k.id)
           // Same model and variant through that key, or that key's list when it doesn't have the model.
+          // Same model and variant through that key when it has it; back to the menu either way.
           const same = current.model && choices.models.find((m) => m.providerID === k.id && m.id === current.model!.id)
-          if (same) return onPick(refOf(same, current.variant))
-          go({ kind: "all" })
+          if (same) onPick(refOf(same, current.variant), true)
+          go({ kind: "home" })
         },
       }))
     if (view.kind === "model") {
@@ -366,7 +370,7 @@ export function ModelPopover({
         // Don't let Esc/arrows reach the settings page behind us.
         e.stopPropagation()
         const row = items.find((i) => i.key === active)
-        if (e.key === "Escape") (e.preventDefault(), view.kind === "home" || !favorites.length ? onClose() : back())
+        if (e.key === "Escape") (e.preventDefault(), view.kind === "home" ? onClose() : back())
         else if (e.key === "ArrowDown") (e.preventDefault(), move(1))
         else if (e.key === "ArrowUp") (e.preventDefault(), move(-1))
         else if (e.key === "PageDown") (e.preventDefault(), move(8))
@@ -391,13 +395,9 @@ export function ModelPopover({
     >
       {view.kind === "all" ? (
         <div className="model-search">
-          {favorites.length > 0 ? (
-            <button className="icon-btn" title="Back to favorites" onClick={back}>
-              <Icon name="chevron-left" />
-            </button>
-          ) : (
-            <Icon name="search" />
-          )}
+          <button className="icon-btn" title="Back" onClick={back}>
+            <Icon name="chevron-left" />
+          </button>
           <input
             ref={input}
             placeholder={scopeName ? `Search ${scopeName}'s models…` : "Search models…"}

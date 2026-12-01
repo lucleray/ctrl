@@ -335,8 +335,8 @@ where it lives.
   catalog (`canonical: "vercel"`: names, limits, variants) but listing only the chat models that key's
   `/v1/models` returns (the public catalog plus the team's private, virtual and router models, with AI Gateway's
   names), each with its own credential. The model menu then shows only the models of the session's key, and
-  with 2+ keys it has an "AI Gateway key" entry: switching keeps the model and variant, or opens the new key's
-  list when it doesn't have the model. Lists refresh when keys change. AI Gateway's list doesn't drop the models
+  with 2+ keys it has an "AI Gateway key" entry: switching keeps the model and variant (when the new key has it)
+  and goes back to the menu, where favorites follow the new key. Lists refresh when keys change. AI Gateway's list doesn't drop the models
   a team's provider allowlist blocks: those fail on their first request (`src/main/gateway/opencode-config.ts`)
 - Model menu (chat composer, Settings and space default model; one button, model and variant together, e.g.
   "Claude Fable 5.2 · xhigh"): opens on the current model and your favorites, two lines each (model, then

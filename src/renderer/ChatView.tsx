@@ -1076,10 +1076,11 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
 
   const { favorites } = useFavorites()
   const [flash, setFlash] = useState(0)
-  const pick = (ref: ModelRef) => {
-    setOpen(false)
+  const pick = (ref: ModelRef, keepOpen?: boolean) => {
     setModel(ref)
     void window.ctrl.chatSetModel(sessionID, ref)
+    if (keepOpen) return
+    setOpen(false)
     onPicked()
   }
 
