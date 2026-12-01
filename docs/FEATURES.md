@@ -327,8 +327,10 @@ where it lives.
   default (green dot like the others, a "Default" pill; "Set as default" switches, rename, remove with a confirm
   click): fx, and sessions that didn't pick a key in their model menu, use it. "Use for all sessions" (on with the
   first key) makes every harness send its model requests through AI Gateway with the active key, whatever login it
-  has on its own. A harness only shows up when it can't use the key (opencode's credential API failed, fx's relay isn't running). Keys are kept encrypted in `ai-gateway.json` (0600) with Electron's
-  safeStorage, whose key is in the macOS Keychain (`src/main/gateway/service.ts`, `src/renderer/GatewaySettings.tsx`).
+  has on its own. A harness only shows up when it can't use the key (opencode's credential API failed, fx's relay isn't running). Keys are kept encrypted in `ai-gateway.json` (0600) with a key in
+  the login Keychain ("ctrl AI Gateway"), read through Apple's `security` tool so macOS doesn't ask for the Keychain
+  password after each update; keys saved with Electron's safeStorage by older versions move over the first time
+  they're read (`src/main/gateway/crypto.ts`, `src/main/gateway/service.ts`, `src/renderer/GatewaySettings.tsx`).
   opencode gets the key as one of its own credentials; fx runs in host-managed auth mode against a local relay on
   127.0.0.1 that adds the key, behind a secret made at each launch (`src/main/gateway/relay.ts`, [HARNESSES.md](HARNESSES.md))
 - A key per session (opencode): while AI Gateway is on, each saved key is also an opencode provider of its own
