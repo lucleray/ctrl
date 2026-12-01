@@ -1,19 +1,20 @@
 // AI Gateway (src/main/gateway): saved keys, what each harness gets, and the relay's request rewriting.
 import assert from "node:assert/strict"
-import { readFileSync, statSync } from "node:fs"
+import { readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-gateway-test-")
-let GatewayService, relayPath, relayHeaders, createHandlers
+let GatewayService, relayPath, relayHeaders, createHandlers, aesCrypto
 
 before(async () => {
-  ;[{ GatewayService }, { relayPath, relayHeaders }, { createHandlers }] = await load(
+  ;[{ GatewayService }, { relayPath, relayHeaders }, { createHandlers }, { aesCrypto }] = await load(
     tmp,
     "src/main/gateway/service.ts",
     "src/main/gateway/relay.ts",
     "src/main/cli-handlers.ts",
+    "src/main/gateway/crypto.ts",
   )
 })
 
@@ -113,6 +114,47 @@ describe("keys", () => {
     svc.remove(work.id)
     assert.equal(svc.view().active, null)
     assert.equal(svc.key(), null)
+  })
+})
+
+describe("encryption", () => {
+  const memoryStore = () => {
+    const store = { key: null, writes: 0, read: () => store.key, write: (k) => ((store.key = k), store.writes++) }
+    return store
+  }
+
+  test("makes its key once, then reuses it", () => {
+    const store = memoryStore()
+    const a = aesCrypto(store)
+    const secret = a.encrypt(KEY_A)
+    assert.ok(secret.startsWith("v2:") && !secret.includes(KEY_A))
+    assert.equal(aesCrypto(store).decrypt(secret), KEY_A, "a new instance reads the same key back")
+    assert.equal(store.writes, 1)
+  })
+
+  test("still reads secrets saved without a prefix (older previews)", () => {
+    const store = memoryStore()
+    const secret = aesCrypto(store).encrypt(KEY_A).slice(3)
+    assert.equal(aesCrypto(store).decrypt(secret), KEY_A)
+  })
+
+  test("keys saved with safeStorage are read once with it, then saved again with the new key", async () => {
+    const old = service()
+    await old.svc.add("Work", KEY_A)
+    const legacy = crypto.encrypt(KEY_A)
+    const data = JSON.parse(readFileSync(old.file, "utf8"))
+    data.keys[0].secret = legacy
+    writeFileSync(old.file, JSON.stringify(data))
+
+    let legacyReads = 0
+    const deps = (c) => ({ crypto: c, fetch: gatewayFetch({}), opencode: () => null, relay: () => null, onChange() {} })
+    const store = memoryStore()
+    const migrating = aesCrypto(store, (s) => (legacyReads++, crypto.decrypt(s)))
+    assert.equal(new GatewayService(old.file, deps(migrating)).key(), KEY_A)
+    const saved = JSON.parse(readFileSync(old.file, "utf8")).keys[0].secret
+    assert.ok(saved.startsWith("v2:"))
+    assert.equal(new GatewayService(old.file, deps(migrating)).key(), KEY_A)
+    assert.equal(legacyReads, 1)
   })
 })
 

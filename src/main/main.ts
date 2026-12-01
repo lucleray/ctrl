@@ -41,7 +41,7 @@ import { AdapterService } from "./adapters/service"
 import { fxInstructionsText, fxProfile, syncFxProfiles, type FxInstructions } from "./fx-profiles"
 import { FxChat } from "./fx-chat"
 import { checkFx, FX_ENV, FX_HOME, FxSessions, fxEnv, rawID, SESSIONS_DIR, setFxSettingsEnv } from "./fx"
-import { fileCrypto, keychainCrypto } from "./gateway/crypto"
+import { aesCrypto, fileKeyStore, keychainKeyStore, safeStorageDecrypt } from "./gateway/crypto"
 import { GatewayRelay } from "./gateway/relay"
 import { GatewayService, type OpencodeCredentials } from "./gateway/service"
 import { writeKeyProviders } from "./gateway/opencode-config"
@@ -1550,7 +1550,9 @@ const GATEWAY_OFF = "AI Gateway is turned off in ctrl (Settings → AI Gateway).
 
 const gateway: GatewayService = new GatewayService(join(app.getPath("userData"), "ai-gateway.json"), {
   // Previews run in a sandbox HOME, which has no Keychain.
-  crypto: process.env.CTRL_SECRETS_FILE ? fileCrypto(process.env.CTRL_SECRETS_FILE) : keychainCrypto(safeStorage),
+  crypto: process.env.CTRL_SECRETS_FILE
+    ? aesCrypto(fileKeyStore(process.env.CTRL_SECRETS_FILE))
+    : aesCrypto(keychainKeyStore(), safeStorageDecrypt(safeStorage)),
   fetch: (...args) => fetch(...args),
   opencode: () => (opencodeStarted ? (opencode.credentials() as unknown as Promise<OpencodeCredentials>) : null),
   relay: () => gatewayRelay.baseUrl(),

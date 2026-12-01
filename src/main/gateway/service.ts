@@ -46,12 +46,14 @@ const CHAT_TYPES = new Set(["language", "virtual", "router"])
 const MODELS_TTL_MS = 10 * 60_000
 
 /**
- * Encrypts keys at rest: Electron's safeStorage, whose own key lives in the macOS Keychain. Only called when a
- * key is saved or used, never at launch, since the first call can make macOS ask about the Keychain.
+ * Encrypts keys at rest, with a key kept in the macOS Keychain (src/main/gateway/crypto.ts). Only called when a
+ * key is saved or used, never at launch.
  */
 export type Crypto = {
   encrypt(plain: string): string
   decrypt(secret: string): string
+  /** Saved by an older ctrl (safeStorage): encrypted again the first time it's read */
+  isLegacy?(secret: string): boolean
 }
 
 type Credential = { id: string; integrationID: string; label: string; active: boolean }
@@ -153,8 +155,15 @@ export class GatewayService {
   private secret(key: StoredKey) {
     let plain = this.plain.get(key.id)
     if (plain === undefined) {
-      plain = this.guard(() => this.deps.crypto.decrypt(key.secret))
+      const decrypted = this.guard(() => this.deps.crypto.decrypt(key.secret))
+      plain = decrypted
       this.plain.set(key.id, plain)
+      if (this.deps.crypto.isLegacy?.(key.secret)) {
+        try {
+          key.secret = this.deps.crypto.encrypt(decrypted)
+          this.save()
+        } catch {}
+      }
     }
     return plain
   }
