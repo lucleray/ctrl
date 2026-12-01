@@ -45,7 +45,7 @@ It also links the `ctrl` command agents use to drive the app. ctrl updates itsel
 
 Group sessions by project, and nest sessions under the one that started them. A space can start new sessions in
 its own folder, with its own model and instructions. Dots show what needs you: blue when a run finished, red
-when it failed, amber when the agent is waiting for your answer. Notifications and sounds tell you when you're
+when it failed, amber when the agent is waiting for your answer. Sounds tell you when you're
 looking elsewhere.
 
 ### 🧠 Reference one session from another

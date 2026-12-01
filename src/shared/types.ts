@@ -175,11 +175,9 @@ export type Appearance = "system" | "light" | "dark"
 
 export type Settings = {
   appearance: Appearance
-  /** macOS notifications when a background session needs you or finishes */
-  notifications: boolean
   /** Play a sound when a session needs you, finishes or fails */
   sounds: boolean
-  /** Also play sounds while ctrl is focused (otherwise only in the background, like notifications) */
+  /** Also play sounds while ctrl is focused (otherwise only in the background) */
   soundsWhenFocused: boolean
   /** Per event: a macOS system sound name (SYSTEM_SOUNDS), an absolute file path, or null for silence */
   soundChoices: Record<SoundEvent, string | null>

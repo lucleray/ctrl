@@ -311,7 +311,7 @@ where it lives.
 
 ## Settings (⌘,)
 
-- One section at a time, picked from a list on the left (General: Appearance, Sessions, Notifications, Shortcuts;
+- One section at a time, picked from a list on the left (General: Appearance, Sessions, Sounds, Shortcuts;
   Integrations: Agents, AI Gateway, Tools, Skills, Resource adapters, Companion; About). A red dot marks a section that needs you
   (broken opencode service, failing MCP server, CLI check or adapter, update available). Reopening comes back to the last section
 - Search box above the list (focused on open, ⌘F): shows the matching rows of every section, matches highlighted,
@@ -395,11 +395,9 @@ where it lives.
   - Scans on its own, never notifies: a few seconds after launch, when Settings opens and every 6 hours; Scan
     does it now
 - Rebindable shortcuts (`src/renderer/ShortcutSettings.tsx`, `src/shared/shortcuts.ts`)
-- Notifications: macOS notifications when a background session needs you / finishes / fails (toggleable)
-  (`src/main/attention.ts`)
 - Sounds when a session needs you / fails / finishes: on/off, a macOS system sound or your own audio file per
   event (or None), preview button, optional "also when ctrl is focused". One sound per burst (most urgent wins),
-  played with `afplay`, and it replaces the system notification sound (`src/main/sound.ts`). fx's own sounds are
+  played with `afplay` (`src/main/attention.ts`, `src/main/sound.ts`). fx's own sounds are
   always off (`FX_SOUND=off`), so they never double up with ctrl's
 - Agents: install / uninstall the read-session skill, and the `ctrl` command line with its skill, with status
 - About: ctrl's version, update status, Check for updates / Update and restart

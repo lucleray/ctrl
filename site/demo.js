@@ -246,7 +246,6 @@ function base() {
     resTab: 'session',
     badges: false,
     toast: null,
-    banner: null,
     recents: false,
     archivedOpen: false,
     folded: {},
@@ -907,8 +906,7 @@ function settingsRows() {
       ['Default folder', '<code>~/code</code>'],
       ['Default model', `<code>${esc(S.model)}</code>`],
     ],
-    Notifications: [
-      ['Notify when a session needs you', toggle('notify', true)],
+    Sounds: [
       ...Object.entries(S.sounds).map(([ev, v]) => [
         `Sound when it ${ev === 'needs you' ? 'needs you' : ev}`,
         `<span class="sound"><select data-change="sound:${ev}">${Object.keys(SOUNDS).map((o) => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select><button class="play" data-a="play" data-k="${ev}" title="Preview">▶</button></span>`,
@@ -1125,11 +1123,6 @@ function app() {
     <div class="main ${showPanel ? 'p-' + S.panel : ''}">${view()}${showPanel ? panel() : ''}</div>
     ${overlay()}
     ${
-      S.banner
-        ? `<button class="banner" data-a="banner"><img src="/icon.png" alt="" width="30" height="30"><span><b>${esc(S.banner.title)}</b><small>${esc(S.banner.body)}</small></span><em>now</em></button>`
-        : ''
-    }
-    ${
       S.toast
         ? `<div class="toast">${esc(S.toast.msg)}${S.toast.action ? `<button data-a="${S.toast.act}">${esc(S.toast.action)}${S.toast.kbd ? ` <kbd>${S.toast.kbd}</kbd>` : ''}</button>` : ''}<button class="ic" data-a="toast-x">${ICON.x}</button></div>`
         : ''
@@ -1186,26 +1179,12 @@ const FEATURES = [
   },
   { id: 'input', label: 'See who’s waiting on you', hint: 'Open the amber session and answer its question.', hl: '[data-session="s8"]' },
   {
-    id: 'notify',
-    label: 'Notifications',
-    hint: 'A session finishes while you look elsewhere: macOS pings you. Click the banner.',
-    setup: (s) => {
-      byId('s6').status = 'running'
-    },
-    start: () =>
-      later(1800, () => {
-        byId('s6').status = 'done'
-        S.banner = { title: 'Website v2', body: 'Finished · ctrl', id: 's6' }
-        if (audio) play(S.sounds.finished)
-      }),
-  },
-  {
     id: 'sounds',
     label: 'A sound for each event',
     hint: 'Pick a sound and press ▶. Your own audio file works too.',
     setup: (s) => {
       s.overlay = 'settings'
-      s.settings = 'Notifications'
+      s.settings = 'Sounds'
     },
   },
   {
@@ -1753,9 +1732,6 @@ function act(a, el, e) {
     case 'noop-toast':
       toast(v)
       break
-    case 'banner':
-      S.banner = null
-      return open(S.sessions.find((x) => x.id === 's6') ? 's6' : S.current)
     case 'phone-open':
       S.phone = { ...S.phone, screen: 'chat', session: id }
       break

@@ -61,11 +61,6 @@ export const SETTING_KEYS: SettingKey[] = [
     type: { kind: "bool" },
     description: "Invisible instruction on opencode sessions: tells the agent it runs in ctrl, how to look around with the ctrl CLI and how to take a git worktree; spaces can override",
   },
-  {
-    key: "notifications",
-    type: { kind: "bool" },
-    description: "macOS notifications when a background session needs you, finishes or fails",
-  },
   { key: "sounds", type: { kind: "bool" }, description: "Sounds when a session needs you, fails or finishes" },
   { key: "soundsWhenFocused", type: { kind: "bool" }, description: "Also play sounds while ctrl is focused" },
   {

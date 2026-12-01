@@ -909,7 +909,7 @@ function HarnessRow({
 type SectionID =
   | "appearance"
   | "sessions"
-  | "notifications"
+  | "sounds"
   | "shortcuts"
   | "agents"
   | "gateway"
@@ -925,7 +925,7 @@ type SectionID =
 const SECTIONS: { id: SectionID; label: string; icon: string; group?: string; keywords?: string }[] = [
   { id: "appearance", label: "Appearance", icon: "sun", group: "General", keywords: "dark mode light font text size zoom chat ui terminal unified preview" },
   { id: "sessions", label: "Sessions", icon: "terminal", group: "General" },
-  { id: "notifications", label: "Notifications", icon: "bell", group: "General", keywords: "alerts" },
+  { id: "sounds", label: "Sounds", icon: "bell", group: "General", keywords: "notifications alerts" },
   { id: "shortcuts", label: "Shortcuts", icon: "keyboard", group: "General", keywords: "keyboard keys hotkeys" },
   { id: "agents", label: "Agents", icon: "bot", group: "Integrations", keywords: "skills" },
   { id: "gateway", label: "AI Gateway", icon: "triangle", group: "Integrations", keywords: "vercel api keys token models provider credits billing login" },
@@ -1288,23 +1288,13 @@ export function Settings({
       </div>
     ),
 
-    notifications: (
+    sounds: (
       <div className="settings-card">
-        <div className="setting">
-          <div>
-            <div className="setting-title">System notifications</div>
-            <div className="setting-desc">When a session needs your input, finishes or fails while ctrl isn't focused.</div>
-          </div>
-          <Toggle
-            on={settings.notifications}
-            onChange={(notifications) => void window.ctrl.setSettings({ notifications })}
-          />
-        </div>
         <div className="setting">
           <div>
             <div className="setting-title">Sounds</div>
             <div className="setting-desc">
-              Play a sound when a session needs your input, finishes or fails. Replaces the system notification sound.
+              Play a sound when a session needs your input, finishes or fails.
             </div>
           </div>
           <Toggle on={settings.sounds} onChange={(sounds) => void window.ctrl.setSettings({ sounds })} />

@@ -606,7 +606,6 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     defaultFxModel: null,
     favoriteModels: [],
     ctrlInstructions: true,
-    notifications: true,
     sounds: true,
     soundsWhenFocused: false,
     remoteControl: false,

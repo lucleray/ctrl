@@ -1534,7 +1534,6 @@ ctrl events [--type <type>...] [--session <session>...]
 | `defaultFxModel` | "<model>[#<effort>]" \| {providerID:"fx",id,variant?} \| null | fx model for new sessions, used when defaultModelEnabled |
 | `favoriteModels` | "<model>[#<variant>],…" \| {id,variant?}[] \| null (model ids without a provider, e.g. anthropic/claude-opus-5.5#high) | Starred model + variant pairs, first in the model menu (number keys 1–9 there), whichever key or provider serves them |
 | `ctrlInstructions` | boolean | Invisible instruction on opencode sessions: tells the agent it runs in ctrl, how to look around with the ctrl CLI and how to take a git worktree; spaces can override |
-| `notifications` | boolean | macOS notifications when a background session needs you, finishes or fails |
 | `sounds` | boolean | Sounds when a session needs you, fails or finishes |
 | `soundsWhenFocused` | boolean | Also play sounds while ctrl is focused |
 | `remoteControl` | boolean | Remote control: serve a web page on your Tailscale network to use ctrl from your phone |

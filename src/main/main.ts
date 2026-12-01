@@ -444,7 +444,6 @@ const attention = new Attention({
   window: () => win,
   settings: () => store.data.settings,
   isArchived: (id) => !!store.data.archived[id],
-  open: (id) => openSession(id),
   quiet: headless,
 })
 

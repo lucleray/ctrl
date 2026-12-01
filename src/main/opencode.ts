@@ -138,7 +138,7 @@ export class OpenCodeService implements HarnessSource {
   private fetchTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /**
    * Runs that ended but whose idle time/outcome haven't been fetched yet. They stay "running" until then:
-   * flipping to idle first would hide the running → unread transition that notifications rely on.
+   * flipping to idle first would hide the running → unread transition that sounds rely on.
    */
   private ending = new Set<string>()
   /** Deleted while a fetch was in flight: don't let the fetch bring it back. */
