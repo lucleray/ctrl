@@ -1,0 +1,85 @@
+/* Token colors for code blocks colored by highlight.ts. Each app sets the dark values in its own dark mode. */
+:root {
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-comment: #6e7781;
+  --hl-title: #8250df;
+  --hl-type: #953800;
+  --hl-tag: #116329;
+  --hl-add: #116329;
+  --hl-add-bg: rgba(46, 160, 67, 0.12);
+  --hl-del: #82071e;
+  --hl-del-bg: rgba(248, 81, 73, 0.12);
+}
+
+.hljs-keyword,
+.hljs-doctag,
+.hljs-template-tag,
+.hljs-template-variable,
+.hljs-selector-pseudo {
+  color: var(--hl-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-meta .hljs-string {
+  color: var(--hl-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-meta,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--hl-number);
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+
+.hljs-title,
+.hljs-title.function_,
+.hljs-section {
+  color: var(--hl-title);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-title.class_,
+.hljs-variable {
+  color: var(--hl-type);
+}
+
+.hljs-name,
+.hljs-tag,
+.hljs-selector-tag,
+.hljs-bullet {
+  color: var(--hl-tag);
+}
+
+.hljs-addition {
+  color: var(--hl-add);
+  background: var(--hl-add-bg);
+}
+
+.hljs-deletion {
+  color: var(--hl-del);
+  background: var(--hl-del-bg);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}

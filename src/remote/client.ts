@@ -2,6 +2,7 @@ import "./style.css"
 import MarkdownIt from "markdown-it"
 import type { ChatPending, FormAnswer, FormField, RemoteSearchHit, RemoteSnapshot } from "../main/remote"
 import type { ChatItem } from "../main/remote-chat"
+import { highlightCode } from "../shared/highlight"
 import type { ChatCommand } from "../shared/types"
 
 /**
@@ -829,7 +830,7 @@ let chat:
     }
   | undefined
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
+const md = new MarkdownIt({ html: false, linkify: true, breaks: false, highlight: highlightCode })
 // Links leave the app (and never replace it) when tapped.
 const defaultLink = md.renderer.rules.link_open ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
 md.renderer.rules.link_open = (tokens, idx, options, env, self) => {

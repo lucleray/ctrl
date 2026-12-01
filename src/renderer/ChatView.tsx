@@ -13,6 +13,7 @@ import {
 } from "react"
 import type { ChatPending, FormAnswer, FormField } from "../main/remote"
 import type { ChatItem, ChatPart, ChatQueued } from "../main/remote-chat"
+import { highlightCode } from "../shared/highlight"
 import type { ChatAttachment, ChatCommand, ChatStats, Harness, ModelChoices, ModelRef, RunningWork, SessionActivity, SessionItem } from "../shared/types"
 import { flushDraft, readDraft, writeDraft } from "./drafts"
 import { age } from "./format"
@@ -40,7 +41,7 @@ type Props = {
   draft?: string
 }
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
+const md = new MarkdownIt({ html: false, linkify: true, breaks: false, highlight: highlightCode })
 // Wide tables spill into the margins around the chat column, then scroll sideways in their own box instead
 // of squeezing every column.
 md.renderer.rules.table_open = () => '<div class="chat-table-wrap"><div class="chat-table"><table>\n'
