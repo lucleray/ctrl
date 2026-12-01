@@ -1,4 +1,4 @@
-import { app, Notification, type BrowserWindow } from "electron"
+import { Notification, type BrowserWindow } from "electron"
 import { SOUND_EVENTS, type SessionItem, type SessionStatus, type Settings, type SoundEvent } from "../shared/types"
 import { playSound } from "./sound"
 
@@ -12,7 +12,7 @@ type Deps = {
 }
 
 /**
- * Turns session status changes into a dock badge, sounds and macOS notifications.
+ * Turns session status changes into sounds and macOS notifications.
  * Sounds and notifications only fire on transitions. Notifications only while ctrl isn't
  * focused; sounds too unless soundsWhenFocused is on.
  */
@@ -25,7 +25,6 @@ export class Attention {
 
   update(sessions: SessionItem[]) {
     const visible = sessions.filter((s) => !this.deps.isArchived(s.id))
-    this.badge(visible)
 
     const previous = this.previous
     this.previous = new Map(sessions.map((s) => [s.id, s.status]))
@@ -60,17 +59,6 @@ export class Attention {
     if (this.deps.quiet) console.log(`[ctrl] sound (suppressed): ${event} · ${choice}`)
     else playSound(choice)
     return true
-  }
-
-  /** Re-applies the badge after the setting changes. */
-  refreshBadge(sessions: SessionItem[]) {
-    this.badge(sessions.filter((s) => !this.deps.isArchived(s.id)))
-  }
-
-  private badge(sessions: SessionItem[]) {
-    if (process.platform !== "darwin" || !app.dock) return
-    const count = sessions.filter((s) => s.status === "needs-input").length
-    app.dock.setBadge(this.deps.settings().dockBadge && count > 0 ? String(count) : "")
   }
 
   private notify(s: SessionItem, title: string, body: string | undefined, soundHandled: boolean) {

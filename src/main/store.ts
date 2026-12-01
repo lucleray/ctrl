@@ -16,7 +16,6 @@ const DEFAULT_UI: UiState = {
 }
 const DEFAULT_SETTINGS: Settings = {
   appearance: "system",
-  dockBadge: true,
   notifications: true,
   sounds: true,
   soundsWhenFocused: false,
@@ -118,6 +117,7 @@ export class Store {
     delete (this.data.settings as { cliTools?: unknown }).cliTools
     // The opencode-only theme picker is gone: the TUI keeps the theme from opencode's own config.
     delete (this.data.settings as { tuiTheme?: unknown }).tuiTheme
+    delete (this.data.settings as { dockBadge?: unknown }).dockBadge
     // The resources scope was one for every session before it became per session (spaceScopedSessions).
     delete (this.data.ui as { resourcesScope?: unknown }).resourcesScope
     if (!loaded.viewedSince) this.save()

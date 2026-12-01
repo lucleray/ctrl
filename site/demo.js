@@ -6,7 +6,6 @@ const mock = root.querySelector('.mock')
 const listEl = root.querySelector('.flist')
 const capTitle = root.querySelector('.cap-title')
 const capHint = root.querySelector('.cap-hint')
-const dockEl = root.querySelector('.mw-dock')
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const clone = (o) => JSON.parse(JSON.stringify(o))
@@ -248,7 +247,6 @@ function base() {
     badges: false,
     toast: null,
     banner: null,
-    dock: 0,
     recents: false,
     archivedOpen: false,
     folded: {},
@@ -910,7 +908,6 @@ function settingsRows() {
       ['Default model', `<code>${esc(S.model)}</code>`],
     ],
     Notifications: [
-      ['Dock badge', toggle('badge', true)],
       ['Notify when a session needs you', toggle('notify', true)],
       ...Object.entries(S.sounds).map(([ev, v]) => [
         `Sound when it ${ev === 'needs you' ? 'needs you' : ev}`,
@@ -1165,7 +1162,6 @@ function render() {
     if (el) restore(el, sel)
   }
   if (S.hl) for (const el of mock.querySelectorAll(S.hl)) el.classList.add('hl')
-  dockEl.innerHTML = S.dock ? `<img src="/icon.png" alt="" width="16" height="16"><b>${S.dock}</b>` : ''
 }
 
 /* ---------- Features ---------- */
@@ -1191,16 +1187,14 @@ const FEATURES = [
   { id: 'input', label: 'See who’s waiting on you', hint: 'Open the amber session and answer its question.', hl: '[data-session="s8"]' },
   {
     id: 'notify',
-    label: 'Notifications & dock badge',
+    label: 'Notifications',
     hint: 'A session finishes while you look elsewhere: macOS pings you. Click the banner.',
     setup: (s) => {
       byId('s6').status = 'running'
-      s.dock = 1
     },
     start: () =>
       later(1800, () => {
         byId('s6').status = 'done'
-        S.dock = 2
         S.banner = { title: 'Website v2', body: 'Finished · ctrl', id: 's6' }
         if (audio) play(S.sounds.finished)
       }),
@@ -1761,7 +1755,6 @@ function act(a, el, e) {
       break
     case 'banner':
       S.banner = null
-      S.dock = Math.max(0, S.dock - 1)
       return open(S.sessions.find((x) => x.id === 's6') ? 's6' : S.current)
     case 'phone-open':
       S.phone = { ...S.phone, screen: 'chat', session: id }

@@ -395,8 +395,8 @@ where it lives.
   - Scans on its own, never notifies: a few seconds after launch, when Settings opens and every 6 hours; Scan
     does it now
 - Rebindable shortcuts (`src/renderer/ShortcutSettings.tsx`, `src/shared/shortcuts.ts`)
-- Notifications: dock badge with sessions waiting on you, macOS notifications when a background session
-  needs you / finishes / fails (both toggleable) (`src/main/attention.ts`)
+- Notifications: macOS notifications when a background session needs you / finishes / fails (toggleable)
+  (`src/main/attention.ts`)
 - Sounds when a session needs you / fails / finishes: on/off, a macOS system sound or your own audio file per
   event (or None), preview button, optional "also when ctrl is focused". One sound per burst (most urgent wins),
   played with `afplay`, and it replaces the system notification sound (`src/main/sound.ts`). fx's own sounds are

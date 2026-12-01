@@ -254,7 +254,6 @@ const push = () => {
     pushQueued = false
     syncCtrlInstructions()
     syncFxSpaceProfiles()
-    attention.refreshBadge(sessions)
     send("state", state())
     companion.changed()
     remote.changed()

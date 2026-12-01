@@ -61,7 +61,6 @@ export const SETTING_KEYS: SettingKey[] = [
     type: { kind: "bool" },
     description: "Invisible instruction on opencode sessions: tells the agent it runs in ctrl, how to look around with the ctrl CLI and how to take a git worktree; spaces can override",
   },
-  { key: "dockBadge", type: { kind: "bool" }, description: "Dock badge with the sessions waiting on you" },
   {
     key: "notifications",
     type: { kind: "bool" },

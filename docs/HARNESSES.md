@@ -103,7 +103,7 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | List the shells and subagents still running, and stop one (chat view: click the count under the composer) | ✅ | ❌ | opencode: `shell.remove`, `session.interrupt` on the subagent · fx: no chat view, and no way to stop a subagent from outside (its agent list, ⌃X, does it in the terminal) |
 | Background shells and subagents in the prompt footer | ✅ | ❌ | opencode's own TUI shows `1 subagent · 1 shell` before context and cost; the chat view shows them after |
 | Status of sessions that aren't open | ✅ live | ⚠️ | fx: from its logs and `fx sessions --live` (running, finished), polled every 2s |
-| Notifications, sounds, dock badge | ✅ | ⚠️ | Same as status: fx's "needs you" and "failed" only for open sessions. fx's own sounds are turned off (`FX_SOUND=off`) |
+| Notifications and sounds | ✅ | ⚠️ | Same as status: fx's "needs you" and "failed" only for open sessions. fx's own sounds are turned off (`FX_SOUND=off`) |
 | Sessions open in another terminal | ✅ | ⚠️ | fx allows one process per session: shown, but ctrl can't open or delete them until that fx quits |
 | Skills audit (Settings → Skills) | ✅ | ✅ | `skillFolders()`: opencode reads `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`; fx also `~/.fx/skills`, which opencode doesn't |
 | Reference a session (drag onto the terminal) | ✅ | ✅ | Works across harnesses, with the `read-session` skill |

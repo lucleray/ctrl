@@ -386,24 +386,6 @@ main {
   font: 12px var(--mono);
 }
 
-.mw-dock {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.mw-dock b {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--red);
-  color: #fff;
-  font-size: 10.5px;
-  line-height: 16px;
-  text-align: center;
-}
-
 .mock-host {
   overflow: hidden;
 }

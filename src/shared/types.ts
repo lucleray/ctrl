@@ -175,8 +175,6 @@ export type Appearance = "system" | "light" | "dark"
 
 export type Settings = {
   appearance: Appearance
-  /** Dock badge with the number of sessions waiting on you */
-  dockBadge: boolean
   /** macOS notifications when a background session needs you or finishes */
   notifications: boolean
   /** Play a sound when a session needs you, finishes or fails */

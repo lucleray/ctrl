@@ -39,7 +39,7 @@ supports: [HARNESSES.md](HARNESSES.md).
 - **Session ids:** opencode's as they are (`ses_…`), fx's prefixed (`fx:<id>`, `harnessOf()` in
   `src/shared/types.ts`). Older `state.json` files keep working unchanged.
 - **One session list:** `src/main/opencode.ts` and `src/main/fx.ts` each keep theirs; main merges them by
-  update time, and attention, the dock badge and the renderer only see the merged list.
+  update time, and attention and the renderer only see the merged list.
 - **Terminals:** the renderer keeps one xterm per terminal in `AppState.terms`, stacked, with only
   `activeTermID` visible (`src/renderer/TerminalStack.tsx`). The opencode TUI is the terminal `opencode`;
   each open fx session is `fx_N`. Output goes through one `pty:data` channel tagged with the terminal id.
