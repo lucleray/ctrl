@@ -86,7 +86,7 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | New session in a space's folder | ✅ | ✅ | |
 | Harness per space / app default | ✅ | ✅ | |
 | Custom model per space / app default | ✅ | ✅ | Picked separately per harness · fx: `--model` and `--effort` |
-| Variant / effort picker | ✅ | ✅ | fx: each model's `efforts` from `fx models --json` |
+| Variant / effort (in the model menu) | ✅ | ✅ | fx: each model's `efforts` from `fx models --json` |
 | Space instructions | ✅ | ⚠️ | fx: an agent profile per space (`~/.fx/agents/ctrl-<space id>`, `fx --profile`). An edit reaches its sessions the next time fx opens them; a session moved to another space keeps its first space's |
 | ctrl instructions (agent knows it's in ctrl) | ✅ | ⚠️ | fx: in the same profile (or `~/.fx/agents/ctrl`), from creation: turning it off later doesn't reach sessions started with it |
 | Switching sessions | ✅ instant | ⚠️ | fx: instant once open, about 1s the first time (`fx --resume`) |
@@ -130,8 +130,8 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | Chat: cost and context under the composer | ✅ | ⚠️ | fx: context from its `usage_update`, no cost |
 | Chat: PDFs attached to a message | ✅ | ⚠️ | fx: sent as an embedded resource, untested with fx 0.0.17 |
 | AI Gateway: every session uses the active key (Settings → AI Gateway) | ✅ | ⚠️ | opencode: ctrl adds the key to opencode's credentials (`ctrl: <name>`, active for its `vercel` provider) and puts back the one that was active when you turn it off; switching keys reaches running sessions · fx: runs with `FX_AUTH_MODE=host-managed` and `FX_PROVIDER=gateway` against ctrl's local relay, which adds the key (`src/main/gateway/relay.ts`). Switching keys reaches its next request; turning AI Gateway on or off reaches sessions opened after (open ones once restarted) |
-| AI Gateway: a key per session (composer's session options) | ✅ | ❌ | opencode: a provider per key (`ctrl-<key id>` in its global `opencode.json`, `canonical: "vercel"`) with that key's models and credential · fx: still the active key for every session; its relay would need to know which session a request comes from |
-| Favorite models (⌘1–9 in the model pickers) | ✅ | ✅ | ctrl-side, matched by model id |
+| AI Gateway: a key per session (model menu → AI Gateway key) | ✅ | ❌ | opencode: a provider per key (`ctrl-<key id>` in its global `opencode.json`, `canonical: "vercel"`) with that key's models and credential · fx: still the active key for every session; its relay would need to know which session a request comes from |
+| Favorite models + variants (⌘1–9 in the model menu) | ✅ | ✅ | ctrl-side, matched by model id |
 | Welcome screen | ✅ | ✅ | First launch: shows what's installed, lets you pick when both are, install commands when neither is |
 
 ## Adding a harness

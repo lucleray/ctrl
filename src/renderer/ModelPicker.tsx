@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import type { FavoriteModel, ModelChoices, ModelOption, ModelRef } from "../shared/types"
 import { useFavorites } from "./favorites"
 import { Icon } from "./icons"
@@ -15,39 +15,26 @@ type Props = {
   fallback: { label: string; detail: string }
 }
 
-type Row =
-  | { kind: "heading"; key: string; label: string }
-  | { kind: "model"; key: string; model: ModelOption }
-  /** model: where it resolves for the current key; unset when that key doesn't have it. n: its ⌘ number */
-  | { kind: "favorite"; key: string; favorite: FavoriteModel; model?: ModelOption; n: number }
-
-/** "Opus 5.5 · fast": a favorite's label. */
-export const favoriteLabel = (f: FavoriteModel, name: string) => (f.variant ? `${name} · ${f.variant}` : name)
-
 /** The model + variant a favorite stands for in `models`: the one of `preferProvider` if it has it. */
 export function resolveFavorite(f: FavoriteModel, models: ModelOption[], preferProvider?: string): ModelOption | undefined {
-  const all = models.filter((m) => m.id === f.id)
+  const all = models.filter((m) => m.id === f.id && (!f.variant || m.variants.includes(f.variant)))
   return all.find((m) => m.providerID === preferProvider) ?? all[0]
 }
 
-/** The ref to switch to for a picked model: an explicit variant (favorites), else the current one when it has it. */
-export function nextRef(m: ModelRef, current: ModelRef | null, choices: ModelChoices, exact?: boolean): ModelRef {
-  const next = choices.models.find((x) => keyOf(x) === keyOf(m))
-  const want = exact ? m.variant : current?.variant
-  const variant = want && next?.variants.includes(want) ? want : undefined
-  return { providerID: m.providerID, id: m.id, ...(variant ? { variant } : {}) }
+const refOf = (m: ModelOption, variant?: string): ModelRef => ({ providerID: m.providerID, id: m.id, ...(variant && m.variants.includes(variant) ? { variant } : {}) })
+
+/** The model a ref names, and its variant if the model has it ("default" and unknown ones count as none). */
+export function describe(value: ModelRef | null, choices: ModelChoices | null) {
+  const model = value && choices?.models.find((m) => keyOf(m) === keyOf(value))
+  const variant = model && value?.variant && model.variants.includes(value.variant) ? value.variant : undefined
+  return { model, variant }
 }
 
-/** The same model and variant through another key; null when that key doesn't list the model. */
-export function onKey(value: ModelRef, providerID: string, choices: ModelChoices): ModelRef | null {
-  const m = choices.models.find((x) => x.providerID === providerID && x.id === value.id)
-  return m ? nextRef({ providerID, id: m.id }, value, choices) : null
-}
-
-/** The key a session's model goes through, when models come per AI Gateway key and there's more than one. */
-export function currentKey(value: ModelRef | null, choices: ModelChoices | null) {
-  if (!choices?.byKey || choices.providers.length < 2) return null
-  return choices.providers.find((p) => p.id === value?.providerID) ?? choices.providers[0]
+/** "Claude Opus 5.5 · xhigh" */
+export function modelLabel(value: ModelRef | null, choices: ModelChoices | null) {
+  const { model, variant } = describe(value, choices)
+  if (!model) return value?.id ?? ""
+  return variant ? `${model.name} · ${variant}` : model.name
 }
 
 const VENDORS: Record<string, string> = {
@@ -70,9 +57,8 @@ const vendorName = (v: string) => VENDORS[v] ?? v.charAt(0).toUpperCase() + v.sl
 export function ModelPicker({ choices, error, value, onChange, enabled, fallback }: Props) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const current = value && choices?.models.find((m) => keyOf(m) === keyOf(value))
-  const key = currentKey(value, choices)
-  const [scope, setScope] = useState<string | null>(null)
+  const { model } = describe(value, choices)
+  const keyName = choices?.byKey && choices.providers.length > 1 ? model?.providerName : undefined
 
   return (
     <>
@@ -87,8 +73,10 @@ export function ModelPicker({ choices, error, value, onChange, enabled, fallback
             <span className="model-trigger-name muted">{error ? "Couldn't load models" : "Loading models…"}</span>
           ) : enabled && value ? (
             <>
-              <span className="model-trigger-name">{current?.name ?? value.id}</span>
-              <span className="model-trigger-provider">{current ? current.providerName : `${value.providerID} · unavailable`}</span>
+              <span className="model-trigger-name">{modelLabel(value, choices)}</span>
+              <span className="model-trigger-provider">
+                {model ? (keyName ? `AI Gateway key: ${keyName}` : model.providerName) : `${value.providerID} · unavailable`}
+              </span>
             </>
           ) : (
             <>
@@ -104,58 +92,16 @@ export function ModelPicker({ choices, error, value, onChange, enabled, fallback
           anchor={trigger.current!}
           choices={choices}
           value={value}
-          scope={scope}
-          onPick={(m, exact) => {
+          onPick={(m) => {
             setOpen(false)
-            setScope(null)
-            onChange(nextRef(m, value, choices, exact))
+            onChange(m)
             trigger.current?.focus()
           }}
           onClose={() => {
             setOpen(false)
-            setScope(null)
             trigger.current?.focus()
           }}
         />
-      )}
-      {enabled && value && key && choices && (
-        <div className="model-variant">
-          <span className="model-variant-label">Key</span>
-          <div className="segmented">
-            {choices.providers.map((p) => (
-              <button
-                key={p.id}
-                className={p.id === key.id ? "on" : ""}
-                onClick={() => {
-                  const next = onKey(value, p.id, choices)
-                  if (next) return onChange(next)
-                  // That key doesn't list this model: pick one of its own.
-                  setScope(p.id)
-                  setOpen(true)
-                }}
-              >
-                {p.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {enabled && value && current && current.variants.length > 0 && (
-        <div className="model-variant">
-          <span className="model-variant-label">Variant</span>
-          <div className="segmented">
-            {[undefined, ...current.variants].map((v) => (
-              <button
-                key={v ?? ""}
-                className={(value.variant ?? undefined) === v ? "on" : ""}
-                title={v ? undefined : "The model's default variant"}
-                onClick={() => onChange({ providerID: value.providerID, id: value.id, ...(v ? { variant: v } : {}) })}
-              >
-                {v ?? "Default"}
-              </button>
-            ))}
-          </div>
-        </div>
       )}
     </>
   )
@@ -166,78 +112,155 @@ function matches(m: ModelOption, terms: string[]) {
   return terms.every((t) => hay.includes(t))
 }
 
-/** The searchable model list, under (or above) `anchor`. Also the chat view's composer picker (ChatView.tsx). */
+type View = { kind: "home" } | { kind: "all" } | { kind: "model"; model: ModelOption } | { kind: "keys" }
+
+/** One row of the menu: what it shows and does. Rows without `run` are headings or greyed-out favorites. */
+type Item = {
+  key: string
+  label: ReactNode
+  detail?: ReactNode
+  heading?: boolean
+  run?(): void
+  /** Opens another view (shows ›) */
+  opens?: boolean
+  checked?: boolean
+  disabled?: string
+  star?: { on: boolean; toggle(): void; title: string }
+  kbd?: string
+}
+
+/**
+ * The model menu (the chat composer's and Settings'). Opens on your favorites (model + variant, ⌘1–9), with
+ * "More models" for the whole list (a model with variants opens them) and, with 2+ AI Gateway keys, the key the
+ * session goes through. Favorites the key doesn't have are greyed out.
+ */
 export function ModelPopover({
   anchor,
   choices,
   value,
-  scope,
   onPick,
   onClose,
   align = "left",
 }: {
-  /** Which edge of the anchor the list lines up with */
+  /** Which edge of the anchor the menu lines up with */
   align?: "left" | "right"
   anchor: HTMLElement
   choices: ModelChoices
   value: ModelRef | null
-  /** With a model list per key: whose models to show; unset = the key `value` goes through */
-  scope?: string | null
-  /** exact: m.variant is the one to use (a favorite), rather than keeping the current one */
-  onPick(m: ModelRef, exact?: boolean): void
+  /** The model and variant to switch to */
+  onPick(m: ModelRef): void
   onClose(): void
 }) {
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const [query, setQuery] = useState("")
-  const byKey = !!choices.byKey
-  // Per key, the list is that key's models (the key itself is picked elsewhere); otherwise tabs per provider.
-  const keyScope = byKey ? (scope ?? (choices.providers.find((p) => p.id === value?.providerID) ?? choices.providers[0])?.id ?? null) : null
-  const [tab, setTab] = useState<string | null>(null)
-  const provider = byKey ? keyScope : tab
-  const selectedKey = value ? keyOf(value) : ""
-  const [active, setActive] = useState(selectedKey)
   const { favorites, toggle, has } = useFavorites()
-  const showTabs = !byKey && choices.providers.length > 1
-
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const filtered = useMemo(
-    () => choices.models.filter((m) => (!provider || m.providerID === provider) && matches(m, terms)),
-    [choices, provider, query],
+  const byKey = !!choices.byKey
+  const keys = byKey && choices.providers.length > 1 ? choices.providers : []
+  const [scope, setScope] = useState(() =>
+    byKey ? ((choices.providers.find((p) => p.id === value?.providerID) ?? choices.providers[0])?.id ?? null) : null,
   )
+  const scopeName = keys.find((k) => k.id === scope)?.name
+  const scoped = useMemo(() => (scope ? choices.models.filter((m) => m.providerID === scope) : choices.models), [choices, scope])
+  const [view, setView] = useState<View>(() => (favorites.length ? { kind: "home" } : { kind: "all" }))
+  const [query, setQuery] = useState("")
+  const current = describe(value, choices)
 
-  const rows = useMemo(() => {
-    const out: Row[] = []
-    const scoped = provider ? choices.models.filter((m) => m.providerID === provider) : choices.models
-    const favs = favorites
-      .map((f, i) => ({ f, n: i + 1, model: resolveFavorite(f, scoped, value?.providerID) }))
-      .filter(({ f, model }) => (model ? matches(model, terms) : !terms.length || terms.every((t) => f.id.toLowerCase().includes(t))))
-    if (favs.length) {
-      out.push({ kind: "heading", key: "h:favorites", label: "Favorites" })
-      for (const { f, n, model } of favs) out.push({ kind: "favorite", key: `f:${f.id}#${f.variant ?? ""}`, favorite: f, model, n })
+  const go = (next: View) => {
+    setView(next)
+    setQuery("")
+  }
+  const back = () => go(view.kind === "model" ? { kind: "all" } : { kind: "home" })
+
+  const items = useMemo((): Item[] => {
+    if (view.kind === "home") {
+      const out: Item[] = []
+      const isCurrent = (m: ModelOption | undefined, variant?: string) =>
+        !!m && !!value && keyOf(m) === keyOf(value) && (variant ?? "") === (current.variant ?? "")
+      const currentIsFavorite = favorites.some((f) => current.model && f.id === current.model.id && (f.variant ?? "") === (current.variant ?? ""))
+      if (current.model && !currentIsFavorite) {
+        out.push({ key: "h:current", label: "Current", heading: true })
+        out.push({ key: "current", label: current.model.name, detail: current.variant, checked: true, run: onClose })
+      }
+      if (favorites.length) out.push({ key: "h:fav", label: "Favorites", heading: true })
+      favorites.forEach((f, i) => {
+        const m = resolveFavorite(f, scoped, value?.providerID)
+        const name = m?.name ?? choices.models.find((x) => x.id === f.id)?.name ?? f.id
+        out.push({
+          key: `f:${f.id}#${f.variant ?? ""}`,
+          label: name,
+          detail: f.variant,
+          checked: isCurrent(m, f.variant),
+          disabled: m ? undefined : scopeName ? `${scopeName} doesn't have this model` : "Not available",
+          run: m ? () => onPick(refOf(m, f.variant)) : undefined,
+          kbd: i < 9 ? `⌘${i + 1}` : undefined,
+        })
+      })
+      out.push({ key: "h:sep", label: "", heading: true })
+      out.push({ key: "more", label: "More models", opens: true, run: () => go({ kind: "all" }) })
+      if (keys.length) out.push({ key: "keys", label: "AI Gateway key", detail: scopeName, opens: true, run: () => go({ kind: "keys" }) })
+      return out
     }
+    if (view.kind === "keys")
+      return keys.map((k) => ({
+        key: `k:${k.id}`,
+        label: k.name,
+        checked: k.id === scope,
+        run: () => {
+          setScope(k.id)
+          // Same model and variant through that key, or that key's list when it doesn't have the model.
+          const same = current.model && choices.models.find((m) => m.providerID === k.id && m.id === current.model!.id)
+          if (same) return onPick(refOf(same, current.variant))
+          go({ kind: "all" })
+        },
+      }))
+    if (view.kind === "model") {
+      const m = view.model
+      return [undefined, ...m.variants].map((v) => {
+        const f = { id: m.id, ...(v ? { variant: v } : {}) }
+        const on = has(f)
+        return {
+          key: `v:${v ?? ""}`,
+          label: v ?? "Default",
+          checked: !!value && keyOf(value) === keyOf(m) && (current.variant ?? "") === (v ?? ""),
+          run: () => onPick(refOf(m, v)),
+          star: { on, toggle: () => toggle(f), title: on ? "Remove from favorites" : "Add to favorites" },
+        }
+      })
+    }
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const out: Item[] = []
+    const several = !byKey && choices.providers.length > 1
     let last = ""
-    for (const m of filtered) {
-      // Providers only matter on the "All" tab; otherwise models are grouped by who makes them.
-      const group = showTabs && !tab ? m.providerName : m.vendor ? vendorName(m.vendor) : m.providerName
+    for (const m of scoped) {
+      if (!matches(m, terms)) continue
+      const group = several ? m.providerName : m.vendor ? vendorName(m.vendor) : m.providerName
       if (group !== last) {
         last = group
-        out.push({ kind: "heading", key: `h:${m.providerID}:${group}`, label: group })
+        out.push({ key: `h:${m.providerID}:${group}`, label: group, heading: true })
       }
-      out.push({ kind: "model", key: keyOf(m), model: m })
+      const f = { id: m.id }
+      const on = has(f)
+      out.push({
+        key: keyOf(m),
+        label: m.name,
+        checked: !!value && keyOf(value) === keyOf(m),
+        opens: m.variants.length > 0,
+        run: () => (m.variants.length ? go({ kind: "model", model: m }) : onPick(refOf(m))),
+        star: m.variants.length ? undefined : { on, toggle: () => toggle(f), title: on ? "Remove from favorites" : "Add to favorites" },
+      })
     }
     return out
-  }, [filtered, provider, query, favorites, showTabs, tab])
+  }, [view, query, scoped, favorites, value, scope, choices])
 
-  const pickable = rows.filter((r) => r.kind === "model" || (r.kind === "favorite" && r.model))
-
-  // Keep the highlight on a visible row as the filter changes.
+  const pickable = items.filter((i) => i.run)
+  const [active, setActive] = useState("")
   useEffect(() => {
-    if (!pickable.some((r) => r.key === active)) setActive(pickable[0]?.key ?? "")
-  }, [rows])
+    if (pickable.some((i) => i.key === active)) return
+    setActive((pickable.find((i) => i.checked) ?? pickable[0])?.key ?? "")
+  }, [items])
 
-  // Position under the trigger (or above it when there's no room), right-aligned.
+  // Position under the trigger (or above it when there's no room).
   const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" })
   useLayoutEffect(() => {
     const place = () => {
@@ -245,7 +268,7 @@ export function ModelPopover({
       const below = window.innerHeight - r.bottom - 16
       const above = r.top - 16
       const up = below < 320 && above > below
-      const width = Math.min(Math.max(r.width, 320), 420, window.innerWidth - 24)
+      const width = Math.min(Math.max(r.width, 300), 360, window.innerWidth - 24)
       const left = Math.max(12, Math.min(align === "right" ? r.right - width : r.left, window.innerWidth - width - 12))
       setStyle({
         left,
@@ -259,24 +282,18 @@ export function ModelPopover({
     return () => window.removeEventListener("resize", place)
   }, [anchor, align])
 
-  // Once placed (hidden elements can't take focus or scroll): focus search, then show the favorites, or else
-  // the current model.
   const placed = style.visibility !== "hidden"
+  // Focus follows the view: the search in the full list, the menu itself elsewhere (for the arrow keys).
   useEffect(() => {
     if (!placed) return
-    input.current?.focus()
-    if (favorites.length) return
-    list.current
-      ?.querySelector<HTMLElement>(`[data-key="${CSS.escape(selectedKey)}"]`)
-      ?.scrollIntoView({ block: "center" })
-  }, [placed])
+    if (view.kind === "all") input.current?.focus()
+    else root.current?.focus()
+  }, [placed, view])
 
   useEffect(() => {
     if (!placed) return
-    list.current
-      ?.querySelector<HTMLElement>(`[data-key="${CSS.escape(active)}"]`)
-      ?.scrollIntoView({ block: "nearest" })
-  }, [active])
+    list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(active)}"]`)?.scrollIntoView({ block: "nearest" })
+  }, [active, placed])
 
   useEffect(() => {
     const down = (e: MouseEvent) => {
@@ -297,147 +314,120 @@ export function ModelPopover({
     }
   }, [anchor, onClose])
 
-  const pick = (key: string) => {
-    const row = rows.find((r) => r.key === key)
-    if (row?.kind === "favorite" && row.model) {
-      const { model, favorite } = row
-      return onPick({ providerID: model.providerID, id: model.id, ...(favorite.variant ? { variant: favorite.variant } : {}) }, true)
-    }
-    const m = choices.models.find((x) => keyOf(x) === key)
-    if (m) onPick({ providerID: m.providerID, id: m.id })
-  }
-
   const move = (delta: number) => {
     if (!pickable.length) return
     const i = pickable.findIndex((r) => r.key === active)
-    const next = Math.max(0, Math.min(pickable.length - 1, (i === -1 ? -1 : i) + delta))
-    setActive(pickable[next].key)
+    setActive(pickable[Math.max(0, Math.min(pickable.length - 1, (i === -1 ? -1 : i) + delta))].key)
   }
 
-  const tabs = [{ id: null as string | null, name: "All" }, ...choices.providers]
-  const scopeName = byKey && choices.providers.length > 1 ? choices.providers.find((p) => p.id === keyScope)?.name : undefined
-
-  /** ☆ on a row: the current model stars with the variant in use, others with their default. */
-  const star = (m: ModelOption) => {
-    const variant = value && keyOf(value) === keyOf(m) && value.variant && m.variants.includes(value.variant) ? value.variant : undefined
-    return { id: m.id, ...(variant ? { variant } : {}) }
-  }
+  const title = view.kind === "keys" ? "AI Gateway key" : view.kind === "model" ? view.model.name : null
 
   return (
     <div
       ref={root}
+      tabIndex={-1}
       className="model-popover"
       style={style}
       onKeyDown={(e) => {
         // Don't let Esc/arrows reach the settings page behind us.
         e.stopPropagation()
-        if (e.key === "Escape") onClose()
+        const row = items.find((i) => i.key === active)
+        if (e.key === "Escape") (e.preventDefault(), view.kind === "home" || !favorites.length ? onClose() : back())
         else if (e.key === "ArrowDown") (e.preventDefault(), move(1))
         else if (e.key === "ArrowUp") (e.preventDefault(), move(-1))
         else if (e.key === "PageDown") (e.preventDefault(), move(8))
         else if (e.key === "PageUp") (e.preventDefault(), move(-8))
-        else if (e.key === "Enter") (e.preventDefault(), active && pick(active))
-        else if (e.metaKey && /^[1-9]$/.test(e.key)) {
+        else if (e.key === "Enter") (e.preventDefault(), row?.run?.())
+        else if (e.key === "ArrowRight" && row?.opens && (view.kind !== "all" || !query)) (e.preventDefault(), row.run?.())
+        else if ((e.key === "ArrowLeft" || e.key === "Backspace") && view.kind !== "home" && !query) (e.preventDefault(), back())
+        else if (e.metaKey && /^[1-9]$/.test(e.key) && view.kind === "home") {
           e.preventDefault()
-          const row = rows.find((r) => r.kind === "favorite" && r.n === Number(e.key))
-          if (row) pick(row.key)
-        } else if (e.key === "Tab" && showTabs) {
+          items.find((i) => i.kbd === `⌘${e.key}`)?.run?.()
+        } else if (view.kind !== "all" && e.key.length === 1 && !e.metaKey && !e.ctrlKey && /\S/.test(e.key)) {
+          // Typing on the favorites searches the whole list.
           e.preventDefault()
-          const i = tabs.findIndex((t) => t.id === tab)
-          setTab(tabs[(i + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length].id)
+          setView({ kind: "all" })
+          setQuery(e.key)
         }
       }}
     >
-      <div className="model-search">
-        <Icon name="search" />
-        <input
-          ref={input}
-          placeholder={scopeName ? `Search ${scopeName}'s models…` : "Search models…"}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          spellCheck={false}
-        />
-        {query && (
-          <button className="icon-btn" title="Clear" onClick={() => setQuery("")}>
-            <Icon name="close" />
-          </button>
-        )}
-      </div>
-
-      {showTabs && (
-        <div className="model-tabs">
-          {tabs.map((t) => (
-            <button key={t.id ?? "all"} className={`model-tab ${tab === t.id ? "on" : ""}`} onClick={() => setTab(t.id)}>
-              {t.name}
+      {view.kind === "all" ? (
+        <div className="model-search">
+          {favorites.length > 0 ? (
+            <button className="icon-btn" title="Back to favorites" onClick={back}>
+              <Icon name="chevron-left" />
             </button>
-          ))}
+          ) : (
+            <Icon name="search" />
+          )}
+          <input
+            ref={input}
+            placeholder={scopeName ? `Search ${scopeName}'s models…` : "Search models…"}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            spellCheck={false}
+          />
+          {query && (
+            <button className="icon-btn" title="Clear" onClick={() => setQuery("")}>
+              <Icon name="close" />
+            </button>
+          )}
         </div>
+      ) : (
+        title && (
+          <button className="model-back" onClick={back}>
+            <Icon name="chevron-left" />
+            {title}
+          </button>
+        )
       )}
 
       <div className="model-list" ref={list}>
         {pickable.length === 0 && <div className="model-empty">{query ? `No models match “${query}”` : "No models"}</div>}
-        {rows.map((r) => {
-          if (r.kind === "heading")
-            return (
+        {items.map((r) =>
+          r.heading ? (
+            r.label ? (
               <div key={r.key} className="model-heading">
                 {r.label}
               </div>
+            ) : (
+              <div key={r.key} className="model-sep" />
             )
-          if (r.kind === "favorite") {
-            const m = r.model
-            const selected = !!m && !!value && keyOf(value) === keyOf(m) && (value.variant ?? "") === (r.favorite.variant ?? "")
-            return (
-              <div
-                key={r.key}
-                data-key={r.key}
-                className={`model-row ${r.key === active ? "active" : ""} ${selected ? "selected" : ""} ${m ? "" : "missing"}`}
-                title={m ? undefined : "This key doesn't have this model"}
-                onMouseMove={() => m && r.key !== active && setActive(r.key)}
-                onClick={() => m && pick(r.key)}
-              >
-                <span className="model-name">{favoriteLabel(r.favorite, m?.name ?? r.favorite.id)}</span>
-                {selected && <Icon name="check" />}
-                {m && r.n <= 9 && <kbd className="model-kbd">⌘{r.n}</kbd>}
+          ) : (
+            <div
+              key={r.key}
+              data-key={r.key}
+              className={`model-row ${r.key === active ? "active" : ""} ${r.checked ? "selected" : ""} ${r.disabled ? "missing" : ""}`}
+              title={r.disabled}
+              onMouseMove={() => r.run && r.key !== active && setActive(r.key)}
+              onClick={() => r.run?.()}
+            >
+              <span className="model-name">{r.label}</span>
+              {r.detail && <span className="model-detail">{r.detail}</span>}
+              {r.checked && <Icon name="check" />}
+              {r.kbd && !r.disabled && <kbd className="model-kbd">{r.kbd}</kbd>}
+              {r.star && (
                 <button
-                  className="model-star on"
-                  title="Remove from favorites"
+                  className={`model-star ${r.star.on ? "on" : ""}`}
+                  title={r.star.title}
                   onClick={(e) => {
                     e.stopPropagation()
-                    toggle(r.favorite)
+                    r.star!.toggle()
                   }}
                 >
                   <Icon name="star" />
                 </button>
-              </div>
-            )
-          }
-          const selected = r.key === selectedKey
-          const f = star(r.model)
-          const starred = has(f)
-          return (
-            <div
-              key={r.key}
-              data-key={r.key}
-              className={`model-row ${r.key === active ? "active" : ""} ${selected ? "selected" : ""}`}
-              onMouseMove={() => r.key !== active && setActive(r.key)}
-              onClick={() => pick(r.key)}
-            >
-              <span className="model-name">{r.model.name}</span>
-              {selected && <Icon name="check" />}
-              <button
-                className={`model-star ${starred ? "on" : ""}`}
-                title={starred ? "Remove from favorites" : f.variant ? `Add to favorites with ${f.variant}` : "Add to favorites"}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  toggle(f)
-                }}
-              >
-                <Icon name="star" />
-              </button>
+              )}
+              {r.opens && (
+                <span className="model-chevron">
+                  <Icon name="chevron-right" />
+                </span>
+              )}
             </div>
-          )
-        })}
+          ),
+        )}
       </div>
     </div>
   )
 }
+

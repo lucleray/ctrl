@@ -281,7 +281,7 @@ where it lives.
   "2 shells", like the TUI's prompt footer; shown once they've run for a second, harnesses with `activity()`
   only) on the left. Clicking one of the two lists its subagents or its shells, oldest first (a shell's command, a
   subagent's title, how long ago it started), each with a ✕ that kills the shell or stops the subagent (harnesses
-  with `work` only); model picker (same searchable list as Settings) and variant menu on the right, both opening upward.
+  with `work` only); model menu (same as Settings: model and variant in one) on the right, opening upward.
   Picking switches the session's model for its next turns and the TUI follows, and the other way round
 - Newest 40 messages, then Load earlier; live updates while a turn streams (`src/main/desktop-chat.ts`, at most
   every 300ms). Only messages that changed are sent to the view and re-rendered, markdown is rendered once per
@@ -334,22 +334,21 @@ where it lives.
   (`ctrl-<key id>`, named after the key, written into opencode's global `opencode.json`), inheriting AI Gateway's
   catalog (`canonical: "vercel"`: names, limits, variants) but listing only the chat models that key's
   `/v1/models` returns (the public catalog plus the team's private, virtual and router models, with AI Gateway's
-  names), each with its own credential. The model lists then show only the models of the session's key. With 2+
-  keys, a session options button (sliders) next to the model in the chat composer has an "AI Gateway key" menu:
-  switching keeps the model and variant, or opens the new key's list when it doesn't have the model; Settings'
-  default model has a Key row instead. Lists refresh when keys change. AI Gateway's list doesn't drop the models
+  names), each with its own credential. The model menu then shows only the models of the session's key, and
+  with 2+ keys it has an "AI Gateway key" entry: switching keeps the model and variant, or opens the new key's
+  list when it doesn't have the model. Lists refresh when keys change. AI Gateway's list doesn't drop the models
   a team's provider allowlist blocks: those fail on their first request (`src/main/gateway/opencode-config.ts`)
-- Model list: search, Favorites first, then models by maker (Anthropic, OpenAI, your team's virtual models…),
-  names only; provider tabs only when models come from several providers outside AI Gateway keys
-- Favorite models: ☆ on a model row in the list (the session's current model stars with the variant in use,
-  others with their default) adds it to Favorites, numbered for ⌘1–9 in the list; matched by model id so they
-  follow a session to another key (greyed out when that key doesn't have the model). `favoriteModels` in
-  Settings (`src/renderer/favorites.ts`)
+- Model menu (chat composer, Settings and space default model; one button, model and variant together, e.g.
+  "Claude Fable 5.2 · xhigh"): opens on the current model and your favorites (⌘1–9, greyed out when the key
+  doesn't have them), then "More models" (search, models by maker; a model with variants opens them, Default
+  first) and "AI Gateway key". Typing on the favorites searches the whole list; ← or Backspace goes back
+- Favorite models: ☆ on a variant (or on a model without variants) in the menu. Matched by model id, so they
+  follow a session to another key. `favoriteModels` in Settings (`src/renderer/favorites.ts`)
 - Sessions: harness for new sessions, what's installed, default folder for new sessions whose space has none
   (unset = ~; e.g. one shared folder so opencode loads a single location instead of one per worktree), default space for
   new chats (⌘N, New chat, the palette, `ctrl session new` with no `--space` and no parent; a deleted space falls back to
   none; the companion's opencode chats still start with no space, since nothing is created until you send), default model per harness (toggle, searchable
-  picker grouped by provider, variant / effort picker) (`src/renderer/ModelPicker.tsx`)
+  model menu with variants and favorites) (`src/renderer/ModelPicker.tsx`)
 - ctrl instructions (on by default, Show text): an invisible instruction entry (`ctrl.cli`) on opencode sessions
   telling the agent it runs in ctrl and how to look around with the `ctrl` CLI. Added at creation and synced on
   the session on screen, so older and TUI-started sessions get it when opened; spaces can override
