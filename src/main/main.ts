@@ -1256,6 +1256,7 @@ const listModels = async (harness: Harness, directory?: string): Promise<ModelCh
     models: choices.models.filter((m) => rank.has(m.providerID)).sort((a, b) => rank.get(a.providerID)! - rank.get(b.providerID)!),
     providers: keys.map((k) => ({ id: k.providerID, name: k.label })),
     byKey: true,
+    ...(rank.has(gateway.defaultProvider() ?? "") ? { defaultProvider: gateway.defaultProvider()! } : {}),
   }
 }
 

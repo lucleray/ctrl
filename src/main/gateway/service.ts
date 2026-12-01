@@ -225,6 +225,12 @@ export class GatewayService {
     return this.data.keys.map((k) => ({ keyID: k.id, providerID: keyProvider(k.id), label: k.label }))
   }
 
+  /** The default key's provider, which sessions on opencode's own AI Gateway provider go through. */
+  defaultProvider(): string | null {
+    const active = this.isOn() && this.deps.opencodeProviders ? this.activeKey() : undefined
+    return active ? keyProvider(active.id) : null
+  }
+
   /** Checks the key, then saves it. The first key becomes active and turns AI Gateway on. Returns an error to show. */
   async add(label: string, key: string): Promise<string | null> {
     key = key.trim()

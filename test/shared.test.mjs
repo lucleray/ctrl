@@ -91,9 +91,9 @@ describe("TermModes", () => {
 })
 
 describe("favorite models", () => {
-  let nextFavorite
+  let nextFavorite, describeModel
   before(async () => {
-    ;[{ nextFavorite }] = await load(tmp, "src/renderer/ModelPicker.tsx")
+    ;[{ nextFavorite, describe: describeModel }] = await load(tmp, "src/renderer/ModelPicker.tsx")
   })
   const model = (providerID, id, variants = []) => ({ providerID, id, name: id, providerName: providerID, released: 0, variants })
   const choices = {
@@ -123,5 +123,17 @@ describe("favorite models", () => {
     const onB = { providerID: "ctrl-b", id: "anthropic/opus", variant: "xhigh" }
     assert.deepEqual(nextFavorite(onB, favorites, choices), { providerID: "ctrl-b", id: "anthropic/opus" })
     assert.equal(nextFavorite(onB, [], choices), null)
+  })
+
+  test("a session still on AI Gateway's own provider is the same model through the default key", () => {
+    const withDefault = { ...choices, defaultProvider: "ctrl-b" }
+    const { model, variant } = describeModel({ providerID: "vercel", id: "anthropic/opus", variant: "xhigh" }, withDefault)
+    assert.equal(model.providerID, "ctrl-b")
+    assert.equal(variant, "xhigh")
+    assert.equal(describeModel({ providerID: "vercel", id: "anthropic/fable" }, withDefault).model, undefined, "ctrl-b doesn't have it")
+    assert.deepEqual(nextFavorite({ providerID: "vercel", id: "anthropic/opus", variant: "xhigh" }, favorites, withDefault), {
+      providerID: "ctrl-b",
+      id: "anthropic/opus",
+    })
   })
 })

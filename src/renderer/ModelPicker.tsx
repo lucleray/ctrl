@@ -23,8 +23,20 @@ export function resolveFavorite(f: FavoriteModel, models: ModelOption[], preferP
 
 const refOf = (m: ModelOption, variant?: string): ModelRef => ({ providerID: m.providerID, id: m.id, ...(variant && m.variants.includes(variant) ? { variant } : {}) })
 
+/**
+ * The ref as the list knows it: with models per key, one on a provider the list doesn't have (opencode's own
+ * AI Gateway provider, from before keys had theirs) is the same model through the default key.
+ */
+export function normalize(value: ModelRef | null, choices: ModelChoices | null): ModelRef | null {
+  if (!value || !choices?.byKey || !choices.defaultProvider) return value
+  if (choices.models.some((m) => keyOf(m) === keyOf(value)) || choices.providers.some((p) => p.id === value.providerID)) return value
+  const id = choices.models.some((m) => m.providerID === choices.defaultProvider && m.id === value.id) ? value.id : null
+  return id ? { ...value, providerID: choices.defaultProvider } : value
+}
+
 /** The model a ref names, and its variant if the model has it ("default" and unknown ones count as none). */
-export function describe(value: ModelRef | null, choices: ModelChoices | null) {
+export function describe(ref: ModelRef | null, choices: ModelChoices | null) {
+  const value = normalize(ref, choices)
   const model = value && choices?.models.find((m) => keyOf(m) === keyOf(value))
   const variant = model && value?.variant && model.variants.includes(value.variant) ? value.variant : undefined
   return { model, variant }
@@ -41,7 +53,8 @@ export function modelLabel(value: ModelRef | null, choices: ModelChoices | null)
  * The favorite after the current model + variant, among those the session's key has (any provider without
  * keys); the first one when the current isn't a favorite. Null without any.
  */
-export function nextFavorite(value: ModelRef | null, favorites: FavoriteModel[], choices: ModelChoices): ModelRef | null {
+export function nextFavorite(ref: ModelRef | null, favorites: FavoriteModel[], choices: ModelChoices): ModelRef | null {
+  const value = normalize(ref, choices)
   const scope = choices.byKey ? (choices.providers.find((p) => p.id === value?.providerID) ?? choices.providers[0])?.id : undefined
   const models = scope ? choices.models.filter((m) => m.providerID === scope) : choices.models
   const usable = favorites.flatMap((f) => {
@@ -160,7 +173,7 @@ type Item = {
 export function ModelPopover({
   anchor,
   choices,
-  value,
+  value: raw,
   onPick,
   onClose,
   align = "left",
@@ -177,6 +190,7 @@ export function ModelPopover({
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const value = normalize(raw, choices)
   const { favorites, toggle, has } = useFavorites()
   const byKey = !!choices.byKey
   const keys = byKey && choices.providers.length > 1 ? choices.providers : []

@@ -73,6 +73,8 @@ export type ModelChoices = {
   providers: { id: string; name: string }[]
   /** Each provider is one of the AI Gateway keys saved in ctrl: the picker shows a tab per key, none for one */
   byKey?: boolean
+  /** The default key's provider: a session still on AI Gateway's own provider goes through that key */
+  defaultProvider?: string
 }
 
 /**
