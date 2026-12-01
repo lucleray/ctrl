@@ -280,6 +280,7 @@ export function App() {
                 session={state.sessions.find((s) => s.id === chatID)}
                 archived={!!state.archived[chatID]}
                 draft={state.drafts[chatID]}
+                mentions={{ state }}
               />
             )}
             {chatHome && (
@@ -288,6 +289,7 @@ export function App() {
                 ref={chat}
                 draft={draft?.home ? draft.text : undefined}
                 onDraftUsed={() => setDraft((d) => (d ? { ...d, text: "" } : d))}
+                mentions={{ state }}
               />
             )}
             {archivedOnScreen && !onboarding && (

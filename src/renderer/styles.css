@@ -4055,3 +4055,44 @@ body.resizing .terminal-pane.active {
   border-radius: 12px;
   background: var(--card-bg);
 }
+
+/* The `@` menu: sessions and resources to reference, above the composer */
+.chat-mentions {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.chat-mention-section {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.chat-mention {
+  width: 100%;
+  align-items: center;
+}
+
+.chat-mention-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.chat-mention-label {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-mention .chat-command-description {
+  flex: 1 1 0;
+  min-width: 40px;
+}

@@ -171,6 +171,46 @@ describe("ChatView drafts", () => {
   })
 })
 
+describe("ChatView @ mentions", () => {
+  before(() => {
+    globalThis.requestAnimationFrame ??= (cb) => setTimeout(cb, 0)
+    globalThis.ResizeObserver ??= window.ResizeObserver ?? class { observe() {} disconnect() {} }
+  })
+  const pr = {
+    id: "github-pr:acme/app#12",
+    type: "github-pr",
+    url: "https://github.com/acme/app/pull/12",
+    data: { owner: "acme", repo: "app", number: "12" },
+    mentions: 1,
+    sessions: 1,
+    first: 1,
+    last: 1,
+    sharedByYou: true,
+  }
+  const doc = { ...pr, id: "notion:abc", type: "unknown", url: "https://example.com/docs/build", data: {} }
+
+  test("typing @ lists other sessions and resources, filtered as you type", async () => {
+    ctrl.listResources = async (ids) => (ctrl.calls.push(["listResources", ids]), ids.includes("ses_a") ? [pr] : [doc])
+    const r = ui.render(ui.h(ChatView, { sessionID: "ses_a", session: session("ses_a", "Fix the build"), archived: false, mentions: { state } }))
+    const input = r.root.querySelector("textarea")
+    const rows = () => [...r.root.querySelectorAll(".chat-mention")].map((b) => b.querySelector(".chat-mention-label").textContent)
+    type(ui.act, input, "look at @")
+    await ui.act(async () => {})
+    // Not the session it's in, not archived ones; the space's resources before the rest.
+    assert.deepEqual(rows(), ["Write docs", "app#12", "https://example.com/docs/build"])
+    assert.deepEqual(ctrl.calls.filter((c) => c[0] === "listResources").map((c) => c[1]), [["ses_a"], ["ses_b"]])
+    // Searching finds archived sessions too, and filters resources.
+    type(ui.act, input, "look at @build")
+    assert.deepEqual(rows(), ["Old build fix", "https://example.com/docs/build"])
+    // Esc closes it; a word that isn't a mention doesn't open it.
+    key(ui.act, input, "Escape")
+    assert.equal(rows().length, 0)
+    type(ui.act, input, "me@build")
+    assert.equal(rows().length, 0)
+    r.unmount()
+  })
+})
+
 describe("type to focus", () => {
   // Compared by class: assert would print the whole happy-dom element graph on a mismatch.
   const focusedClass = () => document.activeElement?.className

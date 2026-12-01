@@ -69,6 +69,7 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | Mix both kinds in one space | ✅ | ✅ | |
 | New sessions listed before their first message, kept across restarts | ✅ | ✅ | opencode creates them right away · fx writes a session at its first prompt: ctrl lists it until then (src/main/unstarted.ts), and starts a fresh fx for it when its process is gone |
 | Drafts per session (chat view), pencil in the sidebar | ✅ | ✅ | ctrl-side; terminal sessions keep what's typed in their own TUI |
+| `@` mentions of sessions and resources (chat view) | ✅ | ✅ | ctrl-side · fx gets session mentions without the leading `@` (sessionMention), like a dropped session |
 | Archive / unarchive | ✅ | ✅ | ctrl-side; archiving also marks the session read |
 | Archived sessions open read-only | ✅ | ✅ | scrolling still works; Unarchive in the bar unlocks it |
 | Move between spaces, drag and drop | ✅ | ✅ | |
