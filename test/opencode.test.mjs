@@ -1,5 +1,5 @@
 // OpenCodeService's full sync against a fake opencode client: recent sessions first, older ones on demand,
-// and only running sessions' folders asked for pending input. Run with `npm test`.
+// and only running or recent sessions' folders asked for pending input. Run with `npm test`.
 import assert from "node:assert/strict"
 import { before, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
@@ -62,12 +62,13 @@ function service(all, active, extra) {
   return { svc, calls }
 }
 
-test("full sync loads the last 30 days, asks only running sessions' folders, and loads older ones on demand", async () => {
+test("full sync loads the last 30 days, asks running and recent sessions' folders, and loads older ones on demand", async () => {
   const all = sessions(700)
   const { svc, calls } = service(all, { ses_0002: { type: "running" } })
   await svc.sync()
   assert.equal(svc.sessions.length, 30)
-  assert.deepEqual(calls.asked, ["/dir/2"])
+  // The running session's folder, and the recently updated one's (a form can wait on an idle session).
+  assert.deepEqual(calls.asked, ["/dir/2", "/dir/0"])
   assert.deepEqual(calls.list.map((c) => c.limit), [300])
 
   await svc.loadOlder()

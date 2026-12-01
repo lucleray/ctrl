@@ -14,7 +14,7 @@ before(async () => {
 // ---------- OpenCodeChat ----------
 
 /** A fake opencode client that records every call as [method, input]. */
-function fakeClient({ session = {}, messages = [], models = [], fallback = null, sentID = "msg_1" } = {}) {
+function fakeClient({ session = {}, messages = [], models = [], fallback = null, sentID = "msg_1", formError = null } = {}) {
   const calls = []
   const rec = (name, result) => async (input) => (calls.push([name, input]), typeof result === "function" ? result(input) : result)
   const client = {
@@ -25,7 +25,7 @@ function fakeClient({ session = {}, messages = [], models = [], fallback = null,
       interrupt: rec("session.interrupt", undefined),
       get: rec("session.get", { location: { directory: "/proj" }, ...session }),
       switchModel: rec("session.switchModel", { ok: true }),
-      form: { reply: rec("form.reply", undefined), cancel: rec("form.cancel", undefined) },
+      form: { reply: rec("form.reply", () => { if (formError) throw formError }), cancel: rec("form.cancel", undefined) },
       inbox: { list: rec("session.inbox.list", { data: [] }) },
       message: { get: rec("session.message.get", { data: null }) },
     },
@@ -45,11 +45,13 @@ function fakeClient({ session = {}, messages = [], models = [], fallback = null,
 function openCodeChat(opts) {
   const { client, calls } = fakeClient(opts)
   const pendingAsked = []
+  const gone = []
   const chat = new OpenCodeChat({
     client: () => client,
     pending: (id) => (pendingAsked.push(id), [{ id: "per_1", kind: "permission", detail: "Waiting for permission: bash" }]),
+    gone: (id) => gone.push(id),
   })
-  return { chat, calls, pendingAsked }
+  return { chat, calls, pendingAsked, gone }
 }
 
 const tokens = (n) => ({ input: n, output: 1, reasoning: 1, cache: { read: 1, write: 1 } })
@@ -102,7 +104,7 @@ describe("OpenCodeChat", () => {
   })
 
   test("stop, reply and answer go to the session's interrupt, permission and form", async () => {
-    const { chat, calls } = openCodeChat()
+    const { chat, calls, gone } = openCodeChat()
     assert.equal(await chat.stop("ses_a"), undefined)
     await chat.reply("ses_a", "per_1", "always")
     await chat.answer("ses_a", "frm_1", { pick: "a" })
@@ -113,6 +115,19 @@ describe("OpenCodeChat", () => {
       ["form.reply", { sessionID: "ses_a", formID: "frm_1", answer: { pick: "a" } }],
       ["form.cancel", { sessionID: "ses_a", formID: "frm_2" }],
     ])
+    // Answered: the card goes right away, without waiting for opencode's event.
+    assert.deepEqual(gone, ["frm_1", "frm_2"])
+  })
+
+  test("answering a form opencode no longer has drops its card and says so; other failures pass through", async () => {
+    const missing = Object.assign(new Error("Form not found: frm_1"), { _tag: "FormNotFoundError" })
+    const stale = openCodeChat({ formError: missing })
+    await assert.rejects(stale.chat.answer("ses_a", "frm_1", { pick: "a" }), /already answered or withdrawn/)
+    assert.deepEqual(stale.gone, ["frm_1"])
+
+    const down = openCodeChat({ formError: new Error("socket hang up") })
+    await assert.rejects(down.chat.answer("ses_a", "frm_1", { pick: "a" }), /socket hang up/)
+    assert.deepEqual(down.gone, [])
   })
 
   test("pending comes from the service", () => {
