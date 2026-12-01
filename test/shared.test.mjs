@@ -29,6 +29,7 @@ describe("shortcuts", () => {
     assert.equal(formatAccel("Shift+Cmd+R"), "⇧⌘R")
     assert.equal(formatAccel("Cmd++"), "⌘+")
     assert.equal(formatAccel("Cmd+-"), "⌘−")
+    assert.equal(formatAccel("Cmd+?"), "⇧⌘/", "? is ⇧/")
     assert.equal(formatAccel("Ctrl+Alt+Cmd+Space"), "⌃⌥⌘Space")
   })
 
@@ -83,5 +84,41 @@ describe("TermModes", () => {
     assert.equal(modes.replay(), "\x1b[?1049h\x1b[?1006h\x1b[?2004h")
     modes.reset()
     assert.equal(modes.replay(), "")
+  })
+})
+
+describe("favorite models", () => {
+  let nextFavorite
+  before(async () => {
+    ;[{ nextFavorite }] = await load(tmp, "src/renderer/ModelPicker.tsx")
+  })
+  const model = (providerID, id, variants = []) => ({ providerID, id, name: id, providerName: providerID, released: 0, variants })
+  const choices = {
+    byKey: true,
+    providers: [{ id: "ctrl-a", name: "a" }, { id: "ctrl-b", name: "b" }],
+    models: [
+      model("ctrl-a", "anthropic/opus", ["high", "xhigh"]),
+      model("ctrl-a", "anthropic/fable", ["high"]),
+      model("ctrl-b", "anthropic/opus", ["high", "xhigh"]),
+    ],
+  }
+  const favorites = [{ id: "anthropic/opus", variant: "xhigh" }, { id: "anthropic/fable" }, { id: "anthropic/opus" }]
+
+  test("goes to the next favorite through the same key, wrapping around", () => {
+    const at = (id, variant) => ({ providerID: "ctrl-a", id, ...(variant ? { variant } : {}) })
+    assert.deepEqual(nextFavorite(at("anthropic/opus", "xhigh"), favorites, choices), at("anthropic/fable"))
+    assert.deepEqual(nextFavorite(at("anthropic/fable"), favorites, choices), at("anthropic/opus"))
+    assert.deepEqual(nextFavorite(at("anthropic/opus"), favorites, choices), at("anthropic/opus", "xhigh"))
+  })
+
+  test("starts at the first favorite, and skips the ones the key doesn't have", () => {
+    assert.deepEqual(nextFavorite({ providerID: "ctrl-a", id: "anthropic/opus", variant: "high" }, favorites, choices), {
+      providerID: "ctrl-a",
+      id: "anthropic/opus",
+      variant: "xhigh",
+    })
+    const onB = { providerID: "ctrl-b", id: "anthropic/opus", variant: "xhigh" }
+    assert.deepEqual(nextFavorite(onB, favorites, choices), { providerID: "ctrl-b", id: "anthropic/opus" })
+    assert.equal(nextFavorite(onB, [], choices), null)
   })
 })

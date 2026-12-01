@@ -37,6 +37,23 @@ export function modelLabel(value: ModelRef | null, choices: ModelChoices | null)
   return variant ? `${model.name} · ${variant}` : model.name
 }
 
+/**
+ * The favorite after the current model + variant, among those the session's key has (any provider without
+ * keys); the first one when the current isn't a favorite. Null without any.
+ */
+export function nextFavorite(value: ModelRef | null, favorites: FavoriteModel[], choices: ModelChoices): ModelRef | null {
+  const scope = choices.byKey ? (choices.providers.find((p) => p.id === value?.providerID) ?? choices.providers[0])?.id : undefined
+  const models = scope ? choices.models.filter((m) => m.providerID === scope) : choices.models
+  const usable = favorites.flatMap((f) => {
+    const m = resolveFavorite(f, models, value?.providerID)
+    return m ? [refOf(m, f.variant)] : []
+  })
+  if (!usable.length) return null
+  const { model, variant } = describe(value, choices)
+  const i = usable.findIndex((r) => model && r.id === model.id && (r.variant ?? "") === (variant ?? ""))
+  return usable[(i + 1) % usable.length]
+}
+
 const VENDORS: Record<string, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",

@@ -18,7 +18,7 @@ import { flushDraft, readDraft, writeDraft } from "./drafts"
 import { age } from "./format"
 import { Icon } from "./icons"
 import { useFavorites } from "./favorites"
-import { ModelPopover, modelLabel } from "./ModelPicker"
+import { ModelPopover, modelLabel, nextFavorite } from "./ModelPicker"
 
 /**
  * opencode sessions as a chat, like remote control's phone view (src/remote/client.ts), for Settings →
@@ -1074,7 +1074,8 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
     }
   }, [harness, directory])
 
-  useFavorites()
+  const { favorites } = useFavorites()
+  const [flash, setFlash] = useState(0)
   const pick = (ref: ModelRef) => {
     setOpen(false)
     setModel(ref)
@@ -1082,11 +1083,30 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
     onPicked()
   }
 
+  // ⌘/ moves to the next favorite this session's key has, ⇧⌘/ opens the menu (Settings → Shortcuts).
+  const latest = useRef({ model, choices, favorites, pick })
+  latest.current = { model, choices, favorites, pick }
+  useEffect(
+    () =>
+      window.ctrl.onShortcut((name) => {
+        const { model, choices, favorites, pick } = latest.current
+        if (!choices || !trigger.current?.offsetParent) return
+        if (name === "model-menu") setOpen((o) => !o)
+        if (name !== "next-favorite-model") return
+        const next = nextFavorite(model, favorites, choices)
+        if (!next) return setOpen(true)
+        pick(next)
+        setFlash((n) => n + 1)
+      }),
+    [],
+  )
+
   return (
     <>
       <button
         ref={trigger}
-        className={`chat-model${open ? " open" : ""}`}
+        key={flash}
+        className={`chat-model${open ? " open" : ""}${flash ? " flash" : ""}`}
         disabled={!choices}
         title="Model for the next messages"
         onClick={() => setOpen((o) => !o)}

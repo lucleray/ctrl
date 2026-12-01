@@ -27,6 +27,7 @@ const ctrl = {
   onChatInbox: () => () => {},
   onChatModelChanged: () => () => {},
   onState: () => () => {},
+  onShortcut: () => () => {},
   getState: () => new Promise(() => {}),
   setDraft: (id, text) => void ctrl.calls.push(["setDraft", id, text]),
 }

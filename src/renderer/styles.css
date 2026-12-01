@@ -3774,6 +3774,17 @@ body.resizing .terminal-pane.active {
   color: var(--text);
 }
 
+.chat-model.flash {
+  animation: chat-model-flash 0.9s ease-out;
+}
+
+@keyframes chat-model-flash {
+  from {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--text);
+  }
+}
+
 .chat-model:disabled {
   opacity: 0.5;
 }

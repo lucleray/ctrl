@@ -10,6 +10,8 @@ export type CommandID =
   | "zoom-out"
   | "zoom-reset"
   | "companion-new-session"
+  | "next-favorite-model"
+  | "model-menu"
 
 export type Command = {
   id: CommandID
@@ -38,6 +40,13 @@ export const COMMANDS: Command[] = [
     desc: "Links shared in the session or its space",
     defaults: ["Shift+Cmd+R"],
   },
+  {
+    id: "next-favorite-model",
+    label: "Next favorite model",
+    desc: "Switches the chat to your next favorite model and variant",
+    defaults: ["Cmd+/"],
+  },
+  { id: "model-menu", label: "Model menu", desc: "Opens the chat's model menu", defaults: ["Cmd+?"] },
   { id: "zoom-in", label: "Larger text", defaults: ["Cmd+=", "Cmd++"] },
   { id: "zoom-out", label: "Smaller text", defaults: ["Cmd+-"] },
   { id: "zoom-reset", label: "Reset text size", defaults: ["Cmd+0"] },
@@ -126,7 +135,12 @@ export function formatAccel(accel: string): string {
   // A trailing "+" is the key itself ("Cmd++").
   const plusKey = accel.endsWith("++")
   const parts = (plusKey ? accel.slice(0, -2) : accel).split("+").filter(Boolean)
-  const key = plusKey ? "+" : parts.pop()!
+  let key = plusKey ? "+" : parts.pop()!
+  // "?" is what ⇧/ produces: show the keys you press.
+  if (key === "?" && !parts.includes("Shift")) {
+    key = "/"
+    parts.splice(parts.includes("Cmd") ? parts.indexOf("Cmd") : parts.length, 0, "Shift")
+  }
   return parts.map((m) => SYMBOLS[m] ?? m).join("") + (KEY_NAMES[key] ?? key)
 }
 
