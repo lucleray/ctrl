@@ -601,6 +601,7 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
 
   /** Runs a command from the menu: its name alone, sent like a message (main runs it instead). */
   const runCommand = (c: ChatCommand) => {
+    if (c.args?.required) return completeCommand(c)
     onSubmit(`/${c.name}`, [])
     setText("")
   }
@@ -694,7 +695,7 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
               onClick={() => !disabled && runCommand(c)}
             >
               <span className="chat-command-name">/{c.name}</span>
-              <span className="chat-command-description">{c.description}</span>
+              <span className="chat-command-description">{c.args ? `${c.description} · ${c.args.hint}` : c.description}</span>
             </button>
           ))}
         </div>

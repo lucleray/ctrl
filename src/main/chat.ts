@@ -1,6 +1,7 @@
 import type { HarnessChat, HarnessSource } from "./harness"
 import type { FormAnswer } from "./remote"
 import type { ChatQueued } from "./remote-chat"
+import type { Slash, SlashResult } from "./slash"
 import type { ChatAttachment, ChatCommand, ChatStats, ModelRef, SessionStatus } from "../shared/types"
 
 /** How long a message sent mid-turn waits before what holds the turn goes to the background: most shells are done by then. */
@@ -14,6 +15,8 @@ type Deps = {
   title(sessionID: string): string | undefined
   /** Runs `run` after `ms` (setTimeout); tests run it when they choose. */
   schedule?: (run: () => void, ms: number) => void
+  /** ctrl's own `/` commands (src/main/slash.ts), offered after the harness's in every chat. */
+  slash?: Pick<Slash, "list" | "has" | "run">
 }
 
 /**
@@ -53,6 +56,31 @@ export function createChat(deps: Deps) {
     }, BACKGROUND_GRACE_MS)
   }
 
+  function commands(sessionID: string): ChatCommand[] {
+    const chat = chatOf(sessionID)
+    if (!chat) return []
+    const own = chat.commands?.list(sessionID) ?? []
+    return [...own, ...(deps.slash?.list() ?? []).filter((c) => !own.some((o) => o.name === c.name))]
+  }
+
+  /**
+   * A message that is one of the session's `/` commands (`/name args`, no attachments): runs it and resolves with
+   * what the screen does next. null: not a command, to send as a message. `via`: the phone doesn't change what
+   * the Mac shows.
+   */
+  async function command(sessionID: string, text: string, attachments: ChatAttachment[], via: "desktop" | "phone"): Promise<SlashResult | null> {
+    const chat = need(sessionID)
+    const match = !attachments.length && text.trim().match(/^\/(\S+)(?:\s+([\s\S]*))?$/)
+    if (!match) return null
+    const [, name, args = ""] = match
+    if (chat.commands?.list(sessionID).some((c) => c.name === name)) {
+      await chat.commands.run(sessionID, name, args.trim())
+      return {}
+    }
+    if (deps.slash?.has(name)) return deps.slash.run(sessionID, name, args, { focus: via === "desktop" })
+    return null
+  }
+
   return {
     /** Whether a session can open as a chat. */
     can: (sessionID: string) => !!chatOf(sessionID),
@@ -63,19 +91,16 @@ export function createChat(deps: Deps) {
       return chat.inbox ? chat.inbox(sessionID) : []
     },
     title: (sessionID: string) => deps.title(sessionID),
-    /** The `/` commands the session's composer offers (none: its harness has no commands). */
-    commands: (sessionID: string): ChatCommand[] => chatOf(sessionID)?.commands?.list(sessionID) ?? [],
+    /** The `/` commands the session's composer offers: its harness's, then ctrl's (a harness's wins a shared name). */
+    commands,
+    command,
     /**
      * Steers a running turn; a shell or subagent that holds it back goes to the background (what ⌃B does in
-     * opencode's TUI). A message that is one of the harness's `/` commands runs it instead (no message id).
+     * opencode's TUI). A message that is one of the session's `/` commands runs it instead (no message id).
      */
     send: async (sessionID: string, text: string, attachments: ChatAttachment[]) => {
       const chat = need(sessionID)
-      const command = !attachments.length && text.trim().match(/^\/(\S+)(?:\s+([\s\S]*))?$/)
-      if (command && chat.commands?.list(sessionID).some((c) => c.name === command[1])) {
-        await chat.commands.run(sessionID, command[1], command[2]?.trim() ?? "")
-        return undefined
-      }
+      if (await command(sessionID, text, attachments, "desktop")) return undefined
       // Before sending: the turn this message starts in an idle session is not one to cut short.
       const midTurn = deps.status(sessionID) === "running"
       const id = await chat.send(sessionID, text, attachments)

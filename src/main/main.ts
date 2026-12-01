@@ -60,6 +60,7 @@ import { DesktopChat } from "./desktop-chat"
 import { TermModes } from "./term-modes"
 import { cleanImages, RemoteServer, type FormAnswer, type RemoteSnapshot } from "./remote"
 import { createChat } from "./chat"
+import { createSlash } from "./slash"
 import { Store } from "./store"
 import { ToolsService } from "./tools/service"
 import { WorktreeService, type SessionState } from "./worktrees/service"
@@ -519,11 +520,59 @@ let printedRemoteURLs = ""
 // Dev runs get their own port so they can run next to the installed app.
 const REMOTE_PORT = Number(process.env.CTRL_REMOTE_PORT) || (app.isPackaged ? 7337 : 7338)
 
+/** ctrl's own `/` commands (src/main/slash.ts), in every chat. */
+const slash = createSlash({
+  exists: (sessionID) => !!sessionByID(sessionID),
+  spaces: () => store.data.spaces.map((s) => ({ id: s.id, name: s.name })),
+  archive: (sessionID) => archive([sessionID]),
+  rename: (sessionID, title) => renameSession(sessionID, title),
+  move: (sessionID, spaceID) => {
+    const before = store.data.assignments[sessionID] ?? null
+    if (before === spaceID && !store.data.archived[sessionID]) return
+    store.assignTree(sessionID, spaceID)
+    if (store.data.archived[sessionID]) store.setArchived([sessionID], false)
+    push()
+    const title = sessionByID(sessionID)?.title
+    toast(
+      { icon: "check", message: `Moved ${title ? `“${title}”` : "chat"} to ${store.space(spaceID)?.name ?? "a space"}`, viewSessionID: sessionID },
+      { undo: () => store.assignTree(sessionID, before && store.space(before) ? before : null) },
+    )
+  },
+  create: async (sessionID, { as, prompt, focus }) => {
+    const from = sessionByID(sessionID)
+    if (!from) throw new Error("This session doesn't exist anymore")
+    const parentID = as === "child" ? from.id : (store.data.parents[from.id] ?? undefined)
+    const created = await newSession(store.data.assignments[from.id] ?? null, from.directory, from.harness, {
+      focus,
+      parentID,
+      prompt: prompt || undefined,
+    })
+    if ("pending" in created) {
+      if (prompt && !created.prompted) await cliHost.promptTerminal(created.terminal, prompt)
+      // Without a prompt, fx has no session until you type: it's on screen already, nothing to wait for.
+      return prompt || !focus ? listedSession(created) : null
+    }
+    if (prompt) await cliHost.prompt(created.id, prompt)
+    return created.id
+  },
+})
+
+/** A new session's id once the sidebar lists it (fx reports its id once its process is up); null if it never shows up. */
+const listedSession = async (created: { id: string } | { pending: true; terminal: string }) => {
+  let id = "id" in created ? created.id : null
+  for (let i = 0; i < 150 && !(id && sessionByID(id)); i++) {
+    if (!id && "terminal" in created) id = fxTerms.sessionOf(created.terminal) ?? null
+    await sleep(100)
+  }
+  return id && sessionByID(id) ? id : null
+}
+
 /** Sessions as a chat, routed to each session's harness (src/main/chat.ts): the phone and the desktop share it. */
 const chat = createChat({
   source: (sessionID) => sourceOf(sessionID),
   status: (sessionID) => sessionByID(sessionID)?.status,
   title: (sessionID) => sessionByID(sessionID)?.title,
+  slash,
 })
 
 const desktopChat = new DesktopChat({
@@ -559,13 +608,8 @@ const remote: RemoteServer = new RemoteServer({
     const created = parent
       ? await newSession(store.data.assignments[parent.id] ?? null, parent.directory, parent.harness, { focus: false, parentID: parent.id })
       : await newSession(space, undefined, undefined, { focus: false })
-    let id = "id" in created ? created.id : null
-    for (let i = 0; i < 150 && !(id && sessionByID(id)); i++) {
-      // fx reports its session id once its process is up.
-      if (!id && "terminal" in created) id = fxTerms.sessionOf(created.terminal) ?? null
-      await sleep(100)
-    }
-    if (!id || !sessionByID(id)) throw new Error("The new session didn't show up, try again from the list")
+    const id = await listedSession(created)
+    if (!id) throw new Error("The new session didn't show up, try again from the list")
     return id
   },
   search: (query) => {

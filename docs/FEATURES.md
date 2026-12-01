@@ -245,7 +245,12 @@ where it lives.
   list: tap one to run it. A message that is one of them (`/name args`, no attachments) runs it instead of being
   sent (`src/main/chat.ts`). Each harness lists its own (`HarnessChat.commands`, `src/main/harness.ts`): opencode
   has `/compact`, which summarizes the conversation once a running turn is over (`session.compact`, queued). fx has
-  none over ACP yet, so `/compact` there is a plain message
+  none over ACP yet, so `/compact` there is a plain message. ctrl's own commands come after them, for both
+  harnesses (`src/main/slash.ts`): `/archive` and `/quit` archive the session (toast with Undo), `/rename <title>`,
+  `/move <space>` (id, name or the start of one), `/spawn [prompt]` starts a child session and opens it, `/new
+  [prompt]` one next to it (same space, folder, harness and parent). Commands that need an argument (`/rename`,
+  `/move`) go in the box to type it instead of running right away. From the phone, `/spawn` and `/new` open the new session there, `/archive` goes back to the
+  list, and the Mac's screen stays as it was
 - `@` mentions: typing `@` at the start of a word lists other sessions (most recent first, archived ones only when
   searched for) and resources (links, PRs, worktrees… of the session's space first, then of every other open
   session), filtered as you type (↑↓ to pick, Enter, Tab or a click puts it in, Esc closes the list). A session goes in

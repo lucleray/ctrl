@@ -216,7 +216,7 @@ function fakeHarnessChat({ inbox = [], sentID = "msg_9" } = {}) {
  * A router over two harnesses: "op:" sessions have `harness` (a chat, maybe background), "tx:" ones have no
  * chat. Scheduled background checks wait in `scheduled` until the test runs them.
  */
-function router({ harness, status = "idle", background = true } = {}) {
+function router({ harness, status = "idle", background = true, slash } = {}) {
   const backgrounded = []
   const scheduled = []
   const op = { harness: "opencode", sessions: [], problem: null, chat: harness.chat }
@@ -227,6 +227,7 @@ function router({ harness, status = "idle", background = true } = {}) {
     status: () => status,
     title: (id) => `title of ${id}`,
     schedule: (run, ms) => scheduled.push({ run, ms }),
+    slash,
   })
   return { chat, backgrounded, scheduled }
 }
@@ -291,6 +292,43 @@ describe("createChat", () => {
     assert.deepEqual(h.calls[1][3], "keep the plan")
     // No commands: harnesses without them, and sessions without a chat.
     assert.deepEqual(router({ harness: fakeHarnessChat() }).chat.commands("op:1"), [])
+    assert.deepEqual(chat.commands("tx:1"), [])
+  })
+
+  test("ctrl's own / commands come after the harness's, which win a shared name", async () => {
+    const h = fakeHarnessChat()
+    h.chat.commands = {
+      list: () => [{ name: "compact", description: "d" }],
+      run: async (...args) => void h.calls.push(["run", ...args]),
+    }
+    const ran = []
+    const slash = {
+      list: () => [
+        { name: "archive", description: "a" },
+        { name: "compact", description: "ctrl's" },
+      ],
+      has: (name) => name === "archive" || name === "compact",
+      run: async (...args) => (ran.push(args), { left: true }),
+    }
+    const { chat } = router({ harness: h, slash })
+    assert.deepEqual(
+      chat.commands("op:1").map((c) => c.description),
+      ["d", "a"],
+    )
+    // From the desktop: the Mac's screen follows. From the phone: it doesn't, the phone hears what's next.
+    assert.equal(await chat.send("op:1", "/archive", []), undefined)
+    assert.deepEqual(await chat.command("op:1", "/archive now", [], "phone"), { left: true })
+    assert.deepEqual(await chat.command("op:1", "/compact", [], "phone"), {})
+    assert.equal(await chat.command("op:1", "hello", [], "phone"), null)
+    assert.deepEqual(ran, [
+      ["op:1", "archive", "", { focus: true }],
+      ["op:1", "archive", "now", { focus: false }],
+    ])
+    assert.deepEqual(
+      h.calls.map((c) => c[0]),
+      ["run"],
+    )
+    // Sessions without a chat have none.
     assert.deepEqual(chat.commands("tx:1"), [])
   })
 

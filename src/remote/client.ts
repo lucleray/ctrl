@@ -28,6 +28,7 @@ type Inbound =
   | ({ t: "state" } & RemoteSnapshot)
   | { t: "error"; message: string }
   | { t: "created"; id: string }
+  | { t: "left" }
   | { t: "search"; seq: number; q: string; hits: RemoteSearchHit[]; status: { indexing: boolean } }
   | { t: "chat"; id: string; title?: string; items: ChatItem[]; cursor: string | null; pending: ChatPending[]; commands?: ChatCommand[] }
   | { t: "chat-more"; id: string; items: ChatItem[]; cursor: string | null }
@@ -97,6 +98,8 @@ function receive(msg: Inbound) {
   } else if (msg.t === "created") {
     creating = null
     location.hash = sessionHref(msg.id)
+  } else if (msg.t === "left") {
+    location.hash = "#/"
   } else if (msg.t === "error") {
     creating = null
     notice = msg.message
@@ -1285,14 +1288,22 @@ function renderChat(id: string) {
           "button",
           { className: "command", onpointerdown: keepFocus, onclick: () => runCommand(c) },
           h("span", { className: "command-name" }, `/${c.name}`),
-          h("span", { className: "command-description" }, c.description),
+          h("span", { className: "command-description" }, c.args ? `${c.description} · ${c.args.hint}` : c.description),
         ),
       ),
     )
   }
   const runCommand = (c: ChatCommand) => {
-    send({ t: "chat-send", text: `/${c.name}` })
-    input.replaceChildren()
+    if (c.args?.required) {
+      // Arguments to type: the name goes in the box, the caret after it.
+      input.replaceChildren(`/${c.name}\u00a0`)
+      input.focus()
+      getSelection()?.selectAllChildren(input)
+      getSelection()?.collapseToEnd()
+    } else {
+      send({ t: "chat-send", text: `/${c.name}` })
+      input.replaceChildren()
+    }
     drawCommands()
   }
   // Deleting everything can leave a <br> behind, which hides the placeholder.
