@@ -1676,6 +1676,7 @@ button {
 .model-star .icon {
   width: 13px;
   height: 13px;
+  color: inherit;
 }
 
 .model-row.active .model-star,
@@ -1688,16 +1689,15 @@ button {
 }
 
 .model-star.on {
-  color: var(--warn, #e5a50a);
+  color: #f5a524;
+}
+
+.model-star.on:hover {
+  opacity: 0.55;
 }
 
 .model-star.on .icon {
   fill: currentColor;
-}
-
-.model-kbd {
-  font-size: 10.5px;
-  color: var(--muted);
 }
 
 .model-row.missing {
@@ -1705,9 +1705,68 @@ button {
 }
 
 .model-heading {
-  padding: 10px 8px 3px;
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 8px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.model-heading .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.model-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.model-row.two {
+  height: 44px;
+}
+
+.model-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.model-row.selected .model-name {
   font-weight: 500;
+}
+
+.model-icon {
+  display: inline-flex;
+  width: 18px;
+  color: var(--muted);
+}
+
+.model-icon .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.model-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 10.5px;
   color: var(--muted);
 }
 
@@ -1720,6 +1779,12 @@ button {
 .model-chevron {
   display: inline-flex;
   color: var(--muted);
+}
+
+.model-chevron .icon,
+.model-icon .icon,
+.model-heading .icon {
+  color: inherit;
 }
 
 .model-chevron .icon {

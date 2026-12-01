@@ -339,10 +339,11 @@ where it lives.
   list when it doesn't have the model. Lists refresh when keys change. AI Gateway's list doesn't drop the models
   a team's provider allowlist blocks: those fail on their first request (`src/main/gateway/opencode-config.ts`)
 - Model menu (chat composer, Settings and space default model; one button, model and variant together, e.g.
-  "Claude Fable 5.2 · xhigh"): opens on the current model and your favorites (⌘1–9, greyed out when the key
-  doesn't have them), then "More models" (search, models by maker; a model with variants opens them, Default
+  "Claude Fable 5.2 · xhigh"): opens on the current model and your favorites, two lines each (model, then
+  variant · maker), picked with 1–9 and greyed out when the key doesn't have them, then "More models" (search, models by maker; a model with variants opens them, Default
   first) and "AI Gateway key". Typing on the favorites searches the whole list; ← or Backspace goes back
-- Favorite models: ☆ on a variant (or on a model without variants) in the menu. Matched by model id, so they
+- Favorite models: ☆ on a variant (or on a model without variants) in the menu, or on the current model; the
+  filled star on a favorite (or Backspace on it) removes it. Matched by model id, so they
   follow a session to another key. `favoriteModels` in Settings (`src/renderer/favorites.ts`)
 - Sessions: harness for new sessions, what's installed, default folder for new sessions whose space has none
   (unset = ~; e.g. one shared folder so opencode loads a single location instead of one per worktree), default space for

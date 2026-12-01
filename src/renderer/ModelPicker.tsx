@@ -126,11 +126,16 @@ type Item = {
   checked?: boolean
   disabled?: string
   star?: { on: boolean; toggle(): void; title: string }
-  kbd?: string
+  /** Number key (1–9) that picks it on the favorites */
+  num?: number
+  /** Second, muted line */
+  sub?: ReactNode
+  /** Leading icon */
+  icon?: string
 }
 
 /**
- * The model menu (the chat composer's and Settings'). Opens on your favorites (model + variant, ⌘1–9), with
+ * The model menu (the chat composer's and Settings'). Opens on your favorites (model + variant, number keys 1–9), with
  * "More models" for the whole list (a model with variants opens them) and, with 2+ AI Gateway keys, the key the
  * session goes through. Favorites the key doesn't have are greyed out.
  */
@@ -175,30 +180,41 @@ export function ModelPopover({
   const items = useMemo((): Item[] => {
     if (view.kind === "home") {
       const out: Item[] = []
+      const maker = (m: ModelOption | undefined) => (m?.vendor ? vendorName(m.vendor) : m?.providerName)
       const isCurrent = (m: ModelOption | undefined, variant?: string) =>
         !!m && !!value && keyOf(m) === keyOf(value) && (variant ?? "") === (current.variant ?? "")
       const currentIsFavorite = favorites.some((f) => current.model && f.id === current.model.id && (f.variant ?? "") === (current.variant ?? ""))
       if (current.model && !currentIsFavorite) {
+        const m = current.model
+        const f = { id: m.id, ...(current.variant ? { variant: current.variant } : {}) }
         out.push({ key: "h:current", label: "Current", heading: true })
-        out.push({ key: "current", label: current.model.name, detail: current.variant, checked: true, run: onClose })
+        out.push({
+          key: "current",
+          label: m.name,
+          sub: [current.variant ?? "Default", maker(m)].filter(Boolean).join(" · "),
+          checked: true,
+          run: onClose,
+          star: { on: false, toggle: () => toggle(f), title: "Add to favorites" },
+        })
       }
-      if (favorites.length) out.push({ key: "h:fav", label: "Favorites", heading: true })
+      if (favorites.length) out.push({ key: "h:fav", label: "Favorites", heading: true, icon: "star" })
       favorites.forEach((f, i) => {
         const m = resolveFavorite(f, scoped, value?.providerID)
-        const name = m?.name ?? choices.models.find((x) => x.id === f.id)?.name ?? f.id
+        const known = m ?? choices.models.find((x) => x.id === f.id)
         out.push({
           key: `f:${f.id}#${f.variant ?? ""}`,
-          label: name,
-          detail: f.variant,
+          label: known?.name ?? f.id,
+          sub: m ? [f.variant ?? "Default", maker(m)].filter(Boolean).join(" · ") : scopeName ? `Not available with ${scopeName}` : "Not available",
           checked: isCurrent(m, f.variant),
-          disabled: m ? undefined : scopeName ? `${scopeName} doesn't have this model` : "Not available",
+          disabled: m ? undefined : "This key doesn't have this model",
           run: m ? () => onPick(refOf(m, f.variant)) : undefined,
-          kbd: i < 9 ? `⌘${i + 1}` : undefined,
+          num: i < 9 && m ? i + 1 : undefined,
+          star: { on: true, toggle: () => toggle(f), title: "Remove from favorites" },
         })
       })
       out.push({ key: "h:sep", label: "", heading: true })
-      out.push({ key: "more", label: "More models", opens: true, run: () => go({ kind: "all" }) })
-      if (keys.length) out.push({ key: "keys", label: "AI Gateway key", detail: scopeName, opens: true, run: () => go({ kind: "keys" }) })
+      out.push({ key: "more", label: "More models", icon: "list", opens: true, run: () => go({ kind: "all" }) })
+      if (keys.length) out.push({ key: "keys", label: "AI Gateway key", icon: "key", detail: scopeName, opens: true, run: () => go({ kind: "keys" }) })
       return out
     }
     if (view.kind === "keys")
@@ -253,7 +269,8 @@ export function ModelPopover({
     return out
   }, [view, query, scoped, favorites, value, scope, choices])
 
-  const pickable = items.filter((i) => i.run)
+  // Greyed-out favorites can still be highlighted, to unstar them.
+  const pickable = items.filter((i) => i.run || (view.kind === "home" && i.star))
   const [active, setActive] = useState("")
   useEffect(() => {
     if (pickable.some((i) => i.key === active)) return
@@ -340,9 +357,13 @@ export function ModelPopover({
         else if (e.key === "Enter") (e.preventDefault(), row?.run?.())
         else if (e.key === "ArrowRight" && row?.opens && (view.kind !== "all" || !query)) (e.preventDefault(), row.run?.())
         else if ((e.key === "ArrowLeft" || e.key === "Backspace") && view.kind !== "home" && !query) (e.preventDefault(), back())
-        else if (e.metaKey && /^[1-9]$/.test(e.key) && view.kind === "home") {
+        else if (view.kind === "home" && /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
           e.preventDefault()
-          items.find((i) => i.kbd === `⌘${e.key}`)?.run?.()
+          items.find((i) => i.num === Number(e.key))?.run?.()
+        } else if (view.kind === "home" && (e.key === "Backspace" || e.key === "Delete") && row?.star?.on) {
+          // Unstar the highlighted favorite.
+          e.preventDefault()
+          row.star.toggle()
         } else if (view.kind !== "all" && e.key.length === 1 && !e.metaKey && !e.ctrlKey && /\S/.test(e.key)) {
           // Typing on the favorites searches the whole list.
           e.preventDefault()
@@ -388,6 +409,7 @@ export function ModelPopover({
           r.heading ? (
             r.label ? (
               <div key={r.key} className="model-heading">
+                {r.icon && <Icon name={r.icon} />}
                 {r.label}
               </div>
             ) : (
@@ -397,15 +419,23 @@ export function ModelPopover({
             <div
               key={r.key}
               data-key={r.key}
-              className={`model-row ${r.key === active ? "active" : ""} ${r.checked ? "selected" : ""} ${r.disabled ? "missing" : ""}`}
+              className={`model-row ${r.sub ? "two" : ""} ${r.key === active ? "active" : ""} ${r.checked ? "selected" : ""} ${r.disabled ? "missing" : ""}`}
               title={r.disabled}
-              onMouseMove={() => r.run && r.key !== active && setActive(r.key)}
+              onMouseMove={() => r.key !== active && (r.run || r.star) && setActive(r.key)}
               onClick={() => r.run?.()}
             >
-              <span className="model-name">{r.label}</span>
+              {r.icon && (
+                <span className="model-icon">
+                  <Icon name={r.icon} />
+                </span>
+              )}
+              <span className="model-text">
+                <span className="model-name">{r.label}</span>
+                {r.sub && <span className="model-sub">{r.sub}</span>}
+              </span>
               {r.detail && <span className="model-detail">{r.detail}</span>}
               {r.checked && <Icon name="check" />}
-              {r.kbd && !r.disabled && <kbd className="model-kbd">{r.kbd}</kbd>}
+              {r.num && <kbd className="model-num">{r.num}</kbd>}
               {r.star && (
                 <button
                   className={`model-star ${r.star.on ? "on" : ""}`}

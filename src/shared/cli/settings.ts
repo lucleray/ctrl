@@ -54,7 +54,7 @@ export const SETTING_KEYS: SettingKey[] = [
   {
     key: "favoriteModels",
     type: { kind: "favorites" },
-    description: "Starred model + variant pairs, first in every model picker (⌘1–9 there), whichever key or provider serves them",
+    description: "Starred model + variant pairs, first in the model menu (number keys 1–9 there), whichever key or provider serves them",
   },
   {
     key: "ctrlInstructions",

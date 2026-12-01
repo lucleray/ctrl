@@ -195,7 +195,7 @@ export type Settings = {
   defaultFxModel: ModelRef | null
   /** Off: ctrl passes no model and the harness's own default applies */
   defaultModelEnabled: boolean
-  /** Starred model + variant pairs, first in every model picker (⌘1–9 there) */
+  /** Starred model + variant pairs, first in the model menu (number keys 1–9 there) */
   favoriteModels: FavoriteModel[]
   /** Attach the ctrl instruction (CTRL_INSTRUCTIONS) to opencode sessions; spaces can override */
   ctrlInstructions: boolean
