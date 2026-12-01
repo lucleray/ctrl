@@ -1763,11 +1763,18 @@ button {
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
   border-radius: 5px;
+  background: var(--panel-bg);
   font-family: inherit;
   font-size: 10.5px;
-  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.model-row.active .model-num {
+  border-color: color-mix(in srgb, var(--text) 26%, transparent);
+  color: var(--text);
 }
 
 .model-detail {
