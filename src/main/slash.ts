@@ -2,8 +2,7 @@ import type { ChatCommand } from "../shared/types"
 
 /**
  * ctrl's own `/` commands, whatever the harness: the chat composer (desktop and phone) lists them after the
- * harness's, and the bridge plugin adds them to the opencode TUI's prompt (bridge/tui.ts: all but /rename, which
- * opencode has, and without arguments).
+ * harness's. Terminals keep their harness's own.
  */
 export const SLASH_COMMANDS: ChatCommand[] = [
   { name: "archive", description: "Archive this session" },

@@ -46,9 +46,6 @@ supports: [HARNESSES.md](HARNESSES.md).
 
 - Switching sessions sends `{type:"navigate"}` to the bridge, so the TUI swaps in place (no restart).
 - The bridge reports route changes back, so the sidebar highlight follows navigation done inside the TUI.
-- The bridge adds ctrl's `/` commands to the TUI's prompt (`/archive`, `/move`, ...). Running one sends
-  `{type:"command"}` (or `{type:"spaces"}` for `/move`'s picker) with a request id; ctrl runs it through
-  `src/main/slash.ts`, the same code the chat composers use, and answers `{type:"reply", id, ok, error?}`.
 - The bridge is injected only into the embedded TUI via `OPENCODE_CLI_CONFIG_CONTENT` (tabs and the TUI's
   own sidebar are turned off there too).
 - The sidebar's session list (`src/main/opencode.ts`) does one full sync on launch and whenever the event stream

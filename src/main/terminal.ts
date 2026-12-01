@@ -20,10 +20,6 @@ type Events = {
   onReset(): void
   onRoute(sessionID: string | null): void
   onBridge(connected: boolean): void
-  /** A ctrl `/` command typed in the TUI (bridge/tui.ts → src/main/slash.ts); rejects with what to tell the user */
-  onCommand(sessionID: string, name: string, args: string): Promise<void>
-  /** The spaces `/move` offers, and the session's own */
-  spaces(sessionID: string): { spaces: { id: string; name: string }[]; current: string | null }
 }
 
 /**
@@ -73,7 +69,7 @@ export class Terminal {
       this.bridge = ws
       this.events.onBridge(true)
       ws.on("message", (raw) => {
-        let msg: { type: string; sessionID?: string | null; id?: unknown; name?: unknown; args?: unknown }
+        let msg: { type: string; sessionID?: string | null }
         try {
           msg = JSON.parse(String(raw))
         } catch {
@@ -89,9 +85,6 @@ export class Terminal {
           this.events.onRoute(this.lastRoute)
           if (this.lastRoute === null) this.flushPrefill()
         }
-        if ((msg.type === "command" || msg.type === "spaces") && typeof msg.id === "number" && isSessionID(msg.sessionID)) {
-          void this.request(ws, msg.id, msg.sessionID, msg.type, String(msg.name ?? ""), String(msg.args ?? ""))
-        }
       })
       ws.on("close", () => {
         if (this.bridge !== ws) return
@@ -99,21 +92,6 @@ export class Terminal {
         this.events.onBridge(false)
       })
     })
-  }
-
-  /** Answers the bridge's request `id`: `{ ok: true, ... }`, or `{ ok: false, error }` for the TUI to show. */
-  private async request(ws: WebSocket, id: number, sessionID: string, type: string, name: string, args: string) {
-    let reply: Record<string, unknown>
-    try {
-      if (type === "spaces") reply = { ok: true, ...this.events.spaces(sessionID) }
-      else {
-        await this.events.onCommand(sessionID, name, args)
-        reply = { ok: true }
-      }
-    } catch (err) {
-      reply = { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-    ws.send(JSON.stringify({ type: "reply", id, ...reply }))
   }
 
   start(cols: number, rows: number, sessionID?: string) {

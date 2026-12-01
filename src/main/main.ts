@@ -468,14 +468,6 @@ const terminal = new Terminal(app.isPackaged ? join(process.resourcesPath, "brid
     watchBridge()
     push()
   },
-  onCommand: async (sessionID, name, args) => {
-    if (!slash.has(name)) throw new Error(`Unknown command: /${name}`)
-    await slash.run(sessionID, name, args, { focus: true })
-  },
-  spaces: (sessionID) => ({
-    spaces: store.data.spaces.map((s) => ({ id: s.id, name: s.name })),
-    current: store.data.assignments[sessionID] ?? null,
-  }),
 })
 
 // ---------- remote control (src/main/remote.ts) ----------
@@ -528,7 +520,7 @@ let printedRemoteURLs = ""
 // Dev runs get their own port so they can run next to the installed app.
 const REMOTE_PORT = Number(process.env.CTRL_REMOTE_PORT) || (app.isPackaged ? 7337 : 7338)
 
-/** ctrl's own `/` commands (src/main/slash.ts): in every chat, and in the opencode TUI through the bridge. */
+/** ctrl's own `/` commands (src/main/slash.ts), in every chat. */
 const slash = createSlash({
   exists: (sessionID) => !!sessionByID(sessionID),
   spaces: () => store.data.spaces.map((s) => ({ id: s.id, name: s.name })),
