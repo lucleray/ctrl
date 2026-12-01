@@ -122,7 +122,7 @@ where it lives.
 - Most recently mentioned first, except pull requests: open and draft ones come first, then merged, then closed
   (each type's `rank`, `src/shared/adapters`). `ctrl resources list` orders them the same way
 - Archive button on each row (hover): the resource leaves the list for a folded **Archived** section at the
-  bottom (unarchive button there), and leaves the board, until a session mentions it again, then it comes
+  bottom (unarchive button there), until a session mentions it again, then it comes
   back on its own. Everywhere, not per space (`archivedResources` in `state.json`). Agents use
   `ctrl resources archive|unarchive <id|url>...`, and `resources list --archived` includes them
 - Resource adapters, one file per service in `src/shared/adapters/`, registered in `adapters/index.ts`: each
@@ -146,22 +146,6 @@ where it lives.
     row. Click opens it in ctrl, the copy button copies the reference, dragging it onto the terminal pastes
     the reference. A session never lists itself.
     `ctrl resources list` returns them as type `session` with the referenced session (or `null` once deleted)
-
-## Board (experimental)
-
-- Board (sidebar button, or space ⋯ menu → Board to open it filtered on that space): one board for the
-  resources of every session, filtered by space and by type (GitHub, Slack, Vercel,
-  Linear) with legend-style chips: click shows only that one (again: all), ⌘/⇧-click shows or hides it,
-  ⌥-click shows all except it. Hidden ones are struck through, new spaces show up unless you picked "only",
-  the filter is saved across restarts (localStorage). Rows combine, each chip counts the open cards it would show; cards name
-  their spaces when the filter mixes them, as four columns by whose turn it is: **Needs you**, **Waiting on others**, **In progress**, **Done** (faded, 10 at
-  a time). Each card says why it's there (CI failed, Changes requested, Waiting on @alice, Approved, ready to
-  merge…) and links back to up to two sessions that mention it. Click opens the link, a session chip opens the
-  session, Esc closes (`src/renderer/Board.tsx`)
-- Each link type decides its column with `stage()` (`src/shared/adapters/`). PRs compare their author and
-  requested reviewers with the `gh` login (`reviewers` field); deployments go by build state; commits only
-  show while CI fails or runs; Slack threads and Linear issues have no live state, so they count as in progress
-  while mentioned recently. Repos, Notion pages, channels, projects and sessions stay off the board
 
 ## ctrl Companion (experimental)
 
@@ -190,7 +174,7 @@ where it lives.
 ## Remote control (experimental)
 
 - Settings → Remote control (off by default) serves a web app on this Mac's Tailscale address (port 7337,
-  7338 for dev runs), so your phone lists spaces and sessions, chats in opencode ones and fx chat ones, and shows the Board
+  7338 for dev runs), so your phone lists spaces and sessions, and chats in opencode ones and fx chat ones
   (`src/main/remote.ts`, `src/remote/`)
 - Settings shows a QR code of the link to scan with the phone's camera ("Can't scan? Show the link" reveals
   it with a Copy button), the MagicDNS name when there is one
@@ -198,9 +182,8 @@ where it lives.
   listens on localhost, and it follows Tailscale connecting or changing address (rechecked every 15s)
 - Terminal fx sessions are listed (with an fx tag, long press menu included) but open on the Mac only: tapping
   one says so. fx sessions created as a chat open like opencode ones. There's no terminal view on the phone
-- Phone screens: Sessions and Board (the four columns stacked, one space at a time or all, saved on the
-  phone; tap a card for its link, a session chip to open it). The top bar shows the connection dot (green
-  when connected, red otherwise) right after "ctrl", and the Sessions / Board tabs on the right; it stays pinned while the list scrolls.
+- The top bar shows the connection dot (green when connected, red otherwise) right after "ctrl"; it stays
+  pinned while the list scrolls.
 - Sessions mirrors the sidebar: search with a New chat button next to it, then Spaces (folders in the sidebar's order, child sessions nested
   under their parent with a fold toggle, a folded space shows its most urgent status), Recents (every live
   session, newest first, 10 at a time) and Archived (the newest 30). Spaces, Recents, Archived and child sessions start folded;
@@ -211,7 +194,7 @@ where it lives.
   a snippet, and spaces (tap one to jump to it, unfolded)
 - Long press a session (or ⋯ in its chat header) for its menu: open, new child
   session, rename, move to a space, open parent, detach from parent, archive (unarchive in Archived). Long press a space (or the ⋯ on an open one)
-  for new session, fold and its board. Right-click does the same in a desktop browser
+  for new session and fold. Right-click does the same in a desktop browser
 - opencode sessions, and fx sessions created as a chat, open as a chat: your messages as bubbles, the agent's replies as rendered markdown,
   tool calls as one-line summaries, updated live while a turn runs; Load earlier for older messages; a
   composer (Return = new line, ↑ sends, ■ stops the turn; opening the keyboard keeps the latest messages in
@@ -260,7 +243,7 @@ where it lives.
 - Type to focus: a key typed (or ⌘V) while focus is nowhere in particular (after clicking a message, the
   sidebar, a button) goes to the composer, without clicking it first. Coming back to the window puts the caret
   back in it. Fields, the terminal and open pickers keep their keys, and nothing happens under the palette,
-  Settings or the Board (`src/renderer/type-to-focus.ts`)
+  or Settings (`src/renderer/type-to-focus.ts`)
 - Messages sent while a turn runs steer it (opencode's `delivery: "steer"`, the phone's too): they wait greyed out
   above the composer ("Steers the agent at its next step") until opencode hands them to the agent
 - A shell or subagent the turn waits for would hold a message back until it's done. When a message you sent

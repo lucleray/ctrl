@@ -235,18 +235,14 @@ Settings → Remote control serves `dist/remote` (built from `src/remote/`) to y
 
 ```text
 phone ──http──► 100.x.y.z:7337 (src/main/remote.ts) ──► list: snapshot of spaces + sessions
-      ◄──ws /ws─┤                                     ├─► board: cards built like Board.tsx
-                └ token → HttpOnly cookie, Origin check└─► chat: chat.ts → the harness's chat
+      ◄──ws /ws─┤                                     └─► chat: chat.ts → the harness's chat
+                └ token → HttpOnly cookie, Origin check
 ```
 
 - **Listens only on the Tailscale interface** (100.64.0.0/10), or localhost without one, rechecked every 15s.
   The MagicDNS name comes from `tailscale status --json` when the CLI is around.
 - **Chat only, no terminal:** the phone never runs or mirrors a TUI. fx sessions created as a chat open
   (`fx acp`, below); terminal fx sessions are listed but open on the Mac only.
-- **Board:** main places cards with the same `boardPlacement()` as the desktop and sends them flattened
-  (title, reason, chips, sessions). Opening it asks the adapter service for live details that are due
-  (`request()`, like the CLI); new mentions and landing details resend it, batched every 500ms, only to
-  phones on the board and only when it changed.
 - **Chat, per harness:** the phone and the desktop's chat view both call `src/main/chat.ts`, which sends each
   call to the session's harness (`HarnessSource.chat`, `src/main/harness.ts`) and keeps what's common: a
   message sent mid-turn that still waits after 3s moves what holds the turn to the background. Each harness

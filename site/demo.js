@@ -16,7 +16,6 @@ const ICON = {
   chev: svg('<path d="M6 4l4 4-4 4"/>'),
   search: svg('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/>'),
   gear: svg('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4L5 11M11 5l1.4-1.4"/>'),
-  board: svg('<rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="9" rx="1"/>'),
   pen: svg('<path d="M3 13l.6-2.7L10.8 3l2.2 2.2-7.3 7.2z"/>'),
   edit: svg('<path d="M13 9v4H3V3h4"/><path d="M7 9l.4-2L12 2.4 13.6 4 9 8.6z"/>'),
   bot: svg('<rect x="3" y="5" width="10" height="8" rx="2"/><path d="M8 2.5V5M6.2 9h.01M9.8 9h.01"/>'),
@@ -56,7 +55,7 @@ const SESSIONS = [
   { id: 's4', title: 'Review #99933 prerender coverage', space: 'next', status: 'idle', age: '1h', harness: 'opencode' },
   { id: 's5', title: 'Check the preview deploy', space: 'next', parent: 's4', status: 'bg', age: '1h', harness: 'opencode', bot: 'Review #99933 prerender coverage' },
   { id: 's6', title: 'Website v2', space: 'ctrl', status: 'idle', age: '2m', harness: 'fx' },
-  { id: 's7', title: 'Board columns by whose turn', space: 'ctrl', status: 'idle', age: '3h', harness: 'opencode' },
+  { id: 's7', title: 'Archive resources from the panel', space: 'ctrl', status: 'idle', age: '3h', harness: 'opencode' },
   { id: 's8', title: 'Revert HeyGen video provider', space: 'ai', status: 'input', age: '2m', harness: 'opencode' },
   { id: 's9', title: 'Release notes for 6.0', space: 'ai', status: 'idle', age: '5h', harness: 'fx' },
 ]
@@ -100,8 +99,8 @@ const TX = {
     ['meta', 'fx · gpt-5.5 · 8m'],
   ],
   s7: [
-    ['user', 'Sort the board by whose turn it is'],
-    ['text', 'Done: Needs you, Waiting on others, In progress, Done. Merged in https://github.com/lucleray/ctrl/pull/52'],
+    ['user', 'Let me archive resources from the panel'],
+    ['text', 'Done: each row gets an archive button, archived ones fold into an Archived section. Merged in https://github.com/lucleray/ctrl/pull/52'],
     ['meta', 'Build · Big Pickle · 12m'],
   ],
   s8: [
@@ -131,7 +130,7 @@ const RES = {
     { type: 'session', title: 'Check the preview deploy', sub: 'next.js · running', chips: [['running', 'pending']] },
   ],
   s6: [{ type: 'vercel', title: 'ctrl-site', sub: 'Production', chips: [['Ready', 'ok']] }],
-  s7: [{ type: 'pr', title: 'Board columns by whose turn', sub: 'lucleray/ctrl#52', chips: [['merged', 'merged']] }],
+  s7: [{ type: 'pr', title: 'Archive resources from the panel', sub: 'lucleray/ctrl#52', chips: [['merged', 'merged']] }],
   s8: [{ type: 'pr', title: 'Revert HeyGen video provider', sub: 'vercel/ai#812', chips: [['Changes requested', 'bad']] }],
 }
 
@@ -144,19 +143,6 @@ const RES_GROUPS = [
   ['slack', 'Slack threads'],
   ['vercel', 'Vercel deployments'],
 ]
-
-const CARDS = [
-  { col: 0, type: 'GitHub', icon: 'pr', title: 'Allow loopback IPs by default', sub: 'vercel/next.js#99932', why: 'CI failed', tone: 'bad', s: ['s1'] },
-  { col: 0, type: 'GitHub', icon: 'pr', title: 'Revert HeyGen video provider', sub: 'vercel/ai#812', why: 'Changes requested', tone: 'bad', s: ['s8'] },
-  { col: 0, type: 'Slack', icon: 'slack', title: '“anyone looking at the GTM flake?”', sub: '#devtools · Alice', why: 'Asked you', tone: 'pending', s: ['s2'] },
-  { col: 1, type: 'GitHub', icon: 'pr', title: 'Prerender coverage for parallel routes', sub: 'vercel/next.js#99933', why: 'Waiting on @alice', tone: '', s: ['s4', 's5'] },
-  { col: 1, type: 'Linear', icon: 'linear', title: 'DX-142 Allow loopback ips', sub: 'Linear · In review', why: 'In review', tone: '', s: ['s1'] },
-  { col: 2, type: 'Vercel', icon: 'vercel', title: 'ctrl-site', sub: 'Production', why: 'Building', tone: 'pending', s: ['s6'] },
-  { col: 2, type: 'GitHub', icon: 'pr', title: 'Wait for gtm.js before asserting', sub: 'vercel/next.js#99940', why: 'CI running', tone: 'pending', s: ['s2'] },
-  { col: 3, type: 'GitHub', icon: 'pr', title: 'Board columns by whose turn', sub: 'lucleray/ctrl#52', why: 'Merged', tone: 'merged', s: ['s7'] },
-  { col: 3, type: 'Vercel', icon: 'vercel', title: 'next-site-git-canary', sub: 'Preview', why: 'Ready', tone: 'ok', s: ['s1'] },
-]
-const COLS = ['Needs you', 'Waiting on others', 'In progress', 'Done']
 
 const CLI = [
   { cmd: 'ctrl space get self', out: '{ "name": "next.js", "folder": "~/code/next.js", "sessions": 6 }' },
@@ -263,7 +249,6 @@ function base() {
     cli: { step: 0, lines: [], busy: false },
     install: { lines: [], busy: false },
     phone: { screen: 'list', session: null, q: 0, answers: [], perm: 'ask' },
-    board: { hidden: [] },
     tools: { gh: 'ok', vercel: 'ok', aws: 'ok', pup: 'ok', linear: 'ok', notion: 'ok' },
     sounds: { finished: 'Glass', failed: 'Basso', 'needs you': 'Ping' },
     shortcuts: clone(SHORTCUTS),
@@ -606,7 +591,6 @@ function sidebar() {
     <div class="sb-head"><b>ctrl</b><span class="sb-icons">
       <button class="ic" data-a="settings" title="Settings (⌘,)">${ICON.gear}</button>
       <button class="ic" data-a="palette" title="Search (⌘P)">${ICON.search}</button>
-      <button class="ic ${S.main === 'board' ? 'on' : ''}" data-a="board" title="Board">${ICON.board}</button>
     </span></div>
     <button class="sb-new" data-a="new">${ic('edit')}New chat<kbd>⌘N</kbd></button>
     <div class="sb-scroll" data-scroll="sb">
@@ -761,37 +745,9 @@ function install() {
   </div>`
 }
 
-function board() {
-  const types = ['GitHub', 'Slack', 'Vercel', 'Linear']
-  const shown = CARDS.filter((c) => !S.board.hidden.includes(c.type))
-  return `<div class="view board">
-    <div class="bhead"><b>Board</b><span class="chips">${types
-      .map((t) => {
-        const n = CARDS.filter((c) => c.type === t && c.col < 3).length
-        return `<button class="fchip ${S.board.hidden.includes(t) ? 'off' : ''}" data-a="bfilter" data-v="${t}">${t} <span>${n}</span></button>`
-      })
-      .join('')}</span><span class="hint-sm">click: only · ⌘-click: toggle · ⌥-click: all but</span></div>
-    <div class="cols">${COLS.map(
-      (name, i) => `<div class="col ${i === 3 ? 'done' : ''}"><div class="col-h">${name} <span>${shown.filter((c) => c.col === i).length}</span></div>
-        ${shown
-          .filter((c) => c.col === i)
-          .map(
-            (c) => `<div class="card"><div class="card-t">${ic(c.icon)}<span>${esc(c.title)}</span></div><div class="card-s">${esc(c.sub)}</div>
-              <div class="card-f"><span class="chip ${c.tone}">${esc(c.why)}</span>${c.s
-                .map((id) => byId(id))
-                .filter(Boolean)
-                .map((x) => `<button class="schip" data-a="open" data-id="${x.id}">${ic('session')}${esc(x.title.split(' ').slice(0, 2).join(' '))}…</button>`)
-                .join('')}</div></div>`,
-          )
-          .join('')}</div>`,
-    ).join('')}</div>
-  </div>`
-}
-
 function view() {
   if (S.main === 'chat') return chat()
   if (S.main === 'cli') return cli()
-  if (S.main === 'board') return board()
   if (S.main === 'install') return install()
   return term()
 }
@@ -1030,7 +986,7 @@ function phone() {
   const p = S.phone
   let screen
   if (p.screen === 'list') {
-    screen = `<div class="ph-top"><b>ctrl</b><i class="cdot"></i><span class="grow"></span><span class="ph-tab on">Sessions</span><span class="ph-tab">Board</span></div>
+    screen = `<div class="ph-top"><b>ctrl</b><i class="cdot"></i></div>
       <div class="ph-search">${ic('search')} Search</div>
       ${S.spaces
         .map(
@@ -1438,7 +1394,6 @@ const FEATURES = [
       s.phone = { screen: 'chat', session: 's8', q: 0, answers: [], perm: 'ask' }
     },
   },
-  { id: 'board', beta: true, label: 'Board: whose turn is it', hint: 'Every PR, deploy and thread, sorted by whose turn it is. Filter by type.', setup: (s) => (s.main = 'board') },
   {
     id: 'companion',
     beta: true,
@@ -1567,10 +1522,6 @@ function act(a, el, e) {
       S.settings = v
       S.settingsQuery = ''
       break
-    case 'board':
-      S.main = S.main === 'board' ? S.mode : 'board'
-      S.overlay = null
-      break
     case 'close':
       S.overlay = null
       break
@@ -1661,14 +1612,6 @@ function act(a, el, e) {
     case 'install':
       runInstall()
       break
-    case 'bfilter': {
-      const types = ['GitHub', 'Slack', 'Vercel', 'Linear']
-      const h = S.board.hidden
-      if (e.metaKey || e.shiftKey) S.board.hidden = h.includes(v) ? h.filter((t) => t !== v) : [...h, v]
-      else if (e.altKey) S.board.hidden = [v]
-      else S.board.hidden = h.length === 3 && !h.includes(v) ? [] : types.filter((t) => t !== v)
-      break
-    }
     case 'set':
       if (el.dataset.k === 'theme') S.theme = v
       else if (el.dataset.k === 'harness') S.spaces.forEach((sp) => (sp.harness = v))

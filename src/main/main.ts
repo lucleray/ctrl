@@ -27,7 +27,6 @@ import {
   type UiState,
   type ResourceItem,
   type ResourceMeta,
-  isResourceArchived,
 } from "../shared/types"
 import { accelFromInput, bindings, commandFor, type CommandID } from "../shared/shortcuts"
 import { Attention } from "./attention"
@@ -37,7 +36,7 @@ import { CliInstall } from "./cli-install"
 import { CliServer } from "./cli-server"
 import { CliError, SOCKET_NAME } from "../shared/cli/protocol"
 import { playSound } from "./sound"
-import { ADAPTERS, adapterOf, boardPlacement, resourceType } from "../shared/adapters"
+import { ADAPTERS } from "../shared/adapters"
 import { AdapterService } from "./adapters/service"
 import { fxInstructionsText, fxProfile, syncFxProfiles, type FxInstructions } from "./fx-profiles"
 import { FxChat } from "./fx-chat"
@@ -59,7 +58,7 @@ import { Search } from "./search"
 import { loadShellEnv } from "./shell-env"
 import { DesktopChat } from "./desktop-chat"
 import { TermModes } from "./term-modes"
-import { cleanImages, RemoteServer, type FormAnswer, type RemoteBoardCard, type RemoteSnapshot } from "./remote"
+import { cleanImages, RemoteServer, type FormAnswer, type RemoteSnapshot } from "./remote"
 import { createChat } from "./chat"
 import { Store } from "./store"
 import { ToolsService } from "./tools/service"
@@ -391,7 +390,6 @@ const search = new Search(join(root, "dist/indexer.cjs"), join(app.getPath("user
   send("resources:changed", ids)
   adapters.resourcesChanged(ids)
   companion.changed()
-  remote.boardChanged()
 })
 
 const adapters = new AdapterService(
@@ -402,8 +400,7 @@ const adapters = new AdapterService(
     list: (sessionIDs) => search.resources(sessionIDs),
     onMeta: (metas) => {
       send("resources:meta", metas)
-      remote.boardChanged()
-    },
+        },
     onStatus: push,
   },
 )
@@ -516,48 +513,6 @@ const remoteSnapshot = (): RemoteSnapshot => {
 function setResourcesArchived(ids: string[], archived: boolean) {
   store.setResourcesArchived(ids, archived)
   push()
-  remote.boardChanged()
-}
-
-/** The Board for phones: same cards as src/renderer/Board.tsx, flattened to what the phone draws. */
-const remoteBoard = (): RemoteBoardCard[] => {
-  const ids = [...new Set([...sessions.map((s) => s.id), ...Object.keys(store.data.assignments)])]
-  const items = search
-    .resourcesWithSessions(ids)
-    .filter((r) => adapters.shows(r.type) && !isResourceArchived(store.data.archivedResources, r))
-  const me = adapters.adapters.find((a) => a.id === "github")?.status?.account
-  const now = Date.now()
-  const spaceNames = new Map(store.data.spaces.map((s) => [s.id, s.name]))
-  const cards: RemoteBoardCard[] = []
-  for (const r of items) {
-    const meta = adapters.get(r)
-    const placement = boardPlacement({ ...r, meta }, { me, now })
-    if (!placement) continue
-    const live = meta?.missing ? undefined : meta
-    const parsed = resourceType(r.type)?.describe(r.data) ?? { title: r.url }
-    const mentioning = (r.sessionIDs ?? [])
-      .map((id) => sessionByID(id))
-      .filter((x): x is SessionItem => !!x)
-      .sort((a, b) => b.updated - a.updated)
-    cards.push({
-      id: r.id,
-      url: r.url,
-      source: adapterOf(r.type)?.name ?? "",
-      title: live?.title ?? parsed.title,
-      subtitle: live?.subtitle ?? parsed.subtitle,
-      tone: live?.tone,
-      chips: live?.chips?.map((c) => ({ text: c.text, tone: c.tone })) ?? [],
-      stage: placement.stage,
-      reason: placement.reason,
-      last: r.last,
-      spaces: [...new Set((r.sessionIDs ?? []).map((id) => store.data.assignments[id] ?? null))].map((id) => ({
-        id,
-        name: id ? (spaceNames.get(id) ?? "") : "No space",
-      })),
-      sessions: mentioning.slice(0, 2).map((x) => ({ id: x.id, title: x.title })),
-    })
-  }
-  return cards.sort((a, b) => b.last - a.last)
 }
 
 let printedRemoteURLs = ""
@@ -594,14 +549,6 @@ const remote: RemoteServer = new RemoteServer({
   staticDir: join(root, "dist/remote"),
   token: () => store.remoteToken(),
   snapshot: remoteSnapshot,
-  board: remoteBoard,
-  // Freshen live details (PR states, CI) for what the phone is about to show, like the panel does on focus.
-  refreshBoard: (cards) => {
-    const items = search
-      .resourcesWithSessions([...new Set([...sessions.map((s) => s.id), ...Object.keys(store.data.assignments)])])
-      .filter((r) => cards.has(r.id))
-    void adapters.request(items, { force: false, wait: 0 }).catch(() => {})
-  },
   chat,
   // Like ⌘N in that space, without touching what the desktop shows. Resolves once the sidebar lists it.
   create: async (spaceID, parentID) => {
@@ -902,7 +849,7 @@ const showOpencodeHome = (prompt?: string) => {
   push()
   // "home": the session still on screen must not take it (its composer would keep it as its draft).
   if (chat) send("chat:draft", prompt, "home")
-  // Out of Settings, the palette or the board, onto the prompt.
+  // Out of Settings or the palette, onto the prompt.
   if (prompt) send("shortcut", "companion-new-session")
 }
 
@@ -1623,7 +1570,6 @@ const worktreeResources = (sessionIDs: string[]): (ResourceItem & { meta: Resour
       first: at,
       last: at,
       sharedByYou: false,
-      sessionIDs: [wt.sessionID!],
       meta,
     }
   })
@@ -1815,7 +1761,6 @@ function registerIpc() {
       { type: "separator" },
       { label: "Rename", click: () => send("space:rename", id) },
       { label: "Space settings…", click: () => send("space:settings", id) },
-      { label: "Board", click: () => send("board:open", id) },
       { type: "separator" },
       {
         label: "Archive all sessions",
@@ -1901,12 +1846,6 @@ function registerIpc() {
       .filter((r) => adapters.shows(r.type))
       .map((r) => ({ ...r, meta: adapters.get(r) })),
   ])
-  ipcMain.handle("resources:board", (_e, sessionIDs: string[]) =>
-    search
-      .resourcesWithSessions(sessionIDs)
-      .filter((r) => adapters.shows(r.type))
-      .map((r) => ({ ...r, meta: adapters.get(r) })),
-  )
   ipcMain.on("resources:watch", (_e, sessionIDs: string[]) => adapters.watch(sessionIDs))
   ipcMain.handle("adapter:retry", (_e, id: string) => adapters.retry(id))
   ipcMain.handle("adapters:check", () => {
