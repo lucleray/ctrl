@@ -851,7 +851,7 @@ Archives resources until they're mentioned again (reply has the `undo` command) 
 ctrl resources archive <id|url>...
 ```
 
-- Archived resources leave the panel's list for its Archived section, and leave the board and `resources list` (unless --archived). Everywhere, not per space.
+- Archived resources leave the panel's list for its Archived section, and leave `resources list` (unless --archived). Everywhere, not per space.
 - A mention after archiving brings the resource back on its own.
 
 | Argument | Meaning |

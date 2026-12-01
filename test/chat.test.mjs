@@ -21,6 +21,7 @@ function fakeClient({ session = {}, messages = [], models = [], fallback = null,
     session: {
       // sentID null: opencode answers without a message
       prompt: rec("session.prompt", sentID === null ? undefined : { id: sentID }),
+      compact: rec("session.compact", { id: "cmp_1" }),
       interrupt: rec("session.interrupt", undefined),
       get: rec("session.get", { location: { directory: "/proj" }, ...session }),
       switchModel: rec("session.switchModel", { ok: true }),
@@ -54,6 +55,17 @@ function openCodeChat(opts) {
 const tokens = (n) => ({ input: n, output: 1, reasoning: 1, cache: { read: 1, write: 1 } })
 
 describe("OpenCodeChat", () => {
+  test("/compact queues a compaction (after a running turn)", async () => {
+    const { chat, calls } = openCodeChat()
+    assert.deepEqual(
+      chat.commands.list("ses_a").map((c) => c.name),
+      ["compact"],
+    )
+    await chat.commands.run("ses_a", "compact", "")
+    assert.deepEqual(calls, [["session.compact", { sessionID: "ses_a", delivery: "queue" }]])
+    await assert.rejects(chat.commands.run("ses_a", "nope", ""), /Unknown command/)
+  })
+
   test("send steers, names attachments and marks where their placeholder sits", async () => {
     const { chat, calls } = openCodeChat()
     const text = "see [Image 1] and [PDF 2]"
@@ -249,6 +261,37 @@ describe("createChat", () => {
       ["model.set", "op:1", { providerID: "p", id: "n" }],
       ["stats", "op:1"],
     ])
+  })
+
+  test("a message that is one of the harness's / commands runs it instead of being sent", async () => {
+    const h = fakeHarnessChat()
+    h.chat.commands = {
+      list: () => [{ name: "compact", description: "d" }],
+      run: async (...args) => void h.calls.push(["run", ...args]),
+    }
+    const { chat } = router({ harness: h })
+    assert.deepEqual(chat.commands("op:1"), [{ name: "compact", description: "d" }])
+    assert.equal(await chat.send("op:1", "  /compact  ", []), undefined)
+    await chat.send("op:1", "/compact keep the plan", [])
+    // Not a command it has, a command with an attachment, a slash mid-text: sent as messages.
+    await chat.send("op:1", "/review", [])
+    await chat.send("op:1", "/compact", [{ uri: "data:image/png;base64,A", label: "[Image 1]" }])
+    await chat.send("op:1", "see /compact", [])
+    assert.deepEqual(
+      h.calls.map((c) => c.slice(0, 3)),
+      [
+        ["run", "op:1", "compact"],
+        ["run", "op:1", "compact"],
+        ["send", "op:1", "/review"],
+        ["send", "op:1", "/compact"],
+        ["send", "op:1", "see /compact"],
+      ],
+    )
+    assert.deepEqual(h.calls[0][3], "")
+    assert.deepEqual(h.calls[1][3], "keep the plan")
+    // No commands: harnesses without them, and sessions without a chat.
+    assert.deepEqual(router({ harness: fakeHarnessChat() }).chat.commands("op:1"), [])
+    assert.deepEqual(chat.commands("tx:1"), [])
   })
 
   test("a session whose harness has no chat can't open as one", async () => {

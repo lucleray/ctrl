@@ -1,18 +1,17 @@
 import "./style.css"
 import MarkdownIt from "markdown-it"
-import type { ChatPending, FormAnswer, FormField, RemoteBoardCard, RemoteSearchHit, RemoteSnapshot } from "../main/remote"
+import type { ChatPending, FormAnswer, FormField, RemoteSearchHit, RemoteSnapshot } from "../main/remote"
 import type { ChatItem } from "../main/remote-chat"
+import type { ChatCommand } from "../shared/types"
 
 /**
  * Remote control's web app, served by src/main/remote.ts. Screens are routed by the URL hash so the
- * phone's back gesture works: the session list (#/), the Board (#/board) and an opencode session as a chat
- * (#/s/<id>). fx sessions are listed but open on the Mac only.
+ * phone's back gesture works: the session list (#/) and an opencode session as a chat (#/s/<id>). fx sessions are listed but open on the Mac only.
  */
 
 type Session = RemoteSnapshot["sessions"][number]
 type Outbound =
   | { t: "leave" }
-  | { t: "board"; on: boolean }
   | { t: "new"; spaceID: string | null; parentID?: string }
   | { t: "archive"; id: string; on: boolean }
   | { t: "rename"; id: string; title: string }
@@ -28,16 +27,14 @@ type Outbound =
 type Inbound =
   | ({ t: "state" } & RemoteSnapshot)
   | { t: "error"; message: string }
-  | { t: "board"; cards: RemoteBoardCard[] }
   | { t: "created"; id: string }
   | { t: "search"; seq: number; q: string; hits: RemoteSearchHit[]; status: { indexing: boolean } }
-  | { t: "chat"; id: string; title?: string; items: ChatItem[]; cursor: string | null; pending: ChatPending[] }
+  | { t: "chat"; id: string; title?: string; items: ChatItem[]; cursor: string | null; pending: ChatPending[]; commands?: ChatCommand[] }
   | { t: "chat-more"; id: string; items: ChatItem[]; cursor: string | null }
   | { t: "chat-update"; id: string; items: ChatItem[] }
   | { t: "chat-pending"; id: string; pending: ChatPending[] }
 
 let snapshot: RemoteSnapshot = { dark: true, spaces: [], sessions: [] }
-let board: RemoteBoardCard[] | null = null
 /** Section whose new session is being created ("" = Recents), to show it's working */
 let creating: string | null = null
 let connected = false
@@ -69,7 +66,6 @@ function connect() {
     // Back on the chat we were looking at.
     const chatID = routeChat()
     if (chatID) send({ t: "chat", id: chatID })
-    if (onBoard()) send({ t: "board", on: true })
   }
   socket.onmessage = (event) => {
     let msg: Inbound
@@ -94,9 +90,6 @@ function receive(msg: Inbound) {
     snapshot = rest
     document.documentElement.classList.toggle("dark", snapshot.dark)
     render()
-  } else if (msg.t === "board") {
-    board = msg.cards
-    if (onBoard()) render()
   } else if (msg.t.startsWith("chat")) {
     chatReceive(msg as ChatInbound)
   } else if (msg.t === "search") {
@@ -136,8 +129,6 @@ const macOnly = (id: string) => {
 /** Where tapping a session goes: its chat (terminal fx ones bounce back to the list with a notice, see route()). */
 const sessionHref = (id: string) => `#/s/${encodeURIComponent(id)}`
 
-const onBoard = () => location.hash === "#/board"
-
 window.addEventListener("hashchange", () => route())
 
 function route() {
@@ -149,7 +140,6 @@ function route() {
     location.replace("#/")
     return
   }
-  send({ t: "board", on: onBoard() })
   if (chatID) showChat(chatID)
   else showList()
 }
@@ -407,10 +397,6 @@ function spaceMenu(space: RemoteSnapshot["spaces"][number]) {
   openSheet(space.name, `${count} session${count === 1 ? "" : "s"}`, [
     sheetAction("New session", () => startNew(space.id)),
     sheetAction(isFolded(key) ? "Unfold" : "Fold", () => toggleFold(key)),
-    sheetAction("Open its board", () => {
-      localStorage.setItem("boardSpace", space.id)
-      location.hash = "#/board"
-    }),
   ])
 }
 
@@ -516,7 +502,6 @@ function row(s: Session, tree?: TreeRow) {
 }
 
 function homeHeader() {
-  const tab = (label: string, href: string, on: boolean) => h("a", { className: `tab${on ? " on" : ""}`, href }, label)
   return h(
     "header",
     {},
@@ -527,7 +512,6 @@ function homeHeader() {
       h("span", { className: `conn ${connected ? "on" : ""}` }),
       ...(snapshot.label ? [h("span", { className: "brand-label" }, snapshot.label)] : []),
     ),
-    h("nav", { className: "tabs" }, tab("Sessions", "#/", !onBoard()), tab("Board", "#/board", onBoard())),
   )
 }
 
@@ -821,122 +805,6 @@ function updateList(el: HTMLElement) {
   el.append(...(notice ? [h("div", { className: "notice" }, notice)] : []), listBody())
 }
 
-// ---------- board ----------
-
-const COLUMNS: { id: RemoteBoardCard["stage"]; label: string }[] = [
-  { id: "you", label: "Needs you" },
-  { id: "waiting", label: "Waiting on others" },
-  { id: "moving", label: "In progress" },
-  { id: "done", label: "Done" },
-]
-const DONE_PAGE = 10
-let doneShown = DONE_PAGE
-/** One space at a time (or all), saved on the phone. "none": sessions outside spaces. */
-const boardSpace = () => localStorage.getItem("boardSpace") ?? ""
-
-function boardCard(c: RemoteBoardCard, showSpaces: boolean) {
-  const spaces = c.spaces.map((s) => s.name).filter(Boolean)
-  return h(
-    "div",
-    { className: `card stage-${c.stage}` },
-    h(
-      "a",
-      { className: "card-main", href: c.url, target: "_blank", rel: "noreferrer" },
-      h(
-        "div",
-        { className: "card-top" },
-        h("span", { className: `tone ${c.tone ?? "muted"}` }),
-        h("span", { className: "card-title" }, c.title),
-        h("span", { className: "time" }, ago(c.last)),
-      ),
-      h(
-        "div",
-        { className: "card-reason" },
-        h("span", {}, c.reason),
-        h("span", { className: "card-source" }, [c.source, ...(showSpaces && spaces.length ? [spaces[0] + (spaces.length > 1 ? ` +${spaces.length - 1}` : "")] : [])].join(" · ")),
-      ),
-      ...(c.subtitle || c.chips.length
-        ? [
-            h(
-              "div",
-              { className: "card-sub" },
-              ...(c.subtitle ? [h("span", { className: "card-subtitle" }, c.subtitle)] : []),
-              ...c.chips.map((chip) => h("span", { className: `chip ${chip.tone}` }, chip.text)),
-            ),
-          ]
-        : []),
-    ),
-    ...(c.sessions.length
-      ? [
-          h(
-            "div",
-            { className: "card-sessions" },
-            ...c.sessions.map((x) => h("a", { className: "card-session", href: sessionHref(x.id) }, "▸ " + (x.title || "Session"))),
-          ),
-        ]
-      : []),
-  )
-}
-
-function renderBoard() {
-  const space = boardSpace()
-  const cards = (board ?? []).filter((c) => !space || c.spaces.some((s) => (s.id ?? "none") === space))
-  const spaceChip = (id: string, name: string) =>
-    h(
-      "button",
-      {
-        className: `filter${space === id ? " on" : ""}`,
-        onclick: () => {
-          localStorage.setItem("boardSpace", id)
-          doneShown = DONE_PAGE
-          render()
-        },
-      },
-      name,
-    )
-  const hasNoSpace = (board ?? []).some((c) => c.spaces.some((s) => s.id === null))
-  const filters = h(
-    "div",
-    { className: "filters" },
-    spaceChip("", "All spaces"),
-    ...snapshot.spaces.map((sp) => spaceChip(sp.id, sp.name)),
-    ...(hasNoSpace ? [spaceChip("none", "No space")] : []),
-  )
-  const sections = COLUMNS.map((col) => {
-    const all = cards.filter((c) => c.stage === col.id)
-    const list = col.id === "done" ? all.slice(0, doneShown) : all
-    return h(
-      "section",
-      { className: `board-col stage-${col.id}` },
-      h("h2", {}, col.label, h("span", { className: "count" }, String(all.length))),
-      ...(all.length ? list.map((c) => boardCard(c, !space)) : [h("p", { className: "col-empty" }, "Nothing here")]),
-      ...(all.length > list.length
-        ? [
-            h(
-              "button",
-              {
-                className: "more",
-                onclick: () => {
-                  doneShown += DONE_PAGE
-                  render()
-                },
-              },
-              "Show more",
-            ),
-          ]
-        : []),
-    )
-  })
-  return h(
-    "div",
-    { className: "list board" },
-    homeHeader(),
-    ...(notice ? [h("div", { className: "notice" }, notice)] : []),
-    filters,
-    ...(board ? sections : [h("p", { className: "empty" }, connected ? "Loading…" : "Connecting…")]),
-  )
-}
-
 // ---------- chat ----------
 
 type ChatInbound = Extract<Inbound, { t: "chat" | "chat-more" | "chat-update" | "chat-pending" }>
@@ -951,6 +819,8 @@ let chat:
       items: Map<string, ChatItem>
       cursor: string | null
       pending: ChatPending[]
+      /** `/` commands the composer offers (sending one runs it) */
+      commands: ChatCommand[]
       loaded: boolean
       loadingMore: boolean
     }
@@ -968,7 +838,7 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 const TOOL_ICONS: Record<string, string> = { running: "◌", background: "↗", done: "✓", error: "✕", stopped: "■" }
 
 function showChat(id: string) {
-  if (chat?.id !== id) chat = { id, items: new Map(), cursor: null, pending: [], loaded: false, loadingMore: false }
+  if (chat?.id !== id) chat = { id, items: new Map(), cursor: null, pending: [], commands: [], loaded: false, loadingMore: false }
   notice = ""
   render()
   send({ t: "chat", id })
@@ -982,6 +852,7 @@ function chatReceive(msg: ChatInbound) {
     chat.items = new Map(msg.items.map((i) => [i.id, i]))
     chat.cursor = msg.cursor
     chat.pending = msg.pending
+    chat.commands = msg.commands ?? []
     chat.title = msg.title
     chat.loaded = true
     drawMessages()
@@ -1049,6 +920,10 @@ function itemEl(i: ChatItem) {
       h("span", { className: "tool-name" }, i.source),
       h("span", { className: "tool-summary" }, `${i.outcome} in the background${i.text ? ` · ${i.text}` : ""}`),
     )
+  }
+  if (i.kind === "compaction") {
+    const label = i.status === "running" ? "Compacting the conversation…" : i.status === "failed" ? `Compaction failed · ${i.error}` : "Conversation compacted"
+    return h("div", { className: `compaction ${i.status}` }, h("span", {}, label))
   }
   const parts = i.parts.map((p) => {
     if (p.type === "text") {
@@ -1346,6 +1221,7 @@ function renderChat(id: string) {
   // text by the paste handler below. Return types a new line (the phone's keyboard); the button sends.
   const input = h("div", { className: "composer-input", contentEditable: "true", role: "textbox", enterKeyHint: "enter" })
   input.dataset.placeholder = "Message"
+  const keepFocus = (e: PointerEvent) => e.preventDefault()
   const text = () => input.innerText.replace(/\n$/, "")
   // Each photo goes in the text as `[Image 1]`, like opencode's TUI, so the agent sees where it goes. Only
   // the ones whose placeholder is still in the text are sent.
@@ -1396,10 +1272,34 @@ function renderChat(id: string) {
     else input.append(s)
     drawTray()
   }
+  // `/` and the start of a command's name, nothing else typed: the commands that match, tap one to run it.
+  const commandMenu = h("div", { className: "command-menu", hidden: true })
+  const drawCommands = () => {
+    const t = text()
+    const query = /^\/\S*$/.test(t) ? t.slice(1).toLowerCase() : null
+    const matches = query === null ? [] : (chat?.commands ?? []).filter((c) => c.name.toLowerCase().startsWith(query))
+    commandMenu.hidden = !matches.length
+    commandMenu.replaceChildren(
+      ...matches.map((c) =>
+        h(
+          "button",
+          { className: "command", onpointerdown: keepFocus, onclick: () => runCommand(c) },
+          h("span", { className: "command-name" }, `/${c.name}`),
+          h("span", { className: "command-description" }, c.description),
+        ),
+      ),
+    )
+  }
+  const runCommand = (c: ChatCommand) => {
+    send({ t: "chat-send", text: `/${c.name}` })
+    input.replaceChildren()
+    drawCommands()
+  }
   // Deleting everything can leave a <br> behind, which hides the placeholder.
   input.addEventListener("input", () => {
     if (!text().trim() && input.childNodes.length && !input.querySelector("img")) input.replaceChildren()
     drawTray()
+    drawCommands()
   })
   const picker = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true }) as HTMLInputElement
   const addPhotos = async (picked: File[]) => {
@@ -1447,8 +1347,8 @@ function renderChat(id: string) {
     input.replaceChildren()
     photos = []
     drawTray()
+    drawCommands()
   }
-  const keepFocus = (e: PointerEvent) => e.preventDefault()
   const el = h(
     "div",
     { className: "session chat" },
@@ -1462,6 +1362,7 @@ function renderChat(id: string) {
     ...(notice ? [h("div", { className: "notice" }, notice)] : []),
     h("div", { className: "chat-list" }, h("div", { className: "chat-top" })),
     h("div", { className: "chat-asks" }),
+    commandMenu,
     tray,
     h(
       "div",
@@ -1518,8 +1419,8 @@ function render() {
   if (!id) {
     sessionEl?.remove()
     sessionEl = undefined
-    if (!onBoard() && listEl?.dataset.screen === location.hash) return void updateList(listEl)
-    const next = onBoard() ? renderBoard() : renderList()
+    if (listEl?.dataset.screen === location.hash) return void updateList(listEl)
+    const next = renderList()
     next.dataset.screen = location.hash
     if (listEl) listEl.replaceWith(next)
     else app.append(next)

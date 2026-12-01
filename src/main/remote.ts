@@ -5,8 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { networkInterfaces } from "node:os"
 import { extname, join } from "node:path"
 import { WebSocketServer, type WebSocket } from "ws"
-import type { Stage } from "../shared/adapters/adapter"
-import type { ChatAttachment, Harness, IndexStatus, RemoteStatus, SearchHit, SessionStatus, Tone } from "../shared/types"
+import type { ChatAttachment, ChatCommand, Harness, IndexStatus, RemoteStatus, SearchHit, SessionStatus } from "../shared/types"
 import type { ChatPage } from "./remote-chat"
 
 /** A permission or question waiting on you, shown above the chat's composer */
@@ -60,26 +59,6 @@ export type RemoteSnapshot = {
   }[]
 }
 
-/** One Board card, flattened for the phone (src/renderer/Board.tsx draws the desktop one). */
-export type RemoteBoardCard = {
-  id: string
-  url: string
-  /** Adapter name: GitHub, Slack, Vercel… */
-  source: string
-  title: string
-  subtitle?: string
-  tone?: Tone
-  chips: { text: string; tone: Tone }[]
-  stage: Stage
-  /** Why it's in its column: "CI failed", "Waiting on @alice"… */
-  reason: string
-  last: number
-  /** Spaces of the sessions mentioning it (id null: no space) */
-  spaces: { id: string | null; name: string }[]
-  /** Newest two sessions mentioning it */
-  sessions: { id: string; title: string }[]
-}
-
 /** A message hit from ⌘K's index, with what the phone needs to show sessions it doesn't list */
 export type RemoteSearchHit = SearchHit & { spaceID: string | null; archived: boolean; status?: SessionStatus }
 
@@ -88,9 +67,6 @@ type Deps = {
   staticDir: string
   token(): string
   snapshot(): RemoteSnapshot
-  board(): RemoteBoardCard[]
-  /** Fetch live details that are due for these resources (ids) */
-  refreshBoard(ids: Set<string>): void
   /** New session in a space (null: none), with that space's folder, harness and model; returns its id.
    *  With parentID: a child of that session instead (its space, folder and harness). */
   create(spaceID: string | null, parentID?: string): Promise<string>
@@ -115,6 +91,8 @@ type Deps = {
     answer(sessionID: string, formID: string, answer: FormAnswer | null): Promise<void>
     pending(sessionID: string): ChatPending[]
     title(sessionID: string): string | undefined
+    /** The `/` commands its composer offers; sending one runs it */
+    commands(sessionID: string): ChatCommand[]
   }
   /** Why a session can't be opened from the phone, if it can't */
   cantOpen(sessionID: string): string | null
@@ -124,7 +102,6 @@ type Deps = {
 type Viewer = {
   ws: WebSocket
   seq: number
-  board?: boolean
   /** opencode session open in the chat view */
   chat?: string
   /** Last pending list sent, to send only changes */
@@ -133,7 +110,6 @@ type Viewer = {
 
 type Inbound =
   | { t: "leave" }
-  | { t: "board"; on: boolean }
   | { t: "new"; spaceID: string | null; parentID?: string }
   | { t: "archive"; id: string; on: boolean }
   | { t: "rename"; id: string; title: string }
@@ -174,8 +150,6 @@ export function cleanImages(images: unknown): ChatAttachment[] {
 const RECHECK_MS = 15_000
 /** While a turn streams, the chat view re-reads the newest messages at most this often. */
 const CHAT_THROTTLE_MS = 300
-/** Board updates (new mentions, live details landing) are batched this long. */
-const BOARD_DEBOUNCE_MS = 500
 /** A viewer this far behind (slow network) is dropped; it reconnects and repaints. */
 const MAX_BUFFERED = 8 * 1024 * 1024
 
@@ -249,8 +223,6 @@ export class RemoteServer {
   private viewers = new Set<Viewer>()
   private recheck?: ReturnType<typeof setInterval>
   private lastSnapshot = ""
-  private boardTimer?: ReturnType<typeof setTimeout>
-  private lastBoard = ""
   private chatTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(private deps: Deps) {}
@@ -463,14 +435,6 @@ export class RemoteServer {
       if (typeof msg.id === "string") this.deps.setArchived(msg.id, !!msg.on)
       return
     }
-    if (msg.t === "board") {
-      viewer.board = !!msg.on
-      if (!viewer.board) return
-      const cards = this.deps.board()
-      this.send(viewer, { t: "board", cards })
-      this.deps.refreshBoard(new Set(cards.filter((c) => c.stage !== "done").map((c) => c.id)))
-      return
-    }
   }
 
   private async openChat(viewer: Viewer, sessionID: string) {
@@ -484,7 +448,8 @@ export class RemoteServer {
     if (viewer.seq !== seq || viewer.chat !== sessionID) return
     const pending = this.deps.chat.pending(sessionID)
     viewer.pendingJSON = JSON.stringify(pending)
-    this.send(viewer, { t: "chat", id: sessionID, title: this.deps.chat.title(sessionID), ...page, pending })
+    const commands = this.deps.chat.commands(sessionID)
+    this.send(viewer, { t: "chat", id: sessionID, title: this.deps.chat.title(sessionID), ...page, pending, commands })
   }
 
   /** Something happened in a session (text streamed, a tool ran, a turn ended): refresh phones chatting in it. */
@@ -513,19 +478,6 @@ export class RemoteServer {
   }
 
   // ---------- from main ----------
-
-  /** Resources or their live details changed: resend the board to phones looking at it. */
-  boardChanged() {
-    if (![...this.viewers].some((v) => v.board)) return
-    clearTimeout(this.boardTimer)
-    this.boardTimer = setTimeout(() => {
-      const cards = this.deps.board()
-      const json = JSON.stringify(cards)
-      if (json === this.lastBoard) return
-      this.lastBoard = json
-      for (const v of this.viewers) if (v.board) this.send(v, { t: "board", cards })
-    }, BOARD_DEBOUNCE_MS)
-  }
 
   /** Sessions or spaces may have changed: send the list to phones when it did. */
   changed() {

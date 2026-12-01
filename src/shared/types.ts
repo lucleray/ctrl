@@ -12,6 +12,9 @@ export type ModelRef = { providerID: string; id: string; variant?: string }
  */
 export type ChatAttachment = { uri: string; label?: string }
 
+/** A `/` command the chat composer offers (HarnessChat.commands): `/name`, run instead of sent as a message */
+export type ChatCommand = { name: string; description: string }
+
 /** The coding agent behind a session. Sessions of both kinds live side by side, even in one space. */
 export type Harness = "opencode" | "fx"
 
@@ -442,8 +445,6 @@ export type ResourceItem = {
   last: number
   /** You pasted it in a prompt (vs only the assistant mentioning it) */
   sharedByYou: boolean
-  /** Which of the queried sessions mention it (board only) */
-  sessionIDs?: string[]
   /** Live details from its adapter, when that adapter has a live part (src/shared/adapters) */
   meta?: ResourceMeta
 }
@@ -737,12 +738,8 @@ export type CtrlApi = {
   search(query: string): Promise<SearchResult>
   /** Resources mentioned in these sessions, most recently mentioned first */
   listResources(sessionIDs: string[]): Promise<ResourceItem[]>
-  /** listResources() plus the sessions mentioning each one, for the board */
-  listBoard(sessionIDs: string[]): Promise<ResourceItem[]>
   /** Archives resources until they're mentioned again (state.archivedResources), or unarchives them */
   setResourcesArchived(ids: string[], archived: boolean): Promise<void>
-  /** Open the board on this space (space ⋯ menu) */
-  onBoardOpen(cb: (spaceID: string) => void): () => void
   /** Resources changed in these sessions; null = possibly all */
   onResourcesChanged(cb: (sessionIDs: string[] | null) => void): () => void
   /** Keep live details of these sessions' resources fresh while shown; [] when the panel is hidden */
@@ -823,7 +820,7 @@ export type CtrlApi = {
   onChatDraft(cb: (text: string, target?: "home") => void): () => void
 }
 
-export type ChatOpened = ChatPage & { pending: ChatPending[]; inbox: ChatQueued[] }
+export type ChatOpened = ChatPage & { pending: ChatPending[]; inbox: ChatQueued[]; commands: ChatCommand[] }
 
 /** Under the chat composer: spend so far (USD) and context used (limit null: unknown) */
 export type ChatStats = { cost: number; context: { used: number; limit: number | null } | null }

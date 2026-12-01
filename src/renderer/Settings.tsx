@@ -1373,7 +1373,7 @@ export function Settings({
             </div>
             <div className="setting-desc">
               Use ctrl from your phone: a web page on your Tailscale network lists your spaces and sessions, lets
-              you chat in opencode ones and shows the Board. macOS may ask once to allow incoming connections.
+              you chat in opencode ones. macOS may ask once to allow incoming connections.
             </div>
           </div>
           <Toggle

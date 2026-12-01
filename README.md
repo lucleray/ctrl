@@ -116,7 +116,6 @@ Newer, still settling in:
 
 - 💬 **Chat view**: sessions as a chat instead of a terminal, with a model picker, spend and context usage
 - 📱 **Remote control**: scan a QR code and chat with your sessions from your phone, over Tailscale
-- 📋 **Board**: the PRs, deploys and threads of every session, sorted by whose turn it is
 - 🪟 **Companion**: a small floating window listing the sessions that mentioned the PR, Slack thread or doc
   on your screen, and starting a new one from it
 

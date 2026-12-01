@@ -1,14 +1,14 @@
-// Resource links (src/shared/adapters): which URLs become which resource, how they're found in text,
-// ranked, and placed on the Board. Run with `npm test`.
+// Resource links (src/shared/adapters): which URLs become which resource, how they're found in text
+// and how they're ranked. Run with `npm test`.
 import assert from "node:assert/strict"
 import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-adapters-test-")
-let parseResourceUrl, extractResources, byRank, boardPlacement, adapterMode, ADAPTERS, PANEL_TYPES, RESOURCE_TYPES
+let parseResourceUrl, extractResources, byRank, adapterMode, ADAPTERS, PANEL_TYPES, RESOURCE_TYPES
 
 before(async () => {
-  ;[{ parseResourceUrl, extractResources, byRank, boardPlacement, adapterMode, ADAPTERS, PANEL_TYPES, RESOURCE_TYPES }] = await load(tmp, "src/shared/adapters/index.ts")
+  ;[{ parseResourceUrl, extractResources, byRank, adapterMode, ADAPTERS, PANEL_TYPES, RESOURCE_TYPES }] = await load(tmp, "src/shared/adapters/index.ts")
 })
 
 /** url → [key, canonical url] */
@@ -78,7 +78,7 @@ describe("extractResources", () => {
   })
 })
 
-describe("ranking and the Board", () => {
+describe("ranking", () => {
   const pr = (fields) => ({ type: "github-pr", meta: fields && { fields }, last: Date.now() })
 
   test("open PRs before merged, merged before closed, otherwise keeping the order", () => {
@@ -87,23 +87,6 @@ describe("ranking and the Board", () => {
       byRank(items).map((p) => p.i),
       [2, 3, 1, 0],
     )
-  })
-
-  test("PR stages: your turn, someone else's, moving, done", () => {
-    const now = Date.now()
-    const at = (fields, me = "alice") => boardPlacement(pr({ author: "alice", state: "open", ...fields }), { me, now })
-    assert.deepEqual(at({ state: "merged" }), { stage: "done", reason: "Merged" })
-    assert.equal(at({ ci: "failure" }).stage, "you")
-    assert.equal(at({ mergeable: "conflicting" }).reason, "Merge conflicts")
-    assert.equal(at({ draft: true, ci: "pending" }).reason, "Draft, CI running")
-    assert.equal(at({ review: "approved", autoMerge: true }).stage, "moving")
-    assert.equal(at({ review: "approved" }).reason, "Approved, ready to merge")
-    assert.equal(at({ author: "someone" }).stage, "waiting")
-  })
-
-  test("types without a stage stay off the Board", () => {
-    assert.equal(boardPlacement({ type: "github-repo", last: 0 }, { now: Date.now() }), null)
-    assert.equal(boardPlacement({ type: "nope", last: 0 }, { now: Date.now() }), null)
   })
 
   test("adapters without live details can't be live", () => {

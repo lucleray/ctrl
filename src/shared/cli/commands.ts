@@ -666,7 +666,7 @@ export const COMMANDS: CommandSpec[] = [
     name: "resources archive",
     summary: "Archives resources until they're mentioned again (reply has the `undo` command)",
     details: [
-      "Archived resources leave the panel's list for its Archived section, and leave the board and `resources list` (unless --archived). Everywhere, not per space.",
+      "Archived resources leave the panel's list for its Archived section, and leave `resources list` (unless --archived). Everywhere, not per space.",
       "A mention after archiving brings the resource back on its own.",
     ],
     args: [{ name: "resource", type: "string", positional: true, required: true, list: true, placeholder: "<id|url>...", description: "Resource ids (as `resources list` returns them) or URLs" }],
