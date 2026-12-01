@@ -167,6 +167,8 @@ export type UiState = {
   onboarded?: boolean
   /** The "watch your tools" toast was shown once already (users onboarded before tools existed) */
   toolsPrompted?: boolean
+  /** Favorite models were filled in once from the models sessions use (favorites-seed.ts) */
+  favoritesSeeded?: boolean
 }
 
 export type Appearance = "system" | "light" | "dark"

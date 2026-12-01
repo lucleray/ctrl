@@ -137,3 +137,28 @@ describe("favorite models", () => {
     })
   })
 })
+
+describe("favorites from sessions", () => {
+  let topFavorites
+  before(async () => {
+    ;[{ topFavorites }] = await load(tmp, "src/main/favorites-seed.ts")
+  })
+  const m = (id, variant, providerID = "vercel") => ({ providerID, id, ...(variant ? { variant } : {}) })
+
+  test("the 3 model + variant pairs the most sessions use, any provider, each in 2 sessions or more", () => {
+    const sessions = [
+      m("a/opus", "xhigh"), m("a/opus", "xhigh", "ctrl-key_1"), m("a/opus", "xhigh"),
+      m("a/opus"), m("a/opus", "default"),
+      m("a/fable", "high"), m("a/fable", "high"), m("a/fable", "high"), m("a/fable", "high"),
+      m("o/gpt"), m("o/gpt"),
+      m("x/grok"),
+      undefined,
+    ]
+    assert.deepEqual(topFavorites(sessions), [{ id: "a/fable", variant: "high" }, { id: "a/opus", variant: "xhigh" }, { id: "a/opus" }])
+  })
+
+  test("nothing used twice, or no sessions: no favorites", () => {
+    assert.deepEqual(topFavorites([m("a/opus"), m("a/fable")]), [])
+    assert.deepEqual(topFavorites([]), [])
+  })
+})

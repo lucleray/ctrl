@@ -830,6 +830,11 @@ export class OpenCodeService implements HarnessSource {
     }
   }
 
+  /** The model of each session the last sync loaded (recent root sessions). */
+  sessionModels(): (ModelRef | undefined)[] {
+    return [...this.infos.values()].map((s) => s.model)
+  }
+
   async renameSession(sessionID: string, title: string) {
     await this.client!.session.update({ sessionID, title })
     const info = this.infos.get(sessionID)

@@ -349,7 +349,9 @@ where it lives.
   view only (terminal sessions keep the TUI's own model list)
 - Favorite models: ☆ on a variant (or on a model without variants) in the menu, or on the current model; the
   filled star on a favorite (or Backspace on it) removes it. Matched by model id, so they
-  follow a session to another key. `favoriteModels` in Settings (`src/renderer/favorites.ts`)
+  follow a session to another key. `favoriteModels` in Settings (`src/renderer/favorites.ts`). Filled
+  in once, after the first sessions load, with the 3 model + variant pairs the most recent opencode sessions use
+  (each in 2 or more), unless you already have favorites (`src/main/favorites-seed.ts`)
 - Sessions: harness for new sessions, what's installed, default folder for new sessions whose space has none
   (unset = ~; e.g. one shared folder so opencode loads a single location instead of one per worktree), default space for
   new chats (⌘N, New chat, the palette, `ctrl session new` with no `--space` and no parent; a deleted space falls back to

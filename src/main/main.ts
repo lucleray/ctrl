@@ -46,6 +46,7 @@ import { fileCrypto, keychainCrypto } from "./gateway/crypto"
 import { GatewayRelay } from "./gateway/relay"
 import { GatewayService, type OpencodeCredentials } from "./gateway/service"
 import { writeKeyProviders } from "./gateway/opencode-config"
+import { topFavorites } from "./favorites-seed"
 import { FxTerminals, MAX_LIVE } from "./fx-terminals"
 import { sessionsOf, type HarnessSource } from "./harness"
 import { isPlaceholder, placeholderID, withUnstarted } from "./unstarted"
@@ -681,6 +682,15 @@ const remote: RemoteServer = new RemoteServer({
 let opencodeCheck: OpencodeCheck = { state: "checking" }
 let opencodeStarted = false
 
+/** Once, after the first sessions load: favorites from the models they use most, unless there are some already. */
+const seedFavorites = () => {
+  if (store.data.ui.favoritesSeeded) return
+  const favoriteModels = store.data.settings.favoriteModels.length ? [] : topFavorites(opencode.sessionModels())
+  if (favoriteModels.length) store.setSettings({ favoriteModels })
+  store.setUi({ favoritesSeeded: true })
+  push()
+}
+
 /** The TUI and the service connection only start once a recent enough opencode is installed. */
 const recheckOpencode = async () => {
   opencodeCheck = await checkOpencode()
@@ -690,6 +700,7 @@ const recheckOpencode = async () => {
     // An open Archived section shows sessions the recent sync leaves out.
     if (!store.data.ui.archivedCollapsed) void opencode.loadOlder()
     opencode.start().catch(report)
+    void opencode.ready.then(seedFavorites)
     void gateway.syncOpencode()
     const size = store.data.termSize ?? fxTerms.size
     terminal.start(size.cols, size.rows)
