@@ -342,8 +342,8 @@ where it lives.
   "Claude Fable 5.2 · xhigh"): opens on the current model and your favorites, two lines each (model, then
   variant · maker), picked with 1–9 and greyed out when the key doesn't have them, then "More models" (search, models by maker; a model with variants opens them, Default
   first) and "AI Gateway key". Typing on the favorites searches the whole list; ← or Backspace goes back
-- ⌘/ switches the chat to the next favorite its key has (the model button flashes with the new name; the first
-  favorite when the current model isn't one), ⇧⌘/ opens the model menu. Both in Settings → Shortcuts; chat
+- ⇧⌘/ switches the chat to the next favorite its key has (the model button flashes with the new name; the first
+  favorite when the current model isn't one), ⌘/ opens the model menu. Both in Settings → Shortcuts; chat
   view only (terminal sessions keep the TUI's own model list)
 - Favorite models: ☆ on a variant (or on a model without variants) in the menu, or on the current model; the
   filled star on a favorite (or Backspace on it) removes it. Matched by model id, so they

@@ -1083,7 +1083,7 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
     onPicked()
   }
 
-  // ⌘/ moves to the next favorite this session's key has, ⇧⌘/ opens the menu (Settings → Shortcuts).
+  // ⇧⌘/ moves to the next favorite this session's key has, ⌘/ opens the menu (Settings → Shortcuts).
   const latest = useRef({ model, choices, favorites, pick })
   latest.current = { model, choices, favorites, pick }
   useEffect(
