@@ -18,6 +18,9 @@ describe("shortcuts", () => {
     const { accelFromInput } = shortcuts
     assert.equal(accelFromInput(key({ key: "p", code: "KeyP", meta: true, shift: true })), "Shift+Cmd+P")
     assert.equal(accelFromInput(key({ key: "π", code: "KeyP", alt: true, meta: true })), "Alt+Cmd+P")
+    assert.equal(accelFromInput(key({ key: "/", code: "Slash", meta: true, shift: true })), "Shift+Cmd+/", "⇧⌘/ isn't ⌘/")
+    assert.equal(accelFromInput(key({ key: "?", code: "Slash", meta: true, shift: true })), "Shift+Cmd+/")
+    assert.equal(accelFromInput(key({ key: "/", code: "Slash", meta: true })), "Cmd+/")
     assert.equal(accelFromInput(key({ key: "+", code: "Equal", meta: true, shift: true })), "Cmd++")
     assert.equal(accelFromInput(key({ key: " ", code: "Space", control: true })), "Ctrl+Space")
     assert.equal(accelFromInput(key({ key: "1", code: "Digit1", meta: true })), "Cmd+1")
@@ -29,7 +32,7 @@ describe("shortcuts", () => {
     assert.equal(formatAccel("Shift+Cmd+R"), "⇧⌘R")
     assert.equal(formatAccel("Cmd++"), "⌘+")
     assert.equal(formatAccel("Cmd+-"), "⌘−")
-    assert.equal(formatAccel("Cmd+?"), "⇧⌘/", "? is ⇧/")
+    assert.equal(formatAccel("Shift+Cmd+/"), "⇧⌘/")
     assert.equal(formatAccel("Ctrl+Alt+Cmd+Space"), "⌃⌥⌘Space")
   })
 

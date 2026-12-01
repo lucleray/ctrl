@@ -46,7 +46,7 @@ export const COMMANDS: Command[] = [
     desc: "Switches the chat to your next favorite model and variant",
     defaults: ["Cmd+/"],
   },
-  { id: "model-menu", label: "Model menu", desc: "Opens the chat's model menu", defaults: ["Cmd+?"] },
+  { id: "model-menu", label: "Model menu", desc: "Opens the chat's model menu", defaults: ["Shift+Cmd+/"] },
   { id: "zoom-in", label: "Larger text", defaults: ["Cmd+=", "Cmd++"] },
   { id: "zoom-out", label: "Smaller text", defaults: ["Cmd+-"] },
   { id: "zoom-reset", label: "Reset text size", defaults: ["Cmd+0"] },
@@ -94,6 +94,8 @@ export function accelFromInput(input: KeyInput): string | null {
   const code = input.code ?? ""
   if (/^Key[A-Z]$/.test(code)) key = code.slice(3)
   else if (/^Digit[0-9]$/.test(code)) key = code.slice(5)
+  // With ⌘ held, macOS can report ⇧/ as "/" (Shift kept apart) or as "?": both are ⇧/.
+  else if (shift && code === "Slash" && (key === "/" || key === "?")) key = "/"
   else if (key.length === 1) {
     key = key.toUpperCase()
     if (!/[A-Z]/.test(key)) shift = false
@@ -135,12 +137,7 @@ export function formatAccel(accel: string): string {
   // A trailing "+" is the key itself ("Cmd++").
   const plusKey = accel.endsWith("++")
   const parts = (plusKey ? accel.slice(0, -2) : accel).split("+").filter(Boolean)
-  let key = plusKey ? "+" : parts.pop()!
-  // "?" is what ⇧/ produces: show the keys you press.
-  if (key === "?" && !parts.includes("Shift")) {
-    key = "/"
-    parts.splice(parts.includes("Cmd") ? parts.indexOf("Cmd") : parts.length, 0, "Shift")
-  }
+  const key = plusKey ? "+" : parts.pop()!
   return parts.map((m) => SYMBOLS[m] ?? m).join("") + (KEY_NAMES[key] ?? key)
 }
 
