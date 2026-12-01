@@ -14,12 +14,25 @@ import {
 import type { ChatPending, FormAnswer, FormField } from "../main/remote"
 import type { ChatItem, ChatPart, ChatQueued } from "../main/remote-chat"
 import { highlightCode } from "../shared/highlight"
-import type { ChatAttachment, ChatCommand, ChatStats, Harness, ModelChoices, ModelRef, RunningWork, SessionActivity, SessionItem } from "../shared/types"
+import type {
+  ChatAttachment,
+  ChatCommand,
+  ChatStats,
+  Harness,
+  ModelChoices,
+  ModelRef,
+  ResourceItem,
+  RunningWork,
+  SessionActivity,
+  SessionItem,
+} from "../shared/types"
 import { flushDraft, readDraft, writeDraft } from "./drafts"
 import { age } from "./format"
 import { Icon } from "./icons"
 import { useFavorites } from "./favorites"
 import { ModelPopover, modelLabel, nextFavorite } from "./ModelPicker"
+import { mentionCandidates, mentionQuery, mentionScopes, type Mention, type MentionSource } from "./mentions"
+import { StatusIcon } from "./StatusIcon"
 
 /**
  * opencode sessions as a chat, like remote control's phone view (src/remote/client.ts), for Settings →
@@ -34,6 +47,8 @@ export type ChatHandle = {
 }
 
 type Props = {
+  /** Sessions and resources the composer's `@` menu picks from */
+  mentions?: Omit<MentionSource, "sessionID" | "harness">
   sessionID: string
   session: SessionItem | undefined
   archived: boolean
@@ -141,7 +156,7 @@ function withMentions(text: string): ReactNode[] {
   return out
 }
 
-export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessionID, session, archived, draft }, ref) {
+export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessionID, session, archived, draft, mentions }, ref) {
   const [items, setItems] = useState<Map<string, ChatItem>>(new Map())
   const [cursor, setCursor] = useState<string | null>(null)
   const [pending, setPending] = useState<ChatPending[]>([])
@@ -342,6 +357,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
               onSubmit={submit}
               onStop={running ? stop : undefined}
               commands={commands}
+              mentions={mentions && { ...mentions, sessionID, harness: session?.harness ?? "opencode" }}
             />
             <div className="chat-meta">
               <Stats sessionID={sessionID} running={running} activity={session?.activity} />
@@ -355,7 +371,10 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
 })
 
 /** No session on screen (the TUI's new-session screen): the composer alone, starting a new session. */
-export const ChatHome = forwardRef<ChatHandle, { draft?: string; onDraftUsed?(): void }>(function ChatHome({ draft, onDraftUsed }, ref) {
+export const ChatHome = forwardRef<ChatHandle, { draft?: string; onDraftUsed?(): void; mentions?: Omit<MentionSource, "sessionID" | "harness"> }>(function ChatHome(
+  { draft, onDraftUsed, mentions },
+  ref,
+) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const composer = useRef<ChatHandle>(null)
@@ -378,6 +397,8 @@ export const ChatHome = forwardRef<ChatHandle, { draft?: string; onDraftUsed?():
             placeholder="Start a new session…"
             sendTitle="Start (Enter)"
             disabled={busy}
+            // New sessions from here start in opencode (chatNew).
+            mentions={mentions && { ...mentions, sessionID: null, harness: "opencode" }}
             onSubmit={(text, attachments) => {
               setBusy(true)
               setError(null)
@@ -407,6 +428,8 @@ type ComposerProps = {
   savedDraft?: string
   /** `/` commands, listed above the box while what's typed is `/` and the start of one of their names */
   commands?: ChatCommand[]
+  /** `@` mentions: typing `@` lists sessions and resources to reference, filtered as you type */
+  mentions?: MentionSource
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -421,7 +444,7 @@ const lineCount = (s: string) => s.split("\n").length
  * Its own component, so typing never re-renders the messages.
  */
 const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
-  { placeholder, sendTitle, disabled, onSubmit, onStop, draftID, savedDraft, commands = [] },
+  { placeholder, sendTitle, disabled, onSubmit, onStop, draftID, savedDraft, commands = [], mentions },
   ref,
 ) {
   /** Token label → the text it stands for */
@@ -538,9 +561,44 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
   const [picked, setPicked] = useState(0)
   const query = /^\/\S*$/.test(text) && text !== menuOff ? text.slice(1).toLowerCase() : null
   const matches = query === null ? [] : commands.filter((c) => c.name.toLowerCase().startsWith(query))
-  const menu = matches.length > 0
-  const pick = Math.min(picked, matches.length - 1)
-  useEffect(() => setPicked(0), [query])
+
+  // `@` and the start of a word at the caret: sessions and resources that match, until Esc.
+  const [caret, setCaret] = useState<number | null>(null)
+  const at = mentions && query === null && text !== menuOff ? mentionQuery(text, caret ?? text.length) : null
+  const [resources, setResources] = useState<ResourceItem[]>([])
+  const mentionOpen = at !== null
+  useEffect(() => {
+    if (!mentionOpen || !mentions) return
+    let live = true
+    // Read each time the menu opens, so links mentioned since show up.
+    const { space, rest } = mentionScopes(mentions)
+    void Promise.all([window.ctrl.listResources(space), window.ctrl.listResources(rest)]).then(
+      ([a, b]) => live && setResources([...a, ...b]),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [mentionOpen])
+  const mentionMatches = useMemo(
+    () => (at && mentions ? mentionCandidates(at.query, mentions, resources) : []),
+    [at?.query, mentions?.state, mentions?.sessionID, resources],
+  )
+
+  const menu = matches.length > 0 || mentionMatches.length > 0
+  const count = matches.length || mentionMatches.length
+  const pick = Math.min(picked, count - 1)
+  useEffect(() => setPicked(0), [query, at?.query])
+
+  /** Swaps the `@query` being typed for the picked session or resource, as a token. */
+  const insertMention = (m: Mention) => {
+    const el = input.current
+    if (!el || !at) return
+    el.focus()
+    el.setSelectionRange(at.start, caret ?? el.value.length)
+    insert(`${addToken(`@${m.label.replace(/\s+/g, " ").trim()}`, m.value)} `)
+    if (m.kind === "session") void window.ctrl.sessionReferenced()
+  }
 
   /** Runs a command from the menu: its name alone, sent like a message (main runs it instead). */
   const runCommand = (c: ChatCommand) => {
@@ -600,7 +658,31 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
 
   return (
     <div className={`chat-composer${disabled ? " disabled" : ""}`}>
-      {menu && (
+      {mentionMatches.length > 0 && (
+        <div className="chat-commands chat-mentions" role="listbox">
+          {mentionMatches.map((m, n) => (
+            <div key={m.key} className="chat-mention-group">
+              {(n === 0 || mentionMatches[n - 1].kind !== m.kind) && (
+                <div className="chat-mention-section">{m.kind === "session" ? "Sessions" : "Resources"}</div>
+              )}
+              <button
+                role="option"
+                aria-selected={n === pick}
+                className={`chat-command chat-mention${n === pick ? " active" : ""}`}
+                title={m.kind === "resource" ? m.value : undefined}
+                onMouseEnter={() => setPicked(n)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insertMention(m)}
+              >
+                <span className="chat-mention-icon">{m.session ? <StatusIcon status={m.session.status} /> : <Icon name={m.icon ?? "link"} />}</span>
+                <span className="chat-mention-label">{m.label}</span>
+                {m.hint && <span className="chat-command-description">{m.hint}</span>}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {matches.length > 0 && (
         <div className="chat-commands" role="listbox">
           {matches.map((c, n) => (
             <button
@@ -645,19 +727,24 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
             rows={1}
             value={text}
             placeholder={placeholder}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value)
+              setCaret(e.target.selectionStart)
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onScroll={(e) => backdrop.current && (backdrop.current.scrollTop = e.currentTarget.scrollTop)}
             onKeyDown={(e) => {
               if (menu && !e.nativeEvent.isComposing) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault()
                   const step = e.key === "ArrowDown" ? 1 : -1
-                  setPicked((pick + step + matches.length) % matches.length)
+                  setPicked((pick + step + count) % count)
                   return
                 }
-                if (e.key === "Tab") {
+                if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && mentionMatches.length)) {
                   e.preventDefault()
-                  completeCommand(matches[pick])
+                  if (mentionMatches.length) insertMention(mentionMatches[pick])
+                  else completeCommand(matches[pick])
                   return
                 }
                 if (e.key === "Enter" && !e.shiftKey) {

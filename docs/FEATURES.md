@@ -251,6 +251,11 @@ where it lives.
   [prompt]` one next to it (same space, folder, harness and parent). Commands that need an argument (`/rename`,
   `/move`) go in the box to type it instead of running right away. From the phone, `/spawn` and `/new` open the new session there, `/archive` goes back to the
   list, and the Mac's screen stays as it was
+- `@` mentions: typing `@` at the start of a word lists other sessions (most recent first, archived ones only when
+  searched for) and resources (links, PRs, worktrees… of the session's space first, then of every other open
+  session), filtered as you type (↑↓ to pick, Enter, Tab or a click puts it in, Esc closes the list). A session goes in
+  as an `@Title` chip sent as a session mention (what dropping it does), a resource as a chip sent as its link or path.
+  Desktop chat only, not the phone (`src/renderer/mentions.ts`, `src/renderer/ChatView.tsx`)
 - Compactions show as a divider across the conversation: "Compacting the conversation…", then "Conversation
   compacted" (or "Compaction failed" with why), whether `/compact` or a full context started it. The phone too
 - Type to focus: a key typed (or ⌘V) while focus is nowhere in particular (after clicking a message, the
