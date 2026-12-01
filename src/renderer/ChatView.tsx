@@ -1078,26 +1078,38 @@ function Question({ sessionID, pending }: { sessionID: string; pending: Extract<
   const [own, setOwn] = useState<Record<string, string>>({})
   const [step, setStep] = useState(0)
   const [sent, setSent] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const steps = pending.fields.filter((f) => fieldShown(f, answers))
   const multiStep = steps.length > 1
   const review = multiStep && step >= steps.length
 
+  // Faded while it's on its way; it goes away once opencode says it's answered. A failure brings it back.
+  const send = (answer: FormAnswer | null) => {
+    setSent(true)
+    setError(null)
+    window.ctrl.chatAnswer(sessionID, pending.id, answer).catch((err) => {
+      setSent(false)
+      setError(String(err?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""))
+    })
+  }
   const finish = () => {
     const answer: FormAnswer = {}
     for (const f of steps) if (hasValue(answers[f.key])) answer[f.key] = answers[f.key]
-    setSent(true)
-    void window.ctrl.chatAnswer(sessionID, pending.id, answer)
+    send(answer)
   }
   const next = () => (step < steps.length - 1 || multiStep ? setStep(step + 1) : finish())
-  const dismiss = () => void window.ctrl.chatAnswer(sessionID, pending.id, null)
+  const dismiss = () => send(null)
 
   const top = (
-    <div className="chat-q-top">
-      <span className="chat-q-progress">{review ? "Review" : multiStep ? `${step + 1} of ${steps.length}` : "Question"}</span>
-      <button className="chat-q-dismiss" onClick={dismiss}>
-        Dismiss
-      </button>
-    </div>
+    <>
+      <div className="chat-q-top">
+        <span className="chat-q-progress">{review ? "Review" : multiStep ? `${step + 1} of ${steps.length}` : "Question"}</span>
+        <button className="chat-q-dismiss" onClick={dismiss}>
+          Dismiss
+        </button>
+      </div>
+      {error && <div className="chat-q-error">Couldn't send: {error}</div>}
+    </>
   )
 
   if (review) {

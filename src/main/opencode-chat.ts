@@ -13,6 +13,8 @@ type Deps = {
   client(): Client
   /** Permissions and questions waiting in a session (OpenCodeService.pendingFor). */
   pending(sessionID: string): ChatPending[]
+  /** That permission or form isn't waiting anymore (answered or withdrawn while ctrl missed the event). */
+  gone(id: string): void
 }
 
 type Assistant = {
@@ -73,8 +75,18 @@ export class OpenCodeChat implements HarnessChat {
 
   async answer(sessionID: string, formID: string, answer: FormAnswer | null) {
     const client = this.deps.client()
-    if (answer) await client.session.form.reply({ sessionID, formID, answer })
-    else await client.session.form.cancel({ sessionID, formID })
+    try {
+      if (answer) await client.session.form.reply({ sessionID, formID, answer })
+      else await client.session.form.cancel({ sessionID, formID })
+      // Don't wait for form.replied: a missed event would leave the card up, faded, with nothing to click.
+      this.deps.gone(formID)
+    } catch (err) {
+      console.error("[ctrl] form answer failed", formID, err)
+      const e = err as { message?: string; _tag?: string; status?: number }
+      if (!/not ?found|404|409|conflict/i.test(`${e?._tag} ${e?.status} ${e?.message ?? err}`)) throw err
+      this.deps.gone(formID)
+      throw new Error("This question was already answered or withdrawn")
+    }
   }
 
   model = {

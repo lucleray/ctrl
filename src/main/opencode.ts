@@ -260,8 +260,12 @@ export class OpenCodeService implements HarnessSource {
     const shellFolders = [
       ...new Set(roots.filter((s) => s.time.updated >= shellCutoff).map((s) => s.location.directory)),
     ].slice(0, SHELL_FOLDERS)
+    // A form can also be posted to an idle session (orch ask): ask the folders of the sessions already waiting,
+    // and the recent ones the shells are asked for anyway.
+    const waiting = [...this.pending.values()].map((p) => p.sessionID)
+    const pendingFolders = [...running, ...waiting].flatMap((id) => byID.get(id)?.location.directory ?? [])
     const [pending, shells, parents] = await Promise.all([
-      this.pendingInput([...new Set(running.flatMap((id) => byID.get(id)?.location.directory ?? []))]),
+      this.pendingInput([...new Set([...pendingFolders, ...shellFolders])]),
       this.listShells(shellFolders),
       // Running sessions the root list doesn't have are subagents (bounded by what runs right now).
       this.parentsOf(running.filter((id) => !byID.has(id))),
@@ -723,6 +727,9 @@ export class OpenCodeService implements HarnessSource {
       return this.client
     },
     pending: (sessionID) => this.pendingFor(sessionID),
+    gone: (id) => {
+      if (this.pending.delete(id)) this.rebuild()
+    },
   })
 
   /** Permissions and questions waiting on you in this session, with their request/form ids. */
