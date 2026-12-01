@@ -39,6 +39,12 @@ where it lives.
   (`restoreOpen()` in `src/main/main.ts`)
 - Empty state when nothing is open (e.g. after archiving the fx session on screen)
 - Sidebar highlight follows navigation done inside the TUI (`bridge/tui.ts`)
+- ctrl's `/` commands, in the opencode TUI's prompt and in every chat composer (`src/main/slash.ts`):
+  `/archive` and `/quit` archive the session (toast with Undo), `/move` moves it to another space (the TUI shows
+  a picker, chats take `/move <space>`: id, name or the start of one), `/spawn` starts a child session and opens
+  it, `/new` starts a session next to it (same space, folder, harness and parent) and opens it. In chats,
+  `/rename <title>` renames it and `/spawn` and `/new` take a first prompt. In the TUI, `/rename` is opencode's
+  own, and ctrl's `/new` and `/quit` are listed first, before opencode's (`bridge/tui.ts`)
 - The TUI auto-restarts if it exits (`src/main/terminal.ts`)
 - The TUI's own tabs and sidebar are hidden, so it fills the right side; no header bar (`src/main/terminal.ts`)
 - Closing the window hides the app instead of quitting (`src/main/main.ts`)
@@ -245,7 +251,10 @@ where it lives.
   list: tap one to run it. A message that is one of them (`/name args`, no attachments) runs it instead of being
   sent (`src/main/chat.ts`). Each harness lists its own (`HarnessChat.commands`, `src/main/harness.ts`): opencode
   has `/compact`, which summarizes the conversation once a running turn is over (`session.compact`, queued). fx has
-  none over ACP yet, so `/compact` there is a plain message
+  none over ACP yet, so `/compact` there is a plain message. ctrl's own commands come after them, for both
+  harnesses (see Shell). Commands that need an argument (`/rename`, `/move`) go in the box to type it instead of
+  running right away. From the phone, `/spawn` and `/new` open the new session there, `/archive` goes back to the
+  list, and the Mac's screen stays as it was
 - Compactions show as a divider across the conversation: "Compacting the conversation…", then "Conversation
   compacted" (or "Compaction failed" with why), whether `/compact` or a full context started it. The phone too
 - Type to focus: a key typed (or ⌘V) while focus is nowhere in particular (after clicking a message, the

@@ -117,6 +117,7 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | MCP servers: scan, status, set up, sign in | ✅ | ✅ | opencode: its service pushes status, sign-in through `/mcps`. fx: `fx mcp list` / `show` polled only while an fx session is open, `fx mcp add` / `login` run by ctrl |
 | Fix a broken tool (toast or Settings → Tools) | ✅ | ⚠️ | ctrl runs the CLI checks for both · a fix always opens a new opencode session with its prompt typed in, even for an fx MCP server or when fx is the default harness |
 | `/new`, `/resume` inside the terminal followed by the sidebar | ✅ | ✅ | |
+| ctrl's `/` commands (`/archive`, `/quit`, `/move`, `/spawn`, `/new`, chats: `/rename`) | ✅ | ⚠️ | ctrl-side (src/main/slash.ts) · opencode: in the TUI (bridge plugin) and in chats · fx: chats only; fx's terminal has no plugin API, so there `/new` and `/quit` stay fx's own |
 | `ctrl` CLI: list, file, archive, focus, rename, reference, read | ✅ | ✅ | [CLI.md](CLI.md) |
 | `ctrl` CLI: `self` | ✅ | ✅ | opencode: `OPENCODE_SESSION_ID` · fx: `CTRL_TERM_ID`, only in fx processes ctrl runs |
 | `ctrl session new` | ✅ | ⚠️ | fx creates a session at its first prompt: with `--prompt` (passed as an argument) the id comes in a second or two, without it the reply is `pending` until you type |

@@ -93,6 +93,8 @@ type Deps = {
     title(sessionID: string): string | undefined
     /** The `/` commands its composer offers; sending one runs it */
     commands(sessionID: string): ChatCommand[]
+    /** Runs a message that is one of its `/` commands (null: it isn't one): what the phone opens next */
+    command(sessionID: string, text: string, attachments: ChatAttachment[], via: "phone"): Promise<{ open?: string; left?: boolean } | null>
   }
   /** Why a session can't be opened from the phone, if it can't */
   cantOpen(sessionID: string): string | null
@@ -396,7 +398,10 @@ export class RemoteServer {
       } else if (msg.t === "chat-send" && typeof msg.text === "string") {
         const images = cleanImages(msg.images)
         if (!msg.text.trim() && !images.length) return
-        await this.deps.chat.send(id, msg.text, images)
+        const ran = await this.deps.chat.command(id, msg.text, images, "phone")
+        if (ran?.open) this.send(viewer, { t: "created", id: ran.open })
+        else if (ran?.left) this.send(viewer, { t: "left" })
+        if (!ran) await this.deps.chat.send(id, msg.text, images)
         this.sessionEvent(id)
       } else if (msg.t === "chat-stop") {
         await this.deps.chat.stop(id)

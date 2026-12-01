@@ -12,8 +12,12 @@ export type ModelRef = { providerID: string; id: string; variant?: string }
  */
 export type ChatAttachment = { uri: string; label?: string }
 
-/** A `/` command the chat composer offers (HarnessChat.commands): `/name`, run instead of sent as a message */
-export type ChatCommand = { name: string; description: string }
+/**
+ * A `/` command the chat composer offers (HarnessChat.commands, or ctrl's own: src/main/slash.ts): `/name`, run
+ * instead of sent as a message. `args`: what it takes after its name; `required` ones go in the box to type them
+ * instead of running right away.
+ */
+export type ChatCommand = { name: string; description: string; args?: { hint: string; required?: boolean } }
 
 /** The coding agent behind a session. Sessions of both kinds live side by side, even in one space. */
 export type Harness = "opencode" | "fx"
