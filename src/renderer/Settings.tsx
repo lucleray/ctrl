@@ -52,8 +52,8 @@ const APPEARANCES: { value: Appearance; label: string }[] = [
 ]
 
 const SESSION_VIEWS: { value: SessionView; label: string; hint: string }[] = [
-  { value: "terminal", label: "Terminal", hint: "Each agent in its own terminal interface, as if you ran it yourself" },
   { value: "chat", label: "Unified", hint: "Every agent in the same chat, like on your phone: messages, tools and a composer" },
+  { value: "terminal", label: "Terminal", hint: "Each agent in its own terminal interface, as if you ran it yourself" },
 ]
 
 

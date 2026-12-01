@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   companion: false,
   remoteControl: false,
-  sessionView: "terminal",
+  sessionView: "chat",
   worktreeRoot: null,
   worktreePoolAuto: true,
   worktreeCleanup: true,

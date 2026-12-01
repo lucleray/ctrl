@@ -609,7 +609,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     sounds: true,
     soundsWhenFocused: false,
     remoteControl: false,
-    sessionView: "terminal",
+    sessionView: "chat",
     worktreeRoot: null,
     worktreePoolAuto: true,
     worktreeCleanup: true,

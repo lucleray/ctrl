@@ -228,7 +228,7 @@ where it lives.
 
 ## Chat view (experimental)
 
-- Settings → Appearance → Chat UI: Terminal (default) or Unified. Unified shows the opencode session on
+- Settings → Appearance → Chat UI: Unified (default) or Terminal. Unified shows the opencode session on
   screen as a chat, like remote control's phone view, with the same reads (`src/main/remote-chat.ts`): your
   messages, the assistant's markdown, what it thought and its tool calls (`src/renderer/ChatView.tsx`)
 - fx sessions as a chat (fx ≥ 0.0.17): with the setting on Unified, a new fx session (⌘N, ⌘T, the space menu,
@@ -317,7 +317,7 @@ where it lives.
 - Search box above the list (focused on open, ⌘F): shows the matching rows of every section, matches highlighted,
   sections without matches dimmed in the list. Enter or a section title opens that section, Esc clears
   (`filterRows()` in `src/renderer/Settings.tsx`)
-- Appearance: dark mode (system / light / dark), Chat UI (Terminal or Unified, each with a small sketch and a
+- Appearance: dark mode (system / light / dark), Chat UI (Unified or Terminal, each with a small sketch and a
   tooltip), text size for every session (the terminals' font size, the chat view's scale), and a live preview
   under them: a made-up session drawn with the current settings, the chat one with the real chat components
   (`src/renderer/AppearancePreview.tsx`). No harness-specific setting: the TUI keeps its own config's theme
