@@ -388,7 +388,8 @@ where it lives.
   none; the companion's opencode chats still start with no space, since nothing is created until you send), default model per harness (toggle, searchable
   model menu with variants and favorites) (`src/renderer/ModelPicker.tsx`)
 - ctrl instructions (on by default, Show text): an invisible instruction entry (`ctrl.cli`) on opencode sessions
-  telling the agent it runs in ctrl and how to look around with the `ctrl` CLI. Added at creation and synced on
+  telling the agent it runs in ctrl, how to look around with the `ctrl` CLI, and how to show you an image or
+  video (`![alt](path-or-url)` in its reply). Added at creation and synced on
   the session on screen, so older and TUI-started sessions get it when opened; spaces can override
   (`src/shared/ctrl-instructions.ts`, `syncCtrlInstructions()` in `src/main/opencode.ts`). fx (0.0.17+): new
   sessions start in an agent profile (`fx --profile`) whose prompt holds the space's instructions and the ctrl

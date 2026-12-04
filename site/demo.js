@@ -931,7 +931,7 @@ function settings() {
     ? sections.filter(hasMatch).map((sec) => `<div class="ssec-h" data-a="settings-sec" data-v="${sec}">${sec}</div>${rowsOf(sec)}`).join('') || '<div class="pal-empty">No settings match</div>'
     : `<h4>${S.settings}</h4>${rowsOf(S.settings)}${
         S.settings === 'Agents' && S.showInstr
-          ? '<pre class="instr">You are running inside ctrl, an app that groups coding-agent sessions into spaces.\n`ctrl session get self`: this session\n`ctrl space get self`: the space it’s in\n`ctrl worktree up &lt;repo&gt;`: a ready git worktree\n…</pre>'
+          ? '<pre class="instr">You are running inside ctrl, an app that groups coding-agent sessions into spaces.\n`ctrl session get self`: this session\n`ctrl space get self`: the space it’s in\n`ctrl worktree up &lt;repo&gt;`: a ready git worktree\n…\nTo show an image or video: `![alt](/path.png)`</pre>'
           : ''
       }`
   const red = (sec) => (sec === 'Tools' && Object.values(S.tools).some((v) => v !== 'ok')) || (sec === 'About' && S.update === 'found')
