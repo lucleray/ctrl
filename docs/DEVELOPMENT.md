@@ -65,6 +65,8 @@ npm run preview -- --name <label>  # label other than the branch (also names its
   `opencode/big-pickle` model unless you pass `--auth`, which copies your `auth.json` and default model in.
 - Why not a copy of your real state: a preview used to reopen your current session in its own TUI, and the
   agent in it then sent its `ctrl` commands (like `session new`) to the preview, whose changes were lost.
+- `node scripts/demo/question.mjs <sandbox> <session id> [--short]` asks a demo question form (every field
+  type) in a preview's session, to look at the question UI without waiting for an agent to ask one.
 - Each label gets its own folder, CLI socket (`ctrl-preview/<label>/ctrl.sock`) and phone port (7340 and up,
   the same one every time), so previews never step on each other or on the installed app. The label shows
   next to "ctrl" in the sidebar and on the phone.

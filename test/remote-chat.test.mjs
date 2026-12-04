@@ -92,6 +92,31 @@ describe("chatPage", () => {
     assert.equal(parts[5].detail, "x".repeat(200))
   })
 
+  test("a question: hidden while it waits, then each question with its answer", async () => {
+    const questions = [
+      { header: "Backoff", question: "How should retries back off?", options: [{ label: "Exponential" }] },
+      { header: "Events", question: "Which events?", multiple: true, options: [] },
+    ]
+    const answers = { metadata: { answers: [["Exponential"], ["Failing", "Disabled"]] } }
+    const msg = (...content) => [{ id: "q", type: "assistant", time: t(1, 2), content: [{ type: "text", text: "Asking" }, ...content] }]
+    const parts = async (...content) => (await chatPage(fakeClient(msg(...content)), "ses_a")).items[0].parts
+
+    assert.deepEqual((await parts(tool("question", { questions }, "running"))).map((p) => p.type), ["text"])
+    assert.deepEqual((await parts(tool("question", { questions }, "completed", answers)))[1], {
+      type: "question",
+      status: "answered",
+      title: "2 questions",
+      rows: [
+        { question: "How should retries back off?", answer: "Exponential" },
+        { question: "Which events?", answer: "Failing, Disabled" },
+      ],
+    })
+    const dismissed = (await parts(tool("question", { questions: [questions[0]] }, "error")))[1]
+    assert.equal(dismissed.status, "dismissed")
+    assert.equal(dismissed.title, "Backoff")
+    assert.equal(dismissed.rows[0].answer, null)
+  })
+
   test("a short first page has no cursor; a cursor asks for the page before it", async () => {
     const client = fakeClient(MESSAGES, { next: "c1" })
     assert.equal((await chatPage(client, "ses_a")).cursor, null)

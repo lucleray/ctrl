@@ -203,10 +203,16 @@ where it lives.
   (`src/main/remote-chat.ts`)
 - An archived session's chat shows "This session is archived" with an Unarchive button in place of the
   composer, like the desktop's banner
-- Questions the agent asks are answered in the chat, one at a time like the TUI ("1 of 3"): tap an option
-  (it moves on to the next question), tick several for multi-select, or type your own answer when the question
-  allows it; Back / Next / Skip, then a Review step (tap an answer to change it) with Submit. Dismiss cancels
-  it. A half-answered question survives live updates
+- Questions the agent asks are answered in the chat, one at a time like the TUI, in a card with the form's
+  title and step dots (answered ones filled, tap one to go back to it): tap an option (radio dot; it slides on
+  to the next question), tick several for multi-select (checkboxes), or type your own answer in a box that
+  grows (Return goes on) when the question allows it; Back / Next / Skip, then "Review your answers" (question
+  over answer, Edit, missing required ones in red) with Submit. Titles, descriptions and options render
+  markdown. Submit shows a spinner. ✕ asks "Dismiss this question?" (Keep / Dismiss). A half-answered question
+  survives live updates (`src/shared/form.ts`)
+- Once answered (or dismissed), the question stays in the conversation where it was asked, as a frozen card:
+  each question with its answer, "Answered" or "Dismissed", on the phone and the desktop (from opencode's
+  `question` tool call, `questionPart` in `src/main/remote-chat.ts`)
 - While a permission or question waits, the composer is locked ("Answer the question above"): the agent is
   blocked on it, so a message would only wait behind it
 
@@ -288,9 +294,15 @@ where it lives.
 - Newest 40 messages, then Load earlier; live updates while a turn streams (`src/main/desktop-chat.ts`, at most
   every 300ms). Only messages that changed are sent to the view and re-rendered, markdown is rendered once per
   text, and the composer is its own component, so typing doesn't re-render the conversation
-- Permissions (Allow / Always / Deny) and questions (one at a time, Review, Submit) show above the composer.
-  While one waits, the composer is locked ("Answer the question above" / "Allow or deny the request above"): the
-  agent is blocked on it, so a message would only wait behind it. A draft typed before stays.
+- Permissions (Allow / Always / Deny) and questions show above the composer. Questions: the same card as the
+  phone (step dots, radio / checkbox marks, markdown, review table, frozen in the chat once answered),
+  keyboard first: the picked option (else the first) takes focus unless you're typing in the composer; ↑/↓
+  move, space picks (ticks for multi-select) and stays, ↵ picks and goes on, ←/→ the previous / next question
+  (→ skips one that isn't required; ← from the review goes back into the form), 1-9 pick an option (its key
+  shows on the right) and the next number focuses the "own answer" box, ⌘↵ goes on from anywhere, Shift+↵ is
+  a new line, esc leaves the box, else asks "Dismiss this question?" (↵ dismisses, esc keeps it)
+- While a permission or question waits, the composer is locked ("Answer the question above" / "Allow or deny
+  the request above"): the agent is blocked on it, so a message would only wait behind it. A draft typed before stays
   Archived sessions hide the composer behind the archived banner
 - Dropping a session or a resource row on it pastes the reference into the composer. A session goes in as an
   `@Title` token (sent as the full `@session[Title](id)` mention) and shows as a chip in the sent message

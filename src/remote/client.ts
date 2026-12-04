@@ -1,8 +1,9 @@
 import "./style.css"
 import MarkdownIt from "markdown-it"
-import type { ChatPending, FormAnswer, FormField, RemoteSearchHit, RemoteSnapshot } from "../main/remote"
-import type { ChatItem } from "../main/remote-chat"
+import type { ChatPending, FormAnswer, RemoteSearchHit, RemoteSnapshot } from "../main/remote"
+import type { ChatItem, ChatPart } from "../main/remote-chat"
 import { lockedPlaceholder } from "../shared/asks"
+import { answerLabel, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
 import { highlightCode } from "../shared/highlight"
 import type { ChatCommand } from "../shared/types"
 
@@ -943,6 +944,7 @@ function itemEl(i: ChatItem) {
       return el
     }
     if (p.type === "reasoning") return h("div", { className: "thinking" }, "Thought")
+    if (p.type === "question") return answeredQuestionEl(p)
     return h(
       "div",
       { className: `tool ${p.status}` },
@@ -1076,17 +1078,37 @@ function permissionEl(p: Extract<ChatPending, { kind: "permission" }>) {
   )
 }
 
-/** A field shows when it isn't hidden and its `when` conditions hold for the answers so far. */
-const fieldShown = (f: FormField, answers: FormAnswer) =>
-  !f.hidden && (f.when ?? []).every((w) => (answers[w.key] === w.value) === (w.op === "eq"))
+const inlineMd = (el: HTMLElement, text: string) => {
+  el.innerHTML = md.renderInline(text)
+  return el
+}
 
-const hasValue = (v: FormAnswer[string] | undefined) => v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)
-
-const answerLabel = (f: FormField, v: FormAnswer[string] | undefined) => {
-  if (!hasValue(v)) return "—"
-  const label = (x: string | number | boolean) =>
-    typeof x === "boolean" ? (x ? "Yes" : "No") : (f.options?.find((o) => o.value === x)?.label ?? String(x))
-  return Array.isArray(v) ? v.map(label).join(", ") : label(v!)
+/** A question the agent asked, once it's over: the form's review, frozen in the conversation. */
+function answeredQuestionEl(p: Extract<ChatPart, { type: "question" }>) {
+  const dismissed = p.status === "dismissed"
+  return h(
+    "div",
+    { className: `ask question frozen${dismissed ? " dismissed" : ""}` },
+    h(
+      "div",
+      { className: "q-top" },
+      h("span", { className: "q-badge" }, "?"),
+      h("span", { className: "q-title" }, p.title),
+      h("span", { className: "q-state" }, dismissed ? "✕ Dismissed" : "✓ Answered"),
+    ),
+    h(
+      "div",
+      { className: "q-review" },
+      ...p.rows.map((r) =>
+        h(
+          "div",
+          { className: "q-review-row" },
+          inlineMd(h("span", { className: "q-review-q" }), r.question),
+          h("span", { className: `q-review-a${r.answer ? "" : " unset"}` }, r.answer ?? (dismissed ? "—" : "Skipped")),
+        ),
+      ),
+    ),
+  )
 }
 
 /**
@@ -1094,141 +1116,230 @@ const answerLabel = (f: FormField, v: FormAnswer[string] | undefined) => {
  * own answer, then Next. Several questions end on a review step (tap one to change it) with Submit.
  */
 function questionEl(p: Extract<ChatPending, { kind: "question" }>) {
-  const answers: FormAnswer = {}
+  const answers = initialAnswers(p.fields)
   /** Typed answers, kept apart from picked options so going back shows both */
   const own: Record<string, string> = {}
-  for (const f of p.fields) {
-    const d = f.default
-    if (typeof d === "string" || typeof d === "number" || typeof d === "boolean") answers[f.key] = d
-    else if (Array.isArray(d)) answers[f.key] = d.filter((x): x is string => typeof x === "string")
-  }
   let step = 0
+  /** Furthest step seen: the dots jump back to any of them */
+  let reached = 0
+  let dir: "fwd" | "back" | "" = ""
+  let sent = false
+  /** Asking "Dismiss this question?" before throwing the answers away */
+  let confirming = false
   const el = h("div", { className: "ask question" })
   const steps = () => p.fields.filter((f) => fieldShown(f, answers))
   const multiStep = () => steps().length > 1
 
-  const finish = () => {
-    const answer: FormAnswer = {}
-    for (const f of steps()) if (hasValue(answers[f.key])) answer[f.key] = answers[f.key]
-    el.classList.add("sent")
-    send({ t: "chat-answer", formID: p.id, answer })
-  }
-  const go = (n: number) => {
-    step = n
+  const answer = (value: FormAnswer | null) => {
+    sent = true
+    confirming = false
+    send({ t: "chat-answer", formID: p.id, answer: value })
     draw()
   }
-  const next = () => (step < steps().length - 1 || multiStep() ? go(step + 1) : finish())
+  const finish = () => {
+    const value: FormAnswer = {}
+    for (const f of steps()) if (hasValue(answers[f.key])) value[f.key] = answers[f.key]
+    answer(value)
+  }
+  const go = (n: number) => {
+    dir = n < step ? "back" : "fwd"
+    step = n
+    reached = Math.max(reached, n)
+    draw()
+  }
+  const next = () => (step < steps().length - 1 || (multiStep() && step < steps().length) ? go(step + 1) : finish())
 
   function draw() {
+    el.classList.toggle("sent", sent)
     const list = steps()
     const review = multiStep() && step >= list.length
+    const f = review ? undefined : list[Math.min(step, list.length - 1)]
+    const heading = review ? "Review your answers" : f!.title || p.title
+    const label = multiStep() ? p.title : heading !== p.title ? p.title : "Question"
     const top = h(
       "div",
       { className: "q-top" },
-      h("span", { className: "q-progress" }, review ? "Review" : multiStep() ? `${step + 1} of ${list.length}` : "Question"),
-      h("button", { className: "q-dismiss", onclick: () => send({ t: "chat-answer", formID: p.id, answer: null }) }, "Dismiss"),
+      h("span", { className: "q-badge" }, "?"),
+      h("span", { className: "q-title" }, label),
+      ...(multiStep()
+        ? [
+            h(
+              "span",
+              { className: "q-dots" },
+              ...list.map((s, i) =>
+                h("button", {
+                  className: `q-dot${i === step ? " current" : ""}${hasValue(answers[s.key]) ? " done" : ""}`,
+                  disabled: i > reached,
+                  ariaLabel: s.title || s.key,
+                  onclick: () => go(i),
+                }),
+              ),
+            ),
+          ]
+        : []),
+      h(
+        "button",
+        {
+          className: "q-dismiss",
+          ariaLabel: "Dismiss",
+          onclick: () => {
+            confirming = true
+            dir = ""
+            draw()
+          },
+        },
+        "✕",
+      ),
     )
+    const body = h("div", { className: `q-body ${dir}` }, inlineMd(h("div", { className: "q-heading" }), heading))
+    const sendLabel = () => (sent ? [h("span", { className: "q-spinner" }), "Sending"] : ["Submit"])
+    /** The buttons, or "Dismiss this question?" in their place after ✕ */
+    const actions = (...buttons: HTMLElement[]) =>
+      confirming
+        ? h(
+            "div",
+            { className: "q-confirm" },
+            h("div", { className: "q-confirm-text" }, "Dismiss this question? The agent won't get an answer."),
+            h(
+              "div",
+              { className: "ask-actions" },
+              h("button", { className: "ask-btn", onclick: () => ((confirming = false), draw()) }, "Keep"),
+              h("button", { className: "ask-btn danger", onclick: () => answer(null) }, "Dismiss"),
+            ),
+          )
+        : h("div", { className: "ask-actions" }, ...buttons)
+
     if (review) {
-      el.replaceChildren(
-        top,
-        h("div", { className: "q-heading" }, p.title),
-        ...list.map((f, i) =>
-          h(
-            "button",
-            { className: "q-review", onclick: () => go(i) },
-            h("span", { className: "q-desc" }, f.title || f.key),
-            h("span", { className: "q-label" }, answerLabel(f, answers[f.key])),
-          ),
-        ),
+      body.append(
         h(
           "div",
-          { className: "ask-actions" },
-          h("button", { className: "ask-btn", onclick: () => go(list.length - 1) }, "Back"),
-          h(
-            "button",
-            { className: "ask-btn primary", disabled: list.some((f) => f.required && f.type !== "external" && !hasValue(answers[f.key])), onclick: finish },
-            "Submit",
-          ),
+          { className: "q-review" },
+          ...list.map((s, i) => {
+            const a = answerLabel(s, answers[s.key])
+            const lacking = missing(s, answers)
+            return h(
+              "button",
+              { className: `q-review-row${lacking ? " missing" : ""}`, onclick: () => go(i) },
+              inlineMd(h("span", { className: "q-review-q" }), s.title || s.key),
+              h("span", { className: `q-review-a${a ? "" : " unset"}` }, a ?? (lacking ? "Required" : "Skipped")),
+              h("span", { className: "q-review-edit" }, "Edit"),
+            )
+          }),
         ),
       )
+      el.replaceChildren(
+        top,
+        body,
+        actions(
+          h("button", { className: "ask-btn", onclick: () => go(list.length - 1) }, "Back"),
+          h("button", { className: "ask-btn primary", disabled: sent || list.some((s) => missing(s, answers)), onclick: finish }, ...sendLabel()),
+        ),
+      )
+      if (confirming) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight))
       return
     }
-    const f = list[Math.min(step, list.length - 1)]
-    const picks = f.type === "multiselect" ? (f.options ?? []) : f.type === "boolean" ? [{ value: true, label: "Yes" }, { value: false, label: "No" }] : (f.options ?? [])
-    const multi = f.type === "multiselect"
-    const ownAllowed = f.type !== "boolean" && f.type !== "external" && (!picks.length || f.custom === true)
+
+    const field = f!
+    const picks = formPicks(field)
+    const multi = field.type === "multiselect"
+    const ownAllowed = canType(field, picks)
     const last = step >= list.length - 1 && !multiStep()
-    const nextBtn = h("button", { className: "ask-btn primary", onclick: next }, last ? "Submit" : "Next") as HTMLButtonElement
+    const nextBtn = h("button", { className: "ask-btn primary", onclick: next }) as HTMLButtonElement
     const syncNext = () => {
-      const empty = !hasValue(answers[f.key])
-      nextBtn.disabled = !!f.required && f.type !== "external" && empty
-      if (!last) nextBtn.textContent = empty && !f.required ? "Skip" : "Next"
+      const empty = !hasValue(answers[field.key])
+      nextBtn.disabled = sent || missing(field, answers)
+      nextBtn.replaceChildren(...(last ? sendLabel() : [empty && !field.required ? "Skip" : "Next"]))
     }
     const options = picks.map((o) => {
-      const cur = answers[f.key]
+      const cur = answers[field.key]
       const on = multi ? Array.isArray(cur) && cur.includes(o.value as string) : cur === o.value
+      const col = h("span", { className: "q-text-col" }, inlineMd(h("span", { className: "q-label" }), o.label))
+      if (o.description) col.append(inlineMd(h("span", { className: "q-desc" }), o.description))
       return h(
         "button",
         {
-          className: `q-option${on ? " on" : ""}${multi ? " multi" : ""}`,
-          onclick: () => {
+          className: `q-option${on ? " on" : ""}`,
+          role: multi ? "checkbox" : "radio",
+          ariaChecked: String(on),
+          onclick: (e: MouseEvent) => {
+            // A link in the option opens; it doesn't pick.
+            if ((e.target as HTMLElement).closest("a")) return
             if (multi) {
-              const list = Array.isArray(cur) ? cur : []
-              answers[f.key] = on ? list.filter((x) => x !== o.value) : [...list, o.value as string]
+              const prev = Array.isArray(cur) ? cur : []
+              answers[field.key] = on ? prev.filter((x) => x !== o.value) : [...prev, o.value as string]
+              dir = ""
               draw()
               return
             }
-            answers[f.key] = o.value
-            own[f.key] = ""
+            answers[field.key] = o.value
+            own[field.key] = ""
+            dir = ""
             draw()
             // One pick answers it: on to the next question, like the TUI.
-            if (!last) setTimeout(next, 150)
+            if (!last) setTimeout(next, 180)
           },
         },
-        h("span", { className: "q-label" }, o.label),
-        ...("description" in o && o.description ? [h("span", { className: "q-desc" }, o.description)] : []),
+        h("span", { className: "q-mark" }),
+        col,
       )
     })
-    const numeric = f.type === "number" || f.type === "integer"
-    const input = ownAllowed
-      ? (h("input", {
-          className: "q-input",
-          type: numeric ? "number" : "text",
-          placeholder: f.placeholder ?? (picks.length ? "Type your own answer…" : "Your answer"),
-          value: own[f.key] ?? (!picks.length && answers[f.key] !== undefined ? String(answers[f.key]) : ""),
-          inputMode: f.type === "integer" ? "numeric" : f.type === "number" ? "decimal" : undefined,
-          enterKeyHint: last ? "send" : "next",
-        }) as HTMLInputElement)
-      : null
+    const numeric = field.type === "number" || field.type === "integer"
+    const value = own[field.key] ?? (!picks.length && answers[field.key] !== undefined ? String(answers[field.key]) : "")
+    const placeholder = field.placeholder ?? (picks.length ? "Type your own answer…" : "Your answer")
+    // A number gets the number pad; text gets a box that grows with what's typed.
+    const input = !ownAllowed
+      ? null
+      : numeric
+        ? (h("input", {
+            className: "q-input",
+            type: "number",
+            placeholder,
+            value,
+            inputMode: field.type === "integer" ? "numeric" : "decimal",
+            enterKeyHint: last ? "send" : "next",
+          }) as HTMLInputElement)
+        : (h("textarea", { className: "q-input", rows: 1, placeholder, value, enterKeyHint: last ? "send" : "next" }) as HTMLTextAreaElement)
+    const fit = () => {
+      if (!(input instanceof HTMLTextAreaElement)) return
+      input.style.height = "auto"
+      input.style.height = `${input.scrollHeight + 2}px`
+    }
     input?.addEventListener("input", () => {
       const v = input.value
-      own[f.key] = v
-      if (numeric) answers[f.key] = v === "" ? "" : Number(v)
+      own[field.key] = v
+      if (numeric) answers[field.key] = v === "" ? "" : Number(v)
       else if (multi) {
-        const picked = (Array.isArray(answers[f.key]) ? (answers[f.key] as string[]) : []).filter((x) => f.options?.some((o) => o.value === x))
-        answers[f.key] = v.trim() ? [...picked, v.trim()] : picked
-      } else answers[f.key] = v
+        const picked = (Array.isArray(answers[field.key]) ? (answers[field.key] as string[]) : []).filter((x) => field.options?.some((o) => o.value === x))
+        answers[field.key] = v.trim() ? [...picked, v.trim()] : picked
+      } else answers[field.key] = v
       // Typing your own answer replaces a picked option.
       if (!multi) for (const b of el.querySelectorAll(".q-option.on")) b.classList.remove("on")
+      fit()
       syncNext()
     })
-    input?.addEventListener("keydown", (e) => e.key === "Enter" && !nextBtn.disabled && next())
+    // Return goes on (the key says Next or Send); Shift+Return on a hardware keyboard is a new line.
+    input?.addEventListener("keydown", (e) => {
+      const k = e as KeyboardEvent
+      if (k.key === "Enter" && !k.shiftKey && !k.isComposing) {
+        k.preventDefault()
+        if (!nextBtn.disabled) next()
+      }
+    })
+    if (field.description) body.append(h("div", { className: "q-help", innerHTML: md.render(field.description) }))
+    if (multi) body.append(h("div", { className: "q-help" }, "Pick any"))
+    if (picks.length) body.append(h("div", { className: `q-options${multi ? " multi" : ""}` }, ...options))
+    if (field.type === "external" && field.url) body.append(h("a", { className: "ask-btn q-link", href: field.url, target: "_blank", rel: "noreferrer" }, "Open link"))
+    if (input) body.append(input)
     el.replaceChildren(
       top,
-      h("div", { className: "q-heading" }, f.title || p.title),
-      ...(f.description ? [h("div", { className: "q-desc q-help" }, f.description)] : []),
-      ...(multi ? [h("div", { className: "q-desc q-help" }, "Pick any")] : []),
-      ...(picks.length ? [h("div", { className: "q-options" }, ...options)] : []),
-      ...(f.type === "external" && f.url ? [h("a", { className: "ask-btn q-link", href: f.url, target: "_blank", rel: "noreferrer" }, "Open link")] : []),
-      ...(input ? [input] : []),
-      h(
-        "div",
-        { className: "ask-actions" },
-        ...(step > 0 ? [h("button", { className: "ask-btn", onclick: () => go(step - 1) }, "Back")] : []),
-        nextBtn,
-      ),
+      body,
+      actions(...(step > 0 ? [h("button", { className: "ask-btn", onclick: () => go(step - 1) }, "Back")] : []), nextBtn),
     )
     syncNext()
+    requestAnimationFrame(() => {
+      fit()
+      if (confirming) el.scrollTop = el.scrollHeight
+    })
   }
   draw()
   return el

@@ -3723,15 +3723,53 @@ body.resizing .terminal-pane.active {
   margin-top: 8px;
 }
 
+/* question forms: one question at a time, keyboard first */
+
 .chat-ask.question {
-  background: rgba(59, 130, 246, 0.1);
-  max-height: 50vh;
+  padding: 10px 12px 10px;
+  background: color-mix(in srgb, var(--accent) 4%, var(--card-bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px -8px color-mix(in srgb, var(--accent) 30%, transparent);
+  max-height: 55vh;
   overflow-y: auto;
+  outline: none;
+  animation: q-in 0.22s ease-out;
 }
 
 .chat-ask.question.sent {
-  opacity: 0.5;
   pointer-events: none;
+}
+
+.chat-ask.question.sent .chat-q-body {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+@keyframes q-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes q-fwd {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes q-back {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes q-pop {
+  50% {
+    transform: scale(1.18);
+  }
 }
 
 .chat-asks > [hidden] {
@@ -3772,21 +3810,86 @@ body.resizing .terminal-pane.active {
 .chat-q-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
-.chat-q-progress {
-  font-size: 11px;
-  font-weight: 600;
+.chat-q-badge {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.chat-q-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-q-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-q-dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  transition:
+    width 0.2s ease,
+    background 0.2s;
+}
+
+.chat-q-dot.done {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.chat-q-dot.current {
+  width: 16px;
+  background: var(--accent);
+}
+
+.chat-q-dot:not(:disabled):hover {
+  background: var(--accent);
+}
+
+.chat-q-dot:disabled {
+  cursor: default;
 }
 
 .chat-q-dismiss {
-  font-size: 12px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -3px -5px -3px 0;
+  border-radius: 6px;
   color: var(--muted);
+}
+
+.chat-q-dismiss:hover {
+  background: var(--hover-strong);
+  color: var(--text);
+}
+
+.chat-q-dismiss .icon {
+  width: 13px;
+  height: 13px;
 }
 
 .chat-q-error {
@@ -3796,20 +3899,51 @@ body.resizing .terminal-pane.active {
   overflow-wrap: anywhere;
 }
 
+.chat-q-body.fwd {
+  animation: q-fwd 0.18s ease-out;
+}
+
+.chat-q-body.back {
+  animation: q-back 0.18s ease-out;
+}
+
 .chat-q-heading {
+  font-size: 14px;
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   overflow-wrap: anywhere;
+}
+
+.chat-q-heading code,
+.chat-q-help code,
+.chat-q-label code,
+.chat-q-desc code,
+.chat-q-review-q code {
+  font: 0.92em ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 0.5px 4px;
+  border-radius: 4px;
+  background: var(--chat-code-bg, var(--hover-strong));
 }
 
 .chat-q-desc {
   display: block;
+  margin-top: 1px;
   font-size: 12px;
   color: var(--muted);
 }
 
 .chat-q-help {
-  margin: -4px 0 8px;
+  margin: 0 0 9px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.chat-q-help.chat-md p {
+  margin: 0 0 4px;
+}
+
+.chat-q-help.chat-md p:last-child {
+  margin: 0;
 }
 
 .chat-q-options {
@@ -3818,46 +3952,318 @@ body.resizing .terminal-pane.active {
   gap: 5px;
 }
 
-.chat-q-option,
-.chat-q-review {
-  display: block;
+.chat-q-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   width: 100%;
-  padding: 7px 10px;
-  border-radius: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--input-bg);
   text-align: left;
+  outline: none;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
 }
 
-.chat-q-review {
-  margin-bottom: 5px;
+.chat-q-option:hover {
+  background: color-mix(in srgb, var(--text) 3%, var(--input-bg));
 }
 
-.chat-q-option:hover,
-.chat-q-review:hover {
-  background: var(--hover-strong);
+.chat-q-option:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .chat-q-option.on {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--input-bg));
+  background: color-mix(in srgb, var(--accent) 10%, var(--input-bg));
+}
+
+/* the radio dot (single pick) or checkbox (multi) in front of each option */
+.chat-q-mark {
+  position: relative;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent);
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+
+.chat-q-options.multi .chat-q-mark {
+  border-radius: 5px;
+}
+
+.chat-q-option.on .chat-q-mark {
+  border-color: var(--accent);
+  animation: q-pop 0.22s ease-out;
+}
+
+.chat-q-option.on .chat-q-mark::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.chat-q-options.multi .chat-q-option.on .chat-q-mark {
+  background: var(--accent);
+}
+
+.chat-q-options.multi .chat-q-option.on .chat-q-mark::after {
+  inset: 1px 4px 3px;
+  border-radius: 0;
+  background: none;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.chat-q-text-col {
+  flex: 1;
+  min-width: 0;
 }
 
 .chat-q-label {
   display: block;
   font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.chat-q-key {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  font: 500 10.5px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  text-align: center;
+  opacity: 0.8;
+}
+
+.chat-q-option.on .chat-q-key {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  color: var(--accent);
 }
 
 .chat-q-input {
+  display: block;
   width: 100%;
   margin-top: 6px;
   padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--input-bg);
   color: inherit;
   font: inherit;
+  line-height: 1.45;
   outline: none;
+  resize: none;
+  max-height: 180px;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+/* the typed answer, with its number key on the right like the options' */
+.chat-q-own {
+  position: relative;
+  margin-top: 6px;
+}
+
+.chat-q-own .chat-q-input {
+  margin-top: 0;
+}
+
+.chat-q-own.keyed .chat-q-input {
+  padding-right: 40px;
+}
+
+.chat-q-own .chat-q-key {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  pointer-events: none;
+}
+
+.chat-q-own:focus-within .chat-q-key {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  color: var(--accent);
+}
+
+.chat-q-input:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.chat-q-input::placeholder {
+  color: var(--placeholder);
+}
+
+/* review: question → answer, click a row to change it */
+.chat-q-review {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--input-bg);
+  overflow: hidden;
+}
+
+.chat-q-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+  outline: none;
+}
+
+.chat-q-review-row + .chat-q-review-row {
+  border-top: 1px solid var(--border);
+}
+
+.chat-q-review-row:hover,
+.chat-q-review-row:focus-visible {
+  background: var(--hover-strong);
+}
+
+.chat-q-review-q {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.chat-q-review-a {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.chat-q-review-a.unset {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.chat-q-review-row.missing .chat-q-review-a {
+  color: #ef4444;
+  font-weight: 500;
+}
+
+.chat-q-review-row .icon {
+  flex-shrink: 0;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.chat-q-review-row:hover .icon,
+.chat-q-review-row:focus-visible .icon {
+  opacity: 1;
+}
+
+.chat-q-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chat-q-foot .chat-ask-actions {
+  margin: 0 0 0 auto;
+}
+
+.chat-ask.question .btn {
+  padding: 5px 12px;
+}
+
+.chat-ask.question .btn.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-q-spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+
+/* "Dismiss this question?" in place of the buttons, after esc or ✕ */
+.chat-q-confirm {
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-q-confirm-text {
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+/* an answered question, frozen in the conversation */
+.chat-ask.question.frozen {
+  margin: 4px 0 10px;
+  max-height: none;
+  overflow: visible;
+  box-shadow: none;
+  animation: none;
+  background: color-mix(in srgb, var(--accent) 3%, var(--card-bg));
+  border-color: var(--border);
+}
+
+.chat-ask.question.frozen .chat-q-review-row {
+  cursor: default;
+}
+
+.chat-ask.question.frozen .chat-q-review-row:hover {
+  background: none;
+}
+
+.chat-ask.question.frozen.dismissed {
+  background: transparent;
+}
+
+.chat-ask.question.frozen.dismissed .chat-q-badge {
+  background: var(--muted);
+}
+
+.chat-q-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #1f9d55;
+}
+
+.chat-q-state .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.chat-ask.question.dismissed .chat-q-state {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-ask.question,
+  .chat-q-body,
+  .chat-q-mark {
+    animation: none !important;
+  }
 }
 
 /* ---------- tools (MCP servers, CLI checks) ---------- */
