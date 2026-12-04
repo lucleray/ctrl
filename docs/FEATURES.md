@@ -211,8 +211,11 @@ where it lives.
   markdown. Submit shows a spinner. ✕ asks "Dismiss this question?" (Keep / Dismiss). A half-answered question
   survives live updates (`src/shared/form.ts`)
 - Once answered (or dismissed), the question stays in the conversation where it was asked, as a frozen card:
-  each question with its answer, "Answered" or "Dismissed", on the phone and the desktop (from opencode's
-  `question` tool call, `questionPart` in `src/main/remote-chat.ts`)
+  each question with its answer, "Answered" or "Dismissed", on the phone and the desktop. The same card
+  whichever way it was asked: the agent's `question` tool (read back from its tool call), or a form posted on
+  its own (`orch ask`, `POST /api/session/<id>/form`), which opencode forgets once settled, so ctrl keeps it
+  (the newest 50 per session, in state.json) and puts it back at the time it was asked. Both go through
+  `frozenQuestion` in `src/main/questions.ts`
 - While a permission or question waits, the composer is locked ("Answer the question above"): the agent is
   blocked on it, so a message would only wait behind it
 

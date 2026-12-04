@@ -1,5 +1,6 @@
 import type { OpenCode } from "@opencode/client"
 import type { MediaInfo } from "../shared/media"
+import { askedItems, frozenQuestion, toolQuestion, type AskedForm } from "./questions"
 
 type Client = ReturnType<typeof OpenCode.make>
 
@@ -46,7 +47,7 @@ export type ChatPart =
       command?: string
       detail?: string
     }
-  /** A question the agent asked (its `question` tool), once answered or dismissed: drawn frozen, like the form's review */
+  /** A question the agent asked, once answered or dismissed: drawn frozen, like the form's review (src/main/questions.ts) */
   | { type: "question"; status: "answered" | "dismissed"; title: string; rows: { question: string; answer: string | null }[] }
 
 export type ChatPage = { items: ChatItem[]; cursor: string | null }
@@ -94,27 +95,6 @@ function imagesOf(m: Message): Attachment[] {
   return ((m.files ?? []) as Attachment[]).filter((f) => typeof f.data === "string" && f.mime?.startsWith("image/"))
 }
 
-/**
- * opencode's `question` tool call as the chat draws it once it's over: each question with what was answered
- * (`metadata.answers`, one list of picked labels or typed text per question). null while it still waits.
- */
-export function questionPart(c: { state?: { status?: string; input?: unknown; metadata?: Record<string, any> } }): ChatPart | null {
-  const status = c.state?.status
-  if (status !== "completed" && status !== "error") return null
-  const input = inputOf(c.state?.input)
-  const questions = (Array.isArray(input.questions) ? input.questions : []) as { question?: unknown; header?: unknown }[]
-  const answers = Array.isArray(c.state?.metadata?.answers) ? (c.state!.metadata!.answers as unknown[]) : []
-  const rows = questions.map((q, i) => {
-    const a = answers[i]
-    const list = (Array.isArray(a) ? a : a == null ? [] : [a]).map(String).filter((x) => x.trim())
-    return { question: String(q.question ?? q.header ?? ""), answer: status === "completed" && list.length ? list.join(", ") : null }
-  })
-  const header = typeof questions[0]?.header === "string" ? questions[0].header : ""
-  const title = questions.length > 1 ? `${questions.length} questions` : header || "Question"
-  const answered = status === "completed" && rows.some((r) => r.answer)
-  return { type: "question", status: answered ? "answered" : "dismissed", title, rows }
-}
-
 function toItem(m: Message, detail: boolean): ChatItem | null {
   if (m.type === "user") {
     const images = imagesOf(m).length
@@ -147,9 +127,9 @@ function toItem(m: Message, detail: boolean): ChatItem | null {
       if (last?.type !== "reasoning") parts.push(detail ? { type: "reasoning", text } : { type: "reasoning" })
       else if (text) last.text = last.text ? `${last.text}\n\n${text}` : text
     } else if (c.type === "tool" && c.name === "question") {
-      // While it waits, the form above the composer is the question; then it stays in the chat, answered.
-      const part = questionPart(c)
-      if (part) parts.push(part)
+      // While it waits, the form above the composer is the question; then it stays in the chat (src/main/questions.ts).
+      const settled = toolQuestion(inputOf(c.state?.input), c.state)
+      if (settled) parts.push(frozenQuestion(settled))
     } else if (c.type === "tool") {
       // Moved to the background: the call is over for the turn, while what it started kept running.
       const moved = c.state?.status === "completed" && c.state.metadata?.status === "running"
@@ -172,16 +152,23 @@ function toItem(m: Message, detail: boolean): ChatItem | null {
 /**
  * The newest page of a session's messages (no cursor), or the page before `cursor`. Oldest first, so the
  * phone appends. Bounded: one request of PAGE messages, whatever the session's length. `detail` adds what
- * only the desktop shows (thinking text, full commands), kept off the phone's refreshes.
+ * only the desktop shows (thinking text, full commands), kept off the phone's refreshes. `asked`: the
+ * session's settled forms that aren't in its messages (src/main/questions.ts), each put back where it was asked.
  */
-export async function chatPage(client: Client, sessionID: string, cursor?: string, detail = false): Promise<ChatPage> {
+export async function chatPage(client: Client, sessionID: string, cursor?: string, detail = false, asked: AskedForm[] = []): Promise<ChatPage> {
   const res = cursor
     ? await client.message.list({ sessionID, cursor })
     : await client.message.list({ sessionID, limit: PAGE, order: "desc" })
-  const items = (res.data as unknown as Message[]).map((m) => toItem(m, detail)).filter((i): i is ChatItem => !!i)
-  items.sort((a, b) => a.time - b.time)
+  const messages = res.data as unknown as Message[]
+  const items = messages.map((m) => toItem(m, detail)).filter((i): i is ChatItem => !!i)
   // A short page is the whole history: no "Load earlier" for a cursor that leads nowhere.
   const short = !cursor && res.data.length < PAGE
+  if (asked.length && (short || messages.length)) {
+    const from = short ? 0 : Math.min(...messages.map((m) => m.time.created))
+    const to = cursor ? Math.max(...messages.map((m) => m.time.completed ?? m.time.created)) : null
+    items.push(...askedItems(asked, from, to))
+  }
+  items.sort((a, b) => a.time - b.time)
   return { items, cursor: short ? null : (res.cursor.next ?? null) }
 }
 

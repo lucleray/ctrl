@@ -130,6 +130,7 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | Unified chat on the desktop (Settings → Appearance → Chat UI) | ✅ | ⚠️ | opencode: any session, switched any time, the TUI underneath. fx: a session is a chat one or a terminal one for good, picked by the setting when it's created (`fx acp` holds the session like a terminal would, so it can't be both) |
 | Chat: queued messages (inbox) | ✅ | ⚠️ | fx: a message sent mid-turn steers; it waits in the inbox until fx takes it (fx has no queue yet: vercel-labs/fx#1786) |
 | Chat: question forms | ✅ | ❌ | fx 0.0.17 asks its questions in plain text over ACP (vercel-labs/fx#1879 brings forms) |
+| Chat: answered questions stay in the conversation | ✅ | ❌ | opencode: the `question` tool's from its tool call, forms posted on their own kept by ctrl (`src/main/questions.ts`) · fx: no forms yet |
 | Chat: `/` commands (desktop and phone) | ✅ | ❌ | opencode: `/compact` (`session.compact`, queued after a running turn) · fx: lists no commands over ACP (`availableCommands: []`) and reads `/compact` as a plain message |
 | Chat: compactions shown in the conversation | ✅ | ❌ | opencode: its compaction messages (running, done, failed) · fx: sends no compaction event over ACP |
 | Chat: cost and context under the composer | ✅ | ⚠️ | fx: context from its `usage_update`, no cost |

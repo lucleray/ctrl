@@ -189,3 +189,30 @@ test("chat: calls fail with a clear error while opencode isn't connected", async
   const svc = new OpenCodeService(() => {})
   await assert.rejects(svc.chat.stop("ses_a"), /The opencode service isn't connected/)
 })
+
+test("a form posted on its own is kept once it settles, so the chat still shows it; the question tool's isn't", async () => {
+  const { svc } = service(sessions(1))
+  await svc.sync()
+  const form = (id, metadata) => ({ id, sessionID: "ses_0000", title: "Wait or split?", fields: [{ key: "answer", type: "string" }], metadata })
+  svc.apply({ type: "form.created", created: 42, data: { form: form("frm_own") } })
+  svc.apply({ type: "form.created", created: 43, data: { form: form("frm_tool", { kind: "question", tool: { messageID: "msg_1", id: "call_1" } }) } })
+  svc.apply({ type: "form.created", created: 44, data: { form: form("frm_gone") } })
+  assert.equal(svc.pendingFor("ses_0000").length, 3)
+
+  // Answered in ctrl, then opencode's event: kept once.
+  svc.client.session.form = { reply: async () => {}, cancel: async () => {} }
+  await svc.chat.answer("ses_0000", "frm_own", { answer: "wait" })
+  svc.apply({ type: "form.replied", data: { id: "frm_own", sessionID: "ses_0000", answer: { answer: "wait" } } })
+  svc.apply({ type: "form.replied", data: { id: "frm_tool", sessionID: "ses_0000", answer: { q0: "blue" } } })
+  svc.apply({ type: "form.cancelled", data: { id: "frm_gone", sessionID: "ses_0000" } })
+  assert.deepEqual(svc.pendingFor("ses_0000"), [])
+  svc.client.message = { list: async () => ({ data: [], cursor: {} }) }
+  const { items } = await svc.chat.page("ses_0000")
+  assert.deepEqual(
+    items.map((i) => [i.id, i.time, i.parts[0].status]),
+    [
+      ["frm_own", 42, "answered"],
+      ["frm_gone", 44, "dismissed"],
+    ],
+  )
+})

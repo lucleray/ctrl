@@ -17,7 +17,8 @@ import type {
   SessionActivity,
   SessionItem,
 } from "../shared/types"
-import type { ChatPending, FormField } from "./remote"
+import { memoryAskedForms, type AskedForms } from "./questions"
+import type { ChatPending, FormAnswer, FormField } from "./remote"
 
 const SPACE_INSTRUCTIONS_KEY = "ctrl.space"
 const CTRL_INSTRUCTIONS_KEY = "ctrl.cli"
@@ -25,7 +26,7 @@ const CTRL_INSTRUCTIONS_KEY = "ctrl.cli"
 const MCP_DIR = process.env.CTRL_MCP_DIR || homedir()
 
 type Client = ReturnType<typeof OpenCode.make>
-type Event = { type: string; data?: Record<string, unknown>; location?: { directory?: string } }
+type Event = { type: string; created?: number; data?: Record<string, unknown>; location?: { directory?: string } }
 /** directory: the folder opencode files the shell under, which removing it asks for */
 type Shell = { sessionID: string; command: string; directory: string; started: number }
 
@@ -83,18 +84,30 @@ const FETCH_EVENTS = new Set([
 ])
 
 /** A pending permission or question, keyed by its request/form id. Questions keep their form for the phone. */
-type Form = { id: string; sessionID: string; title: string; fields?: FormField[] }
-const question = (form: Form) => ({
+type Form = { id: string; sessionID: string; title: string; fields?: FormField[]; metadata?: { tool?: unknown } }
+const question = (form: Form, asked: number): Pending => ({
   sessionID: form.sessionID,
   detail: `Question: ${form.title}`,
-  kind: "question" as const,
+  kind: "question",
   title: form.title,
   fields: form.fields ?? [],
+  tool: !!form.metadata?.tool,
+  asked,
 })
 
 type Pending =
   | { sessionID: string; detail: string; kind: "permission" }
-  | { sessionID: string; detail: string; kind: "question"; title: string; fields: FormField[] }
+  | {
+      sessionID: string
+      detail: string
+      kind: "question"
+      title: string
+      fields: FormField[]
+      /** Asked by the agent's `question` tool (`metadata.tool`), whose call keeps it in the transcript */
+      tool: boolean
+      /** When ctrl first saw it (the form.created event's time) */
+      asked: number
+    }
 
 /**
  * Keeps the sidebar's session list in sync with opencode.
@@ -151,7 +164,14 @@ export class OpenCodeService implements HarnessSource {
   /** Bumped by every full sync, so an older-load started before it doesn't merge stale data. */
   private generation = 0
 
-  constructor(private onChange: () => void) {}
+  /**
+   * `askedForms`: where forms posted on their own (not the `question` tool's) are kept once they settle, so
+   * the chat still shows them (src/main/questions.ts). main passes the Store's.
+   */
+  constructor(
+    private onChange: () => void,
+    private askedForms: AskedForms = memoryAskedForms(),
+  ) {}
 
   /** Set while the opencode service can't be reached or sessions can't be loaded. */
   problem: string | null = null
@@ -432,7 +452,11 @@ export class OpenCodeService implements HarnessSource {
       if (r.status !== "fulfilled") continue
       for (const item of r.value.data) {
         if ("action" in item) out.set(item.id, { sessionID: item.sessionID, detail: describePermission(item), kind: "permission" })
-        else out.set(item.id, question(item as unknown as Form))
+        else {
+          // Seen before this sync: it keeps the time it was asked.
+          const known = this.pending.get(item.id)
+          out.set(item.id, question(item as unknown as Form, known?.kind === "question" ? known.asked : Date.now()))
+        }
       }
     }
     return out
@@ -488,13 +512,13 @@ export class OpenCodeService implements HarnessSource {
         return this.rebuild()
       case "form.created": {
         const form = d.form as unknown as Form
-        this.pending.set(form.id, question(form))
+        this.pending.set(form.id, question(form, event.created ?? Date.now()))
         return this.rebuild()
       }
       case "form.replied":
+        return this.settle(String(d.id), (d.answer as FormAnswer | undefined) ?? {})
       case "form.cancelled":
-        this.pending.delete(String(d.id))
-        return this.rebuild()
+        return this.settle(String(d.id), null)
       case "mcp.status.changed":
         return this.refreshMcpSoon()
       case "shell.created": {
@@ -727,10 +751,28 @@ export class OpenCodeService implements HarnessSource {
       return this.client
     },
     pending: (sessionID) => this.pendingFor(sessionID),
+    asked: (sessionID) => this.askedForms.list(sessionID),
+    settled: (id, answer) => this.settle(id, answer),
     gone: (id) => {
       if (this.pending.delete(id)) this.rebuild()
     },
   })
+
+  /**
+   * A form was answered (answer null: dismissed), here or anywhere else. One posted on its own is kept, so it
+   * stays in the chat where it was asked; the `question` tool's stays through its tool call. Called once per
+   * way ctrl hears about it (its own answer, then the event): only the first one finds it pending.
+   */
+  private settle(id: string, answer: FormAnswer | null) {
+    const p = this.pending.get(id)
+    if (!p) return
+    this.pending.delete(id)
+    if (p.kind === "question" && !p.tool) {
+      this.askedForms.add({ id, sessionID: p.sessionID, title: p.title, fields: p.fields, answer, asked: p.asked })
+      this.chat.onChange?.(p.sessionID, false)
+    }
+    this.rebuild()
+  }
 
   /** Permissions and questions waiting on you in this session, with their request/form ids. */
   pendingFor(sessionID: string): ChatPending[] {
