@@ -350,9 +350,12 @@ export function ModelPopover({
       const t = e.target as Node
       if (!root.current?.contains(t) && !anchor.contains(t)) onClose()
     }
-    // The settings page scrolling would leave the popover floating in the wrong spot.
+    // The settings page scrolling would leave the popover floating in the wrong spot. Only a scroll that moves the
+    // anchor counts: the chat's message list following new output scrolls next to it, not under it.
     const scroll = (e: Event) => {
-      if (!root.current?.contains(e.target as Node)) onClose()
+      const t = e.target
+      if (root.current?.contains(t as Node)) return
+      if (t === document || (t instanceof Node && t.contains(anchor))) onClose()
     }
     document.addEventListener("mousedown", down)
     document.addEventListener("scroll", scroll, true)
