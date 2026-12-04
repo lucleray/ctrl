@@ -162,3 +162,40 @@ describe("favorites from sessions", () => {
     assert.deepEqual(topFavorites([]), [])
   })
 })
+
+describe("question forms", () => {
+  let form
+  before(async () => {
+    ;[form] = await load(tmp, "src/shared/form.ts")
+  })
+  const fields = [
+    { key: "how", type: "string", title: "How?", required: true, custom: true, options: [{ value: "exp", label: "Exponential" }] },
+    { key: "events", type: "multiselect", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], default: ["a", 3] },
+    { key: "off", type: "boolean", required: true, default: false },
+    { key: "days", type: "integer", when: [{ key: "off", op: "eq", value: true }] },
+    { key: "link", type: "external", required: true, url: "https://example.com" },
+  ]
+
+  test("defaults, conditions and what blocks Next", () => {
+    const answers = form.initialAnswers(fields)
+    assert.deepEqual(answers, { events: ["a"], off: false })
+    assert.deepEqual(fields.filter((f) => form.fieldShown(f, answers)).map((f) => f.key), ["how", "events", "off", "link"])
+    assert.ok(form.fieldShown(fields[3], { off: true }))
+    assert.ok(form.missing(fields[0], answers), "required and unanswered")
+    assert.ok(!form.missing(fields[4], answers), "an external link has nothing to answer")
+    assert.ok(!form.hasValue([]) && !form.hasValue("") && form.hasValue(false) && form.hasValue(0))
+  })
+
+  test("labels, typed answers and the recap line", () => {
+    assert.equal(form.answerLabel(fields[0], "exp"), "Exponential")
+    assert.equal(form.answerLabel(fields[0], "linear"), "linear", "a typed answer shows as typed")
+    assert.equal(form.answerLabel(fields[1], ["a", "b"]), "A, B")
+    assert.equal(form.answerLabel(fields[2], false), "No")
+    assert.equal(form.answerLabel(fields[1], []), null)
+    assert.deepEqual(form.formPicks(fields[2]).map((p) => p.label), ["Yes", "No"])
+    assert.ok(form.canType(fields[0]) && !form.canType(fields[1]) && !form.canType(fields[2]) && form.canType(fields[3]))
+    assert.equal(form.answerSummary(fields, { how: "exp", events: ["b"], off: true }), "Exponential · B · Yes")
+    assert.equal(form.answerSummary(fields, {}), "Answered")
+    assert.equal(form.answerSummary(fields, null), "Dismissed")
+  })
+})
