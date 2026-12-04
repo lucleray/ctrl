@@ -98,9 +98,13 @@ if (auth) {
   writeFileSync(join(env.XDG_CONFIG_HOME, "opencode/opencode.json"), JSON.stringify(model ? { model } : {}))
 }
 
-// Which CLI tools to watch (not state): start from yours.
-const tools = join(homedir(), ".config", "ctrl", "tools.json")
-if (existsSync(tools) && !existsSync(join(sandbox, "ctrl/tools.json"))) copyFileSync(tools, join(sandbox, "ctrl/tools.json"))
+// Which tools to watch: only gh, which works through GH_TOKEN below. Yours (AWS, other CLI logins, MCP servers)
+// would fail with the sandbox HOME and show "stopped working" toasts.
+const tools = join(sandbox, "ctrl/tools.json")
+if (!existsSync(tools)) {
+  const gh = { id: "gh", key: "gh", name: "GitHub CLI", check: "gh auth status", fix: { kind: "session" } }
+  writeFileSync(tools, `${JSON.stringify({ version: 1, mcp: [], cli: [gh] }, null, 2)}\n`)
+}
 
 // gh's keychain login is out of reach with the sandbox HOME: pass its token (env only, never printed), so the
 // resources panel shows live PR status.
