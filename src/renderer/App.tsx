@@ -72,7 +72,7 @@ export function App() {
   const terminal = useRef<TerminalHandle>(null)
   const chat = useRef<ChatHandle>(null)
   // The chat view while it's on screen, else the terminal.
-  const focusMain = useCallback(() => (chat.current ? chat.current.focus() : terminal.current?.focus()), [])
+  const focusMain = useCallback((key?: KeyboardEvent) => (chat.current ? chat.current.focus(key) : terminal.current?.focus()), [])
   // Either harness is enough: without opencode, ctrl runs fx sessions only (and the other way round).
   const ready = state.opencode.state === "ok" || state.fx.state === "ok"
   const activeTerm = state.terms.find((t) => t.id === state.activeTermID)

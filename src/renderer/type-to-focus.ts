@@ -21,12 +21,13 @@ export function wantsComposer(e: Key, active: Element | null): boolean {
 /**
  * Keeps typing going to the chat composer while `enabled`: a key typed while focus is nowhere in particular moves
  * focus there first (the key then lands in it), and coming back to the window puts the caret back in it.
+ * `focus` gets the key that moved it, so a question waiting above the composer can take the key instead.
  */
-export function useTypeToFocus(enabled: boolean, focus: () => void) {
+export function useTypeToFocus(enabled: boolean, focus: (key?: KeyboardEvent) => void) {
   const on = useRef(enabled)
   on.current = enabled
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => on.current && wantsComposer(e, document.activeElement) && focus()
+    const onKey = (e: KeyboardEvent) => on.current && wantsComposer(e, document.activeElement) && focus(e)
     const onWindowFocus = () => on.current && !takesKeys(document.activeElement) && focus()
     window.addEventListener("keydown", onKey)
     window.addEventListener("focus", onWindowFocus)

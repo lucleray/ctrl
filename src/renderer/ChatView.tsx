@@ -45,10 +45,14 @@ import { StatusIcon } from "./StatusIcon"
  */
 
 export type ChatHandle = {
-  focus(): void
+  /** The composer, or the question waiting above it. `key`: the key typed that moved the focus, for the question to take. */
+  focus(key?: KeyboardEvent): void
   /** Inserts text at the cursor (session references dropped on the chat) */
   paste(text: string): void
 }
+
+/** The question waiting above the composer, while it's on screen */
+type AskHandle = { focus(key?: KeyboardEvent): void }
 
 type Props = {
   /** Sessions and resources the composer's `@` menu picks from */
@@ -173,13 +177,15 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
   const [error, setError] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const composer = useRef<ChatHandle>(null)
+  /** The question on screen, while it waits: it takes the focus (and typing) instead of the locked composer */
+  const ask = useRef<AskHandle | null>(null)
   /** What to do with the scroll position after the next render */
   const scroll = useRef<{ kind: "bottom" } | { kind: "keep"; fromBottom: number } | { kind: "follow" } | null>(null)
 
   useImperativeHandle(
     ref,
     () => ({
-      focus: () => composer.current?.focus(),
+      focus: (key) => (ask.current ? ask.current.focus(key) : composer.current?.focus()),
       paste: (t) => composer.current?.paste(t),
     }),
     [],
@@ -222,7 +228,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
     })
     const offPending = window.ctrl.onChatPending((id, p) => id === sessionID && setPending(p))
     const offInbox = window.ctrl.onChatInbox((id, q) => id === sessionID && setInbox(q))
-    requestAnimationFrame(() => composer.current?.focus())
+    requestAnimationFrame(() => (ask.current ? ask.current.focus() : composer.current?.focus()))
     return () => {
       live = false
       offUpdate()
@@ -298,6 +304,16 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
   // The agent is blocked on the ask: a message typed now would only wait behind it, so answer it first.
   const locked = lockedPlaceholder(pending)
 
+  // Once the asks are answered, the caret goes back to the composer (unless it was moved somewhere else meanwhile).
+  const wasLocked = useRef(!!locked)
+  useEffect(() => {
+    if (wasLocked.current && !locked) {
+      const el = document.activeElement
+      if (!el || el === document.body || el.closest(".chat-asks") || el.closest(".chat-composer")) composer.current?.focus()
+    }
+    wasLocked.current = !!locked
+  }, [locked])
+
   return (
     <div className="chat-view">
       <div
@@ -330,7 +346,15 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
         </div>
       </div>
       {!archived && (
-        <div className="chat-bottom">
+        <div
+          className="chat-bottom"
+          onKeyDown={(e) => {
+            // In the locked composer (clicked into), keys go up to the question instead of nowhere.
+            const typing = e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey
+            if (!locked || !ask.current || !(e.target as HTMLElement).closest(".chat-composer")) return
+            if (typing || e.key === "ArrowUp" || e.key === "ArrowDown") ask.current.focus(e.nativeEvent)
+          }}
+        >
           <div className="chat-column">
             {waiting.length > 0 && (
               <div className="chat-waiting">
@@ -345,7 +369,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
                 <div className="chat-waiting-note">Steers the agent at its next step</div>
               </div>
             )}
-            <PendingAsks sessionID={sessionID} pending={pending} />
+            <PendingAsks sessionID={sessionID} pending={pending} handle={ask} />
             <Composer
               // One per session: each starts with its own draft, nothing carries over to the next.
               key={sessionID}
@@ -362,7 +386,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
             />
             <div className="chat-meta">
               <Stats sessionID={sessionID} running={running} activity={session?.activity} />
-              <ModelButton sessionID={sessionID} harness={session?.harness ?? "opencode"} directory={session?.directory} onPicked={() => composer.current?.focus()} />
+              <ModelButton sessionID={sessionID} harness={session?.harness ?? "opencode"} directory={session?.directory} onPicked={() => (ask.current ? ask.current.focus() : composer.current?.focus())} />
             </div>
           </div>
         </div>
@@ -1059,7 +1083,7 @@ function Permission({ sessionID, pending }: { sessionID: string; pending: Extrac
  * Pending asks, one on screen at a time with a pager: piled up, they'd push the conversation and the composer
  * out of the window. The others stay mounted (hidden) so a half-filled question keeps its answers.
  */
-function PendingAsks({ sessionID, pending }: { sessionID: string; pending: ChatPending[] }) {
+function PendingAsks({ sessionID, pending, handle }: { sessionID: string; pending: ChatPending[]; handle: RefObject<AskHandle | null> }) {
   const [current, setCurrent] = useState<{ id: string; index: number } | null>(null)
   // The one picked stays on screen while others come and go; once it's answered, the next one takes its place.
   let index = current ? pending.findIndex((p) => p.id === current.id) : 0
@@ -1086,7 +1110,7 @@ function PendingAsks({ sessionID, pending }: { sessionID: string; pending: ChatP
           {p.kind === "permission" ? (
             <Permission sessionID={sessionID} pending={p} />
           ) : (
-            <Question sessionID={sessionID} pending={p} active={i === index} />
+            <Question sessionID={sessionID} pending={p} active={i === index} handle={handle} />
           )}
         </div>
       ))}
@@ -1144,7 +1168,17 @@ const typingElsewhere = () => {
  * Keyboard: ↑/↓ move, space picks (or ticks), ↵ picks and goes on, ←/→ previous / next question, 1-9 pick,
  * ⌘↵ goes on from anywhere, esc asks to dismiss (↵ dismisses, esc keeps it).
  */
-function Question({ sessionID, pending, active }: { sessionID: string; pending: Extract<ChatPending, { kind: "question" }>; active: boolean }) {
+function Question({
+  sessionID,
+  pending,
+  active,
+  handle,
+}: {
+  sessionID: string
+  pending: Extract<ChatPending, { kind: "question" }>
+  active: boolean
+  handle: RefObject<AskHandle | null>
+}) {
   const [answers, setAnswers] = useState<FormAnswer>(() => initialAnswers(pending.fields))
   const [own, setOwn] = useState<Record<string, string>>({})
   const [step, setStep] = useState(0)
@@ -1157,6 +1191,7 @@ function Question({ sessionID, pending, active }: { sessionID: string; pending: 
   const [confirming, setConfirming] = useState(false)
   const card = useRef<HTMLDivElement>(null)
   const typed = useRef<HTMLTextAreaElement>(null)
+  const typeKey = useRef<((key: string, consume: () => void) => boolean) | null>(null)
   const steps = pending.fields.filter((f) => fieldShown(f, answers))
   const multiStep = steps.length > 1
   const review = multiStep && step >= steps.length
@@ -1200,17 +1235,42 @@ function Question({ sessionID, pending, active }: { sessionID: string; pending: 
     requestAnimationFrame(() => card.current?.querySelector<HTMLElement>(".chat-q-option.on, .chat-q-option, .chat-q-text, .chat-q-review-row")?.focus())
   }
 
-  // The selected option (else the first, else the text box) takes focus on each step, so keys work right away.
-  useEffect(() => {
-    if (!active || sent || typingElsewhere()) return
+  /** The selected option (else the first, else the text box, else the button): where keys work right away. */
+  const focusForm = () => {
     const el = card.current
     const target =
       el?.querySelector<HTMLElement>(".chat-q-option.on, .chat-q-review-row.missing") ??
       el?.querySelector<HTMLElement>(".chat-q-option, .chat-q-text") ??
       el?.querySelector<HTMLElement>(".chat-ask-actions .primary")
     target?.focus({ preventScroll: true })
+  }
+
+  // It takes focus on each step.
+  useEffect(() => {
+    if (!active || sent || typingElsewhere()) return
+    focusForm()
     fitHeight(typed.current)
   }, [active, step, review])
+
+  // While it's the one on screen, the chat sends the focus (and keys typed from outside) here, not to the locked composer.
+  useEffect(() => {
+    if (!active || sent) return
+    const mine: AskHandle = {
+      focus: (e) => {
+        if (card.current?.contains(document.activeElement)) return
+        if (e && !confirming) {
+          const box = card.current?.querySelector<HTMLElement>(".chat-q-text")
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v" && box) return box.focus()
+          if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && typeKey.current?.(e.key, () => e.preventDefault())) return
+        }
+        focusForm()
+      },
+    }
+    handle.current = mine
+    return () => {
+      if (handle.current === mine) handle.current = null
+    }
+  })
 
   useEffect(() => {
     if (!confirming || !card.current) return
@@ -1294,24 +1354,33 @@ function Question({ sessionID, pending, active }: { sessionID: string; pending: 
       if (!blocked) go(step + 1)
       return
     }
-    const n = plain && /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : -1
-    if (n >= 0 && review && steps[n]) return handled(), go(n)
-    if (n >= 0 && picks[n]) {
-      handled()
-      pick(picks[n])
-      card.current?.querySelectorAll<HTMLElement>(".chat-q-option")[n]?.focus()
-      return
-    }
-    // The number after the options: type your own answer.
-    if (n >= 0 && n === picks.length && ownAllowed) {
-      handled()
-      card.current?.querySelector<HTMLElement>(".chat-q-text")?.focus()
-      return
-    }
     const option = t.closest<HTMLElement>(".chat-q-option")
     if ((e.key === "Enter" || e.key === " ") && plain && option) return handled(), pick(picks[Number(option.dataset.index)], e.key === " " ? "space" : "enter")
     if (e.key === "Enter" && plain && t === card.current) return handled(), next()
+    // Characters stay in the form (not off to the locked composer): a number picks, anything else is a typed answer.
+    if (plain && e.key.length === 1) {
+      e.stopPropagation()
+      if (!onChar(e.key, handled)) e.preventDefault()
+    }
   }
+
+  /** 1-9 pick (on the review: back to that question), the number after the options goes to the text box, and any
+   * other character starts a typed answer (the box takes focus before the key lands, so it lands there). */
+  const onChar = (key: string, consume: () => void) => {
+    const n = /^[1-9]$/.test(key) ? Number(key) - 1 : -1
+    const box = card.current?.querySelector<HTMLElement>(".chat-q-text")
+    if (n >= 0 && review && steps[n]) return consume(), go(n), true
+    if (n >= 0 && picks[n]) {
+      consume()
+      pick(picks[n])
+      card.current?.querySelectorAll<HTMLElement>(".chat-q-option")[n]?.focus()
+      return true
+    }
+    if (n >= 0 && n === picks.length && ownAllowed && box) return consume(), box.focus(), true
+    if (box && key !== " ") return box.focus(), true
+    return false
+  }
+  typeKey.current = sent || confirming ? null : onChar
 
   const heading = review ? "Review your answers" : f!.title || pending.title
   const label = multiStep ? pending.title : heading !== pending.title ? pending.title : "Question"
