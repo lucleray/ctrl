@@ -21,7 +21,11 @@ When asked to build something in ctrl, unless told otherwise:
    (agents usually run inside it). `--reset` reseeds it. When a change needs data the seed lacks, add it to
    `PREVIEW_SESSIONS` in `scripts/demo/seed.mjs`. See `docs/DEVELOPMENT.md` → Previews.
 3. **Hand it over.** Tell the user the branch, that the preview is up, and the phone link it printed when the
-   change touches the phone view (`src/remote`).
+   change touches the phone view (`src/remote`). Leave the preview showing the change, so the user can review
+   it without hunting for it: drive it with its CLI line (`session focus` on the session that shows it,
+   `ui settings`, `ui resources`, `ui palette`, ...) and seed a session for it if none fits. When a screen
+   can't be reached from the CLI yet, add the command (`src/shared/cli/commands.ts`). Several things to see:
+   show the main one, and list the CLI lines (or clicks) for the others.
 4. **Iterate.** Live reload picks up edits: say whether the user needs to do anything (refresh the phone, wait
    for the app to restart). Keep the preview running between turns.
 5. **Check before saying it's done.** `npm run typecheck`, and `npm test` when CLI code changed. Drive the
