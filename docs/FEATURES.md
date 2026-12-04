@@ -300,7 +300,10 @@ where it lives.
   move, space picks (ticks for multi-select) and stays, ↵ picks and goes on, ←/→ the previous / next question
   (→ skips one that isn't required; ← from the review goes back into the form), 1-9 pick an option (its key
   shows on the right) and the next number focuses the "own answer" box, ⌘↵ goes on from anywhere, Shift+↵ is
-  a new line, esc leaves the box, else asks "Dismiss this question?" (↵ dismisses, esc keeps it)
+  a new line, esc leaves the box, else asks "Dismiss this question?" (↵ dismisses, esc keeps it). Keys stay
+  in the question, never lost in the locked composer: any other character typed (on an option, from nowhere in
+  particular or from the composer) goes into the "own answer" box, numbers pick from anywhere, coming back to the
+  chat focuses the question, and once it's answered the caret goes back to the composer
 - While a permission or question waits, the composer is locked ("Answer the question above" / "Allow or deny
   the request above"): the agent is blocked on it, so a message would only wait behind it. A draft typed before stays
   Archived sessions hide the composer behind the archived banner
