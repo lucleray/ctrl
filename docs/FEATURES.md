@@ -129,7 +129,7 @@ where it lives.
   declares the link types it recognizes (URL → canonical key, icon, offline title) and, optionally, a `live`
   part that fetches details through the service's own CLI (ctrl never handles tokens). Live results are
   display-ready (title, subtitle, tone, chips), carry the same details as plain `fields` for agents (PR state,
-  draft, CI, review, mergeable, auto-merge, author; deployment state, target, branch; Slack channel, author, text), and a
+  draft, CI, review, mergeable, auto-merge, author; deployment state, target, branch), and a
   cache policy (max age, refetch when mentioned again); one scheduler fetches only while the panel is open and
   the window focused, and caches on disk (`src/main/adapters/service.ts`). The CLI shares that cache and its
   pauses (see Command line). Settings → Resource adapters lists them with a status
@@ -138,8 +138,7 @@ where it lives.
   install and log it in, plus Check again
   - GitHub (live, `gh api graphql`, ~40 per request): PR state, CI, reviews, conflicts; merged PRs are final
   - Vercel (live, `vercel api`): deployment commit/branch/build state (15s while building), projects' latest production
-  - Slack (live, `slack-cli`): thread root message, channel, author; channel names; kept until mentioned again
-  - Linear, Notion: links only
+  - Linear, Notion, Slack: links only (Slack threads titled from the link's timestamp, channels by id)
   - Sessions (`src/shared/adapters/sessions.ts`): `@session[Title](id)` references, as dropped on the terminal,
     list the referenced session with its current title, space and folder, plus `archived`, `running`,
     `needs you`, `failed` or `deleted` chips from the sidebar's list. Archiving the referenced session keeps the
