@@ -11,7 +11,7 @@
 - **session**: [`session list`](#session-list) · [`session get`](#session-get) · [`session new`](#session-new) · [`session focus`](#session-focus) · [`session rename`](#session-rename) · [`session move`](#session-move) · [`session archive`](#session-archive) · [`session unarchive`](#session-unarchive) · [`session send`](#session-send) · [`session wait`](#session-wait) · [`session ref`](#session-ref) · [`session reference`](#session-reference) · [`session read`](#session-read) · [`session stop`](#session-stop)
 - **space**: [`space list`](#space-list) · [`space get`](#space-get) · [`space create`](#space-create) · [`space rename`](#space-rename) · [`space set`](#space-set) · [`space move`](#space-move) · [`space fold`](#space-fold) · [`space unfold`](#space-unfold) · [`space archive-all`](#space-archive-all) · [`space delete`](#space-delete)
 - **settings**: [`settings list`](#settings-list) · [`settings get`](#settings-get) · [`settings set`](#settings-set) · [`settings reset`](#settings-reset)
-- **ui**: [`ui get`](#ui-get) · [`ui home`](#ui-home) · [`ui window`](#ui-window) · [`ui resources`](#ui-resources) · [`ui sidebar`](#ui-sidebar) · [`ui section`](#ui-section) · [`ui settings`](#ui-settings) · [`ui palette`](#ui-palette) · [`ui toast`](#ui-toast)
+- **ui**: [`ui get`](#ui-get) · [`ui home`](#ui-home) · [`ui window`](#ui-window) · [`ui resources`](#ui-resources) · [`ui sidebar`](#ui-sidebar) · [`ui section`](#ui-section) · [`ui settings`](#ui-settings) · [`ui palette`](#ui-palette) · [`ui model-menu`](#ui-model-menu) · [`ui toast`](#ui-toast)
 - **search**: [`search`](#search)
 - **resources**: [`resources list`](#resources-list) · [`resources refresh`](#resources-refresh) · [`resources archive`](#resources-archive) · [`resources unarchive`](#resources-unarchive)
 - **models**: [`models list`](#models-list)
@@ -750,6 +750,20 @@ ctrl ui palette [--query <query>]
 | `--query <query>` | Text to search for |
 
 **Returns:** `{}`
+
+### ui model-menu
+
+Opens or closes the model menu under the chat composer *(changes state)*
+
+```text
+ctrl ui model-menu [open|close]
+```
+
+| Argument | Meaning |
+|---|---|
+| `[open\|close]` | Open or close the menu · default: "open" |
+
+**Returns:** `{open}`
 
 ### ui toast
 

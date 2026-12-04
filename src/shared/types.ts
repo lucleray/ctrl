@@ -714,6 +714,8 @@ export type CtrlApi = {
   onUiSettings(cb: (open: boolean | string) => void): () => void
   /** The CLI opens the search palette with this query */
   onUiPalette(cb: (query: string) => void): () => void
+  /** The CLI opens (true) or closes (false) the chat's model menu */
+  onUiModelMenu(cb: (open: boolean) => void): () => void
   updateSpace(id: string, patch: SpacePatch): Promise<void>
   pickSpaceFolder(id: string): Promise<void>
   /** Settings → Sessions → Folder */

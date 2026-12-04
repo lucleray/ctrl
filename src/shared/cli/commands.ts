@@ -593,6 +593,13 @@ export const COMMANDS: CommandSpec[] = [
     mutates: true,
   },
   {
+    name: "ui model-menu",
+    summary: "Opens or closes the model menu under the chat composer",
+    args: [{ name: "action", type: "enum", values: ["open", "close"], positional: true, default: "open", placeholder: "[open|close]", description: "Open or close the menu" }],
+    returns: "{open}",
+    mutates: true,
+  },
+  {
     name: "ui toast",
     summary: "Shows a toast (ctrl's one in-app notification), e.g. to say an agent is done",
     args: [

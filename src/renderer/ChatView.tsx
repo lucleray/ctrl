@@ -1311,6 +1311,7 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
       }),
     [],
   )
+  useEffect(() => window.ctrl.onUiModelMenu((o) => latest.current.choices && trigger.current?.offsetParent && setOpen(o)), [])
 
   return (
     <>

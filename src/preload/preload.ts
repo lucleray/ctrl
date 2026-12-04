@@ -46,6 +46,7 @@ const api: CtrlApi = {
   onSpaceSettings: on("space:settings"),
   onUiSettings: on("ui:settings"),
   onUiPalette: on("ui:palette"),
+  onUiModelMenu: on("ui:model-menu"),
   installCli: () => ipcRenderer.invoke("cli:install"),
   uninstallCli: () => ipcRenderer.invoke("cli:uninstall"),
   updateSpace: (id, patch) => ipcRenderer.invoke("space:update", id, patch),

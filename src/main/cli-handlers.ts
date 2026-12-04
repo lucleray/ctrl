@@ -95,7 +95,7 @@ export type CliHost = {
   adapters(): AdapterInfo[]
   toast(message: string, viewSessionID?: string): string
   window(action?: "show" | "hide" | "raise"): { visible: boolean; focused: boolean }
-  renderer(event: "settings" | "palette", arg?: unknown): void
+  renderer(event: "settings" | "palette" | "model-menu", arg?: unknown): void
   home(prefill?: string): void
   search(query: string): SearchResult
   resources(sessionIDs: string[]): (ResourceItem & { meta?: ResourceMeta })[]
@@ -1248,6 +1248,11 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     "ui palette": (args) => {
       host.renderer("palette", args.query ?? "")
       return {}
+    },
+    "ui model-menu": (args) => {
+      const open = (args.action ?? "open") === "open"
+      host.renderer("model-menu", open)
+      return { open }
     },
     "ui toast": (args, req) => {
       const view = args.view ? resolveSession(args.view, req.caller).id : undefined
