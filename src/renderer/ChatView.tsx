@@ -15,6 +15,7 @@ import {
 } from "react"
 import type { ChatPending, FormAnswer, FormField } from "../main/remote"
 import type { ChatItem, ChatPart, ChatQueued } from "../main/remote-chat"
+import { lockedPlaceholder } from "../shared/asks"
 import { answerLabel, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
 import { highlightCode } from "../shared/highlight"
 import type {
@@ -294,6 +295,8 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
     return [...inbox, ...sent.filter((q) => !ids.has(q.id))].filter((q) => !items.has(q.id))
   }, [inbox, sent, items])
   const running = session?.status === "running"
+  // The agent is blocked on the ask: a message typed now would only wait behind it, so answer it first.
+  const locked = lockedPlaceholder(pending)
 
   return (
     <div className="chat-view">
@@ -349,8 +352,9 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
               ref={composer}
               draftID={sessionID}
               savedDraft={draft}
-              placeholder={running ? "Steer the agent…" : "Message"}
+              placeholder={locked ?? (running ? "Steer the agent…" : "Message")}
               sendTitle={running ? "Steer (Enter)" : "Send (Enter)"}
+              disabled={!!locked}
               onSubmit={submit}
               onStop={running ? stop : undefined}
               commands={commands}
@@ -722,6 +726,7 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
           <textarea
             ref={input}
             rows={1}
+            readOnly={disabled}
             value={text}
             placeholder={placeholder}
             onChange={(e) => {
@@ -771,6 +776,7 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
               }
             }}
             onPaste={(e) => {
+              if (disabled) return
               const files = [...e.clipboardData.files]
               if (files.some((f) => ATTACH_TYPES.test(f.type))) {
                 e.preventDefault()
@@ -806,6 +812,7 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
               }
             }}
             onDrop={(e) => {
+              if (disabled) return e.preventDefault()
               const files = [...e.dataTransfer.files]
               if (!files.some((f) => ATTACH_TYPES.test(f.type))) return
               e.preventDefault()
@@ -1126,6 +1133,8 @@ const typingElsewhere = () => {
   const el = document.activeElement as HTMLElement | null
   if (!el || el === document.body) return false
   if (el.closest(".chat-ask")) return false
+  // The composer locks while an ask waits: a draft left in it isn't typing.
+  if ((el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) && el.readOnly) return false
   const text = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement ? el.value : el.isContentEditable ? el.innerText : ""
   return !!text.trim()
 }

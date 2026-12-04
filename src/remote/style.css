@@ -1376,6 +1376,13 @@ button {
   display: none;
 }
 
+/* An ask is waiting: answer it first (updateChatChrome). */
+.composer.locked .composer-input,
+.composer.locked .attach-btn,
+.composer.locked .send-btn {
+  opacity: 0.6;
+}
+
 .composer-input {
   flex: 1;
   resize: none;

@@ -213,6 +213,8 @@ where it lives.
 - Once answered (or dismissed), the question stays in the conversation where it was asked, as a frozen card:
   each question with its answer, "Answered" or "Dismissed", on the phone and the desktop (from opencode's
   `question` tool call, `questionPart` in `src/main/remote-chat.ts`)
+- While a permission or question waits, the composer is locked ("Answer the question above"): the agent is
+  blocked on it, so a message would only wait behind it
 
 ## Chat view (experimental)
 
@@ -299,6 +301,8 @@ where it lives.
   (→ skips one that isn't required; ← from the review goes back into the form), 1-9 pick an option (its key
   shows on the right) and the next number focuses the "own answer" box, ⌘↵ goes on from anywhere, Shift+↵ is
   a new line, esc leaves the box, else asks "Dismiss this question?" (↵ dismisses, esc keeps it)
+- While a permission or question waits, the composer is locked ("Answer the question above" / "Allow or deny
+  the request above"): the agent is blocked on it, so a message would only wait behind it. A draft typed before stays
   Archived sessions hide the composer behind the archived banner
 - Dropping a session or a resource row on it pastes the reference into the composer. A session goes in as an
   `@Title` token (sent as the full `@session[Title](id)` mention) and shows as a chip in the sent message

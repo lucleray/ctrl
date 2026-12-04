@@ -2,6 +2,7 @@ import "./style.css"
 import MarkdownIt from "markdown-it"
 import type { ChatPending, FormAnswer, RemoteSearchHit, RemoteSnapshot } from "../main/remote"
 import type { ChatItem, ChatPart } from "../main/remote-chat"
+import { lockedPlaceholder } from "../shared/asks"
 import { answerLabel, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
 import { highlightCode } from "../shared/highlight"
 import type { ChatCommand } from "../shared/types"
@@ -1053,6 +1054,15 @@ function updateChatChrome() {
   sessionEl.querySelector(".title")!.textContent = session?.title || chat.title || "Session"
   const running = session?.status === "running"
   sessionEl.querySelector<HTMLElement>(".stop")!.hidden = !running
+  // The agent is blocked on the ask: a message typed now would only wait behind it, so answer it first.
+  const locked = lockedPlaceholder(pending)
+  const composer = sessionEl.querySelector<HTMLElement>(".composer")!
+  const input = composer.querySelector<HTMLElement>(".composer-input")!
+  composer.classList.toggle("locked", !!locked)
+  input.contentEditable = locked ? "false" : "true"
+  input.dataset.placeholder = locked ?? "Message"
+  if (locked && document.activeElement === input) input.blur()
+  for (const b of composer.querySelectorAll<HTMLButtonElement>(".attach-btn, .send-btn")) b.disabled = !!locked
   // Like the desktop's banner: no composer until it's unarchived.
   sessionEl.classList.toggle("is-archived", !!session?.archived)
 }
@@ -1491,7 +1501,7 @@ function renderChat(id: string) {
   input.addEventListener("drop", (e) => e.preventDefault())
   const submit = () => {
     const message = text()
-    if (!message.trim()) return
+    if (!message.trim() || (chat?.pending.length ?? 0) > 0) return
     const images = live()
     send({ t: "chat-send", text: message, ...(images.length ? { images } : {}) })
     input.replaceChildren()
