@@ -117,6 +117,39 @@ describe("chatPage", () => {
     assert.equal(dismissed.rows[0].answer, null)
   })
 
+  test("a form posted on its own goes back in the chat where it was asked, as the same frozen card", async () => {
+    const field = { key: "answer", type: "string", title: "Wait or split?", options: [{ value: "wait", label: "Wait (Recommended)" }] }
+    const form = (id, asked, answer, extra = {}) => ({ id, sessionID: "ses_a", title: "Wait or split?", fields: [field], answer, asked, ...extra })
+    const msgs = [
+      { id: "m2", type: "user", time: t(30), text: "later" },
+      { id: "m1", type: "assistant", time: t(10, 20), content: [{ type: "text", text: "I pinned a question" }] },
+    ]
+    const asked = [form("frm_1", 15, { answer: "wait" }), form("frm_2", 25, null, { title: "Two", fields: [field, { ...field, key: "b", title: "Why?" }] })]
+    const { items } = await chatPage(fakeClient(msgs), "ses_a", undefined, false, asked)
+    assert.deepEqual(items.map((i) => i.id), ["m1", "frm_1", "frm_2", "m2"])
+    // Its one question is its title too: a plain "Question" on top. The answer shows as its option's label.
+    assert.deepEqual(items[1].parts, [
+      { type: "question", status: "answered", title: "Question", rows: [{ question: "Wait or split?", answer: "Wait (Recommended)" }] },
+    ])
+    assert.deepEqual(items[2].parts[0], {
+      type: "question",
+      status: "dismissed",
+      title: "Two",
+      rows: [
+        { question: "Wait or split?", answer: null },
+        { question: "Why?", answer: null },
+      ],
+    })
+
+    // Pages only take the forms of their own span: the newest everything after its oldest message, an older
+    // page up to when its newest message ended.
+    const full = Array.from({ length: 40 }, (_, i) => ({ id: `u${i}`, type: "user", time: t(100 + i), text: "hi" }))
+    const newest = await chatPage(fakeClient(full, { next: "c1" }), "ses_a", undefined, false, [form("old", 50, {}), form("new", 120, {})])
+    assert.deepEqual(newest.items.filter((i) => i.id.startsWith("u") === false).map((i) => i.id), ["new"])
+    const older = await chatPage(fakeClient(msgs, { next: "c0" }), "ses_a", "c1", false, [form("in", 20, {}), form("after", 50, {})])
+    assert.deepEqual(older.items.map((i) => i.id), ["m1", "in", "m2"])
+  })
+
   test("a short first page has no cursor; a cursor asks for the page before it", async () => {
     const client = fakeClient(MESSAGES, { next: "c1" })
     assert.equal((await chatPage(client, "ses_a")).cursor, null)

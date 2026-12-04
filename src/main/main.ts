@@ -287,7 +287,7 @@ const opencode = new OpenCodeService(() => {
   tools.changed()
   watchServer()
   sessionsChanged()
-})
+}, store.askedForms)
 
 // ---------- fx ----------
 

@@ -46,12 +46,15 @@ function openCodeChat(opts) {
   const { client, calls } = fakeClient(opts)
   const pendingAsked = []
   const gone = []
+  const settled = []
   const chat = new OpenCodeChat({
     client: () => client,
     pending: (id) => (pendingAsked.push(id), [{ id: "per_1", kind: "permission", detail: "Waiting for permission: bash" }]),
+    asked: () => opts?.asked ?? [],
+    settled: (id, answer) => settled.push([id, answer]),
     gone: (id) => gone.push(id),
   })
-  return { chat, calls, pendingAsked, gone }
+  return { chat, calls, pendingAsked, gone, settled }
 }
 
 const tokens = (n) => ({ input: n, output: 1, reasoning: 1, cache: { read: 1, write: 1 } })
@@ -104,7 +107,7 @@ describe("OpenCodeChat", () => {
   })
 
   test("stop, reply and answer go to the session's interrupt, permission and form", async () => {
-    const { chat, calls, gone } = openCodeChat()
+    const { chat, calls, settled } = openCodeChat()
     assert.equal(await chat.stop("ses_a"), undefined)
     await chat.reply("ses_a", "per_1", "always")
     await chat.answer("ses_a", "frm_1", { pick: "a" })
@@ -115,8 +118,11 @@ describe("OpenCodeChat", () => {
       ["form.reply", { sessionID: "ses_a", formID: "frm_1", answer: { pick: "a" } }],
       ["form.cancel", { sessionID: "ses_a", formID: "frm_2" }],
     ])
-    // Answered: the card goes right away, without waiting for opencode's event.
-    assert.deepEqual(gone, ["frm_1", "frm_2"])
+    // Answered: the card goes right away, without waiting for opencode's event, with what was answered.
+    assert.deepEqual(settled, [
+      ["frm_1", { pick: "a" }],
+      ["frm_2", null],
+    ])
   })
 
   test("answering a form opencode no longer has drops its card and says so; other failures pass through", async () => {

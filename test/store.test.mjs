@@ -256,3 +256,18 @@ describe("unstarted sessions", () => {
     assert.equal(isPlaceholder("fx:KvHk"), false)
   })
 })
+
+describe("asked forms", () => {
+  test("kept per session, once each, the newest 50, across restarts; dropped with the session", () => {
+    const path = file()
+    const s = new Store(path)
+    const form = (id, asked) => ({ id, sessionID: "ses_a", title: "Q", fields: [], answer: null, asked })
+    for (let i = 0; i < 52; i++) s.askedForms.add(form(`frm_${i}`, i))
+    s.askedForms.add(form("frm_51", 51))
+    const kept = new Store(path).askedForms.list("ses_a")
+    assert.equal(kept.length, 50)
+    assert.deepEqual([kept[0].id, kept.at(-1).id], ["frm_2", "frm_51"])
+    s.forgetSession("ses_a")
+    assert.deepEqual(new Store(path).askedForms.list("ses_a"), [])
+  })
+})

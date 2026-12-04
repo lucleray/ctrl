@@ -2,6 +2,7 @@ import type { OpenCode } from "@opencode/client"
 import type { HarnessChat } from "./harness"
 import type { ChatPending, FormAnswer } from "./remote"
 import { chatImage, chatInbox, chatPage } from "./remote-chat"
+import type { AskedForm } from "./questions"
 import type { ChatAttachment, ChatCommand, ChatStats, ModelRef } from "../shared/types"
 
 type Client = ReturnType<typeof OpenCode.make>
@@ -13,6 +14,10 @@ type Deps = {
   client(): Client
   /** Permissions and questions waiting in a session (OpenCodeService.pendingFor). */
   pending(sessionID: string): ChatPending[]
+  /** The session's settled forms that its messages don't have (src/main/questions.ts). */
+  asked(sessionID: string): AskedForm[]
+  /** That form was just answered here (answer null: dismissed). */
+  settled(id: string, answer: FormAnswer | null): void
   /** That permission or form isn't waiting anymore (answered or withdrawn while ctrl missed the event). */
   gone(id: string): void
 }
@@ -37,7 +42,7 @@ export class OpenCodeChat implements HarnessChat {
   constructor(private deps: Deps) {}
 
   page(sessionID: string, cursor?: string, detail = false) {
-    return chatPage(this.deps.client(), sessionID, cursor, detail)
+    return chatPage(this.deps.client(), sessionID, cursor, detail, this.deps.asked(sessionID))
   }
 
   pending(sessionID: string) {
@@ -79,7 +84,7 @@ export class OpenCodeChat implements HarnessChat {
       if (answer) await client.session.form.reply({ sessionID, formID, answer })
       else await client.session.form.cancel({ sessionID, formID })
       // Don't wait for form.replied: a missed event would leave the card up, faded, with nothing to click.
-      this.deps.gone(formID)
+      this.deps.settled(formID, answer)
     } catch (err) {
       console.error("[ctrl] form answer failed", formID, err)
       const e = err as { message?: string; _tag?: string; status?: number }

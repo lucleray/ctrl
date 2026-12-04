@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { DEFAULT_SOUND_CHOICES, type AgentOrigin, FONT_SIZE, type Settings, type Space, type SpacePatch, type UiState } from "../shared/types"
+import { keepAsked, type AskedForm, type AskedForms } from "./questions"
 import type { Unstarted } from "./unstarted"
 
 /** A draft is a message, not a document: anything longer is cut, so state.json stays small. */
@@ -64,6 +65,8 @@ type Persisted = {
   fxChat: Record<string, true>
   /** sessionID → the message typed in its chat composer and not sent (dropped on send, archive, delete) */
   drafts: Record<string, string>
+  /** sessionID → its forms posted on their own and settled, oldest first (src/main/questions.ts) */
+  askedForms: Record<string, AskedForm[]>
   /** New sessions their harness hasn't written yet (src/main/unstarted.ts), listed until it does */
   unstarted: Record<string, Unstarted>
   /** Terminal area size, so restored and new fx processes start at the right size */
@@ -93,6 +96,7 @@ export class Store {
       open: { sessions: [], current: null },
       fxChat: {},
       drafts: {},
+      askedForms: {},
       unstarted: {},
       ...loaded,
       ui: { ...DEFAULT_UI, ...loaded.ui },
@@ -296,6 +300,15 @@ export class Store {
     this.save()
   }
 
+  /** Settled forms the chat shows (OpenCodeService keeps them here, so they outlive a restart). */
+  readonly askedForms: AskedForms = {
+    list: (sessionID) => this.data.askedForms[sessionID] ?? [],
+    add: (form) => {
+      this.data.askedForms[form.sessionID] = keepAsked(this.data.askedForms[form.sessionID] ?? [], form)
+      this.save()
+    },
+  }
+
   /** Drops everything ctrl keeps about a deleted session. */
   forgetSession(sessionID: string) {
     delete this.data.assignments[sessionID]
@@ -313,6 +326,7 @@ export class Store {
     delete this.data.titles[sessionID]
     delete this.data.fxChat[sessionID]
     delete this.data.drafts[sessionID]
+    delete this.data.askedForms[sessionID]
     delete this.data.unstarted[sessionID]
     this.save()
   }
