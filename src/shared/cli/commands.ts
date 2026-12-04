@@ -619,7 +619,7 @@ export const COMMANDS: CommandSpec[] = [
     name: "resources list",
     summary: "Links shared in sessions (PRs, issues, Linear, Slack, Vercel, …) and referenced sessions, most recent first (open and draft PRs before merged, then closed ones)",
     details: [
-      "Live details (`live`, with plain values in `live.fields`) are fetched like the resources panel does: only what's due by each adapter's cache policy (never fetched, mentioned again since, or past its max age; merged PRs never again), only for the returned items, through the service's own CLI (gh, vercel, slack-cli).",
+      "Live details (`live`, with plain values in `live.fields`) are fetched like the resources panel does: only what's due by each adapter's cache policy (never fetched, mentioned again since, or past its max age; merged PRs never again), only for the returned items, through the service's own CLI (gh, vercel).",
       "Waits up to --wait ms for those fetches. Items still fetching come back with `pending: true` and their cached details; the next call has them.",
       "`errors` lists adapters that couldn't fetch (rate limited, CLI not installed or logged in), with `retryAt` or the `hint` that fixes it.",
       "--cached answers from the cache right away, without fetching. `resources refresh` refetches regardless of the cache.",
@@ -1149,7 +1149,6 @@ export const OBJECTS: Record<string, string> = {
   //   github-repo    {archived, description}
   //   vercel-deployment {state: ready|error|canceled|building|initializing|queued, target, url, branch, commit, creator}
   //   vercel-project {framework, productionState, productionUrl, productionCommit}
-  //   slack-thread   {channel, author, text}      slack-channel {channel}
   //   worktree       {repo, source, path, branch, status, baseCommit}   (a git worktree the session holds, url ctrl://worktree/<id>)
   pending?: true             // still being fetched when --wait ran out; live is the cached version, if any
 }`,

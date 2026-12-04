@@ -98,6 +98,12 @@ describe("ranking", () => {
     assert.equal(adapterMode(live, { [live.id]: "off" }), "off")
   })
 
+  test("Slack is links only: a saved live mode falls back to links", () => {
+    const slack = ADAPTERS.find((a) => a.id === "slack")
+    assert.equal(slack.live, undefined)
+    assert.equal(adapterMode(slack, { slack: "live" }), "links")
+  })
+
   test("every resource type id is unique and owned by one adapter", () => {
     const ids = ADAPTERS.flatMap((a) => a.types.map((t) => t.id))
     assert.equal(new Set(ids).size, ids.length)

@@ -150,9 +150,9 @@ panel ◄── main: GROUP BY resource over the scope's mentions (~3ms)
   `/pull/1` and `/pull/1#x` are one PR), plus an icon and an offline title. Order matters: the first type that
   matches wins (PR before repo). URLs no type recognizes are ignored.
 - **Live details are optional:** an adapter with a `live` part fetches them through its service's CLI (`gh`,
-  `vercel`, `slack-cli`), so ctrl never handles tokens. It returns display-ready details (title, tone, chips)
+  `vercel`), so ctrl never handles tokens. It returns display-ready details (title, tone, chips)
   plus the same details as plain `fields` for agents, and a cache policy; `src/main/adapters/service.ts` does
-  the scheduling and caching for all of them. Linear and Notion have no `live` part, so their links are shown
+  the scheduling and caching for all of them. Linear, Notion and Slack have no `live` part, so their links are shown
   as parsed.
 - **Two ways in, one cache:** the panel watches the sessions it shows and fetches what's due while the window
   is focused. `ctrl resources list` asks the service directly (`request()`), for the returned items only, with
