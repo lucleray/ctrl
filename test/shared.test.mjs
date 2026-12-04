@@ -5,10 +5,16 @@ import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-shared-test-")
-let shortcuts, settings, TermModes
+let shortcuts, settings, TermModes, asks
 
 before(async () => {
-  ;[shortcuts, settings, { TermModes }] = await load(tmp, "src/shared/shortcuts.ts", "src/shared/cli/settings.ts", "src/main/term-modes.ts")
+  ;[shortcuts, settings, { TermModes }, asks] = await load(
+    tmp,
+    "src/shared/shortcuts.ts",
+    "src/shared/cli/settings.ts",
+    "src/main/term-modes.ts",
+    "src/shared/asks.ts",
+  )
 })
 
 describe("shortcuts", () => {
@@ -160,5 +166,14 @@ describe("favorites from sessions", () => {
   test("nothing used twice, or no sessions: no favorites", () => {
     assert.deepEqual(topFavorites([m("a/opus"), m("a/fable")]), [])
     assert.deepEqual(topFavorites([]), [])
+  })
+})
+
+describe("lockedPlaceholder", () => {
+  test("nothing waiting: unlocked; a question wins over a permission", () => {
+    const { lockedPlaceholder } = asks
+    assert.equal(lockedPlaceholder([]), null)
+    assert.equal(lockedPlaceholder([{ kind: "permission" }]), "Allow or deny the request above")
+    assert.equal(lockedPlaceholder([{ kind: "permission" }, { kind: "question" }]), "Answer the question above")
   })
 })

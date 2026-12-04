@@ -207,6 +207,8 @@ where it lives.
   (it moves on to the next question), tick several for multi-select, or type your own answer when the question
   allows it; Back / Next / Skip, then a Review step (tap an answer to change it) with Submit. Dismiss cancels
   it. A half-answered question survives live updates
+- While a permission or question waits, the composer is locked ("Answer the question above"): the agent is
+  blocked on it, so a message would only wait behind it
 
 ## Chat view (experimental)
 
@@ -287,6 +289,8 @@ where it lives.
   every 300ms). Only messages that changed are sent to the view and re-rendered, markdown is rendered once per
   text, and the composer is its own component, so typing doesn't re-render the conversation
 - Permissions (Allow / Always / Deny) and questions (one at a time, Review, Submit) show above the composer.
+  While one waits, the composer is locked ("Answer the question above" / "Allow or deny the request above"): the
+  agent is blocked on it, so a message would only wait behind it. A draft typed before stays.
   Archived sessions hide the composer behind the archived banner
 - Dropping a session or a resource row on it pastes the reference into the composer. A session goes in as an
   `@Title` token (sent as the full `@session[Title](id)` mention) and shows as a chip in the sent message
