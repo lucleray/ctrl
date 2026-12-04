@@ -3734,6 +3734,41 @@ body.resizing .terminal-pane.active {
   pointer-events: none;
 }
 
+.chat-asks > [hidden] {
+  display: none;
+}
+
+.chat-asks-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 4px;
+  padding: 0 4px;
+}
+
+.chat-asks-count {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chat-asks-step {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text);
+}
+
+.chat-asks-step:hover:not(:disabled) {
+  background: var(--hover-strong);
+}
+
+.chat-asks-step:disabled {
+  opacity: 0.3;
+}
+
 .chat-q-top {
   display: flex;
   align-items: center;

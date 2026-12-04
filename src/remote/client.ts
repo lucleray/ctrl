@@ -830,6 +830,9 @@ let chat:
     }
   | undefined
 
+/** The pending ask on screen (and where it sat, so the next one takes its place once it's answered) */
+let askCurrent: { id: string; index: number } | null = null
+
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false, highlight: highlightCode })
 // Links leave the app (and never replace it) when tapped.
 const defaultLink = md.renderer.rules.link_open ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
@@ -842,7 +845,10 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 const TOOL_ICONS: Record<string, string> = { running: "◌", background: "↗", done: "✓", error: "✕", stopped: "■" }
 
 function showChat(id: string) {
-  if (chat?.id !== id) chat = { id, items: new Map(), cursor: null, pending: [], commands: [], loaded: false, loadingMore: false }
+  if (chat?.id !== id) {
+    chat = { id, items: new Map(), cursor: null, pending: [], commands: [], loaded: false, loadingMore: false }
+    askCurrent = null
+  }
   notice = ""
   render()
   send({ t: "chat", id })
@@ -1007,16 +1013,37 @@ function updateChatChrome() {
         : h("span"),
   )
   // Kept while still pending, so a half-filled question survives pushes.
+  // One on screen at a time with a pager: piled up, they'd push the conversation off the screen.
   const asks = sessionEl.querySelector<HTMLElement>(".chat-asks")!
-  const existing = new Map([...asks.children].map((el) => [(el as HTMLElement).dataset.key!, el as HTMLElement]))
+  const existing = new Map([...asks.querySelectorAll<HTMLElement>(":scope > [data-key]")].map((el) => [el.dataset.key!, el]))
+  const pending = chat.pending
+  let index = askCurrent ? pending.findIndex((p) => p.id === askCurrent!.id) : 0
+  if (index < 0) index = Math.max(0, Math.min(askCurrent!.index, pending.length - 1))
+  const go = (i: number) => {
+    askCurrent = { id: pending[i].id, index: i }
+    updateChatChrome()
+  }
+  const step = (label: string, to: number, disabled: boolean) =>
+    h("button", { className: "asks-step", disabled, onclick: () => go(to) }, label)
   asks.replaceChildren(
-    ...chat.pending.map((p) => {
+    ...(pending.length > 1
+      ? [
+          h(
+            "div",
+            { className: "asks-nav" },
+            h("span", { className: "asks-count" }, `${index + 1} of ${pending.length} waiting`),
+            step("‹", index - 1, index === 0),
+            step("›", index + 1, index === pending.length - 1),
+          ),
+        ]
+      : []),
+    ...pending.map((p, i) => {
       const json = JSON.stringify(p)
       const old = existing.get(p.id)
-      if (old?.dataset.json === json) return old
-      const el = p.kind === "permission" ? permissionEl(p) : questionEl(p)
+      const el = old?.dataset.json === json ? old : p.kind === "permission" ? permissionEl(p) : questionEl(p)
       el.dataset.key = p.id
       el.dataset.json = json
+      el.hidden = i !== index
       return el
     }),
   )

@@ -836,6 +836,37 @@ button {
   border-top: 1px solid var(--border);
 }
 
+.chat-asks > [hidden] {
+  display: none;
+}
+
+.asks-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.asks-count {
+  flex: 1;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.asks-step {
+  width: 34px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--key-bg);
+  font-size: 18px;
+  line-height: 1;
+  color: inherit;
+}
+
+.asks-step:disabled {
+  opacity: 0.3;
+}
+
 .ask {
   padding: 10px 12px;
   margin-bottom: 8px;

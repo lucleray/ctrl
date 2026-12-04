@@ -339,13 +339,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
                 <div className="chat-waiting-note">Steers the agent at its next step</div>
               </div>
             )}
-            {pending.map((p) =>
-              p.kind === "permission" ? (
-                <Permission key={p.id} sessionID={sessionID} pending={p} />
-              ) : (
-                <Question key={p.id} sessionID={sessionID} pending={p} />
-              ),
-            )}
+            <PendingAsks sessionID={sessionID} pending={pending} />
             <Composer
               // One per session: each starts with its own draft, nothing carries over to the next.
               key={sessionID}
@@ -1045,6 +1039,41 @@ function Permission({ sessionID, pending }: { sessionID: string; pending: Extrac
           Deny
         </button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Pending asks, one on screen at a time with a pager: piled up, they'd push the conversation and the composer
+ * out of the window. The others stay mounted (hidden) so a half-filled question keeps its answers.
+ */
+function PendingAsks({ sessionID, pending }: { sessionID: string; pending: ChatPending[] }) {
+  const [current, setCurrent] = useState<{ id: string; index: number } | null>(null)
+  // The one picked stays on screen while others come and go; once it's answered, the next one takes its place.
+  let index = current ? pending.findIndex((p) => p.id === current.id) : 0
+  if (index < 0) index = Math.min(current!.index, pending.length - 1)
+  const go = (i: number) => setCurrent({ id: pending[i].id, index: i })
+  if (!pending.length) return null
+  return (
+    <div className="chat-asks">
+      {pending.length > 1 && (
+        <div className="chat-asks-nav">
+          <span className="chat-asks-count">
+            {index + 1} of {pending.length} waiting
+          </span>
+          <button className="chat-asks-step" disabled={index === 0} onClick={() => go(index - 1)} title="Previous">
+            ‹
+          </button>
+          <button className="chat-asks-step" disabled={index === pending.length - 1} onClick={() => go(index + 1)} title="Next">
+            ›
+          </button>
+        </div>
+      )}
+      {pending.map((p, i) => (
+        <div key={p.id} hidden={i !== index}>
+          {p.kind === "permission" ? <Permission sessionID={sessionID} pending={p} /> : <Question sessionID={sessionID} pending={p} />}
+        </div>
+      ))}
     </div>
   )
 }
