@@ -1,6 +1,6 @@
 import type { HarnessChat, HarnessSource } from "./harness"
 import type { FormAnswer } from "./remote"
-import type { ChatQueued } from "./remote-chat"
+import type { ChatItem, ChatQueued } from "./remote-chat"
 import type { Slash, SlashResult } from "./slash"
 import type { ChatAttachment, ChatCommand, ChatStats, ModelRef, SessionStatus } from "../shared/types"
 
@@ -17,6 +17,8 @@ type Deps = {
   schedule?: (run: () => void, ms: number) => void
   /** ctrl's own `/` commands (src/main/slash.ts), offered after the harness's in every chat. */
   slash?: Pick<Slash, "list" | "has" | "run">
+  /** Adds what replies' local images and videos need (src/main/media.ts) to a page before it goes out. */
+  media?: (sessionID: string, items: ChatItem[]) => Promise<ChatItem[]>
 }
 
 /**
@@ -84,7 +86,11 @@ export function createChat(deps: Deps) {
   return {
     /** Whether a session can open as a chat. */
     can: (sessionID: string) => !!chatOf(sessionID),
-    page: (sessionID: string, cursor?: string, detail = false) => need(sessionID).page(sessionID, cursor, detail),
+    page: (sessionID: string, cursor?: string, detail = false) => {
+      const page = need(sessionID).page(sessionID, cursor, detail)
+      const media = deps.media
+      return media ? page.then(async (p) => ({ ...p, items: await media(sessionID, p.items) })) : page
+    },
     pending: (sessionID: string) => chatOf(sessionID)?.pending(sessionID) ?? [],
     inbox: async (sessionID: string): Promise<ChatQueued[]> => {
       const chat = need(sessionID)

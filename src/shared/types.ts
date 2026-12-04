@@ -814,6 +814,8 @@ export type CtrlApi = {
   onChatModelChanged(cb: (sessionID: string) => void): () => void
   /** An image attached to a message you sent, as a data: URL */
   chatImage(sessionID: string, messageID: string, index: number): Promise<string | null>
+  /** A reply's image, clicked: a URL in the browser, a local file (one a reply showed) in its app */
+  openMedia(sessionID: string, ref: string): Promise<void>
   /** Newer messages of the watched session (replace by id) */
   onChatUpdate(cb: (sessionID: string, items: ChatItem[]) => void): () => void
   onChatPending(cb: (sessionID: string, pending: ChatPending[]) => void): () => void

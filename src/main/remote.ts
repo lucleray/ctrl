@@ -6,6 +6,7 @@ import { networkInterfaces } from "node:os"
 import { extname, join } from "node:path"
 import { WebSocketServer, type WebSocket } from "ws"
 import type { ChatAttachment, ChatCommand, Harness, IndexStatus, RemoteStatus, SearchHit, SessionStatus } from "../shared/types"
+import { fileResponse } from "./media"
 import type { ChatPage } from "./remote-chat"
 
 /** A permission or question waiting on you, shown above the chat's composer */
@@ -96,6 +97,8 @@ type Deps = {
     /** Runs a message that is one of its `/` commands (null: it isn't one): what the phone opens next */
     command(sessionID: string, text: string, attachments: ChatAttachment[], via: "phone"): Promise<{ open?: string; left?: boolean } | null>
   }
+  /** A local image or video a reply showed in a session (absolute path), or null (src/main/media.ts) */
+  media(sessionID: string, ref: string): string | null
   /** Why a session can't be opened from the phone, if it can't */
   cantOpen(sessionID: string): string | null
   onStatus(): void
@@ -321,6 +324,7 @@ export class RemoteServer {
     } else if (!this.authorized(req)) return this.deny(res)
     const image = url.pathname.match(/^\/file\/([\w-]+)\/([\w-]+)\/(\d{1,2})$/)
     if (image) return this.image(res, image[1], image[2], Number(image[3]))
+    if (url.pathname === "/media") return this.media(req, res, url.searchParams.get("s") ?? "", url.searchParams.get("p") ?? "")
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1)
     if (!/^[\w.-]+$/.test(file)) return this.notFound(res)
     try {
@@ -342,6 +346,20 @@ export class RemoteServer {
     // A sent message never changes: the phone keeps it.
     res.writeHead(200, { "Content-Type": found.mime, "Cache-Control": "private, max-age=31536000, immutable" })
     res.end(found.body)
+  }
+
+  /** A reply's local image or video: /media?s=<session>&p=<path as written>, with Range for videos. */
+  private async media(req: IncomingMessage, res: ServerResponse, sessionID: string, ref: string) {
+    const path = this.deps.media(sessionID, ref)
+    const found = path ? await fileResponse(path, req.headers.range) : null
+    if (!found) return this.notFound(res)
+    res.writeHead(found.status, found.headers)
+    if (!found.body || req.method === "HEAD") {
+      found.body?.destroy()
+      return res.end()
+    }
+    found.body.on("error", () => res.destroy())
+    found.body.pipe(res)
   }
 
   private deny(res: ServerResponse) {

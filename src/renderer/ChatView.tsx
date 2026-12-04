@@ -18,6 +18,7 @@ import type { ChatItem, ChatPart, ChatQueued } from "../main/remote-chat"
 import { lockedPlaceholder } from "../shared/asks"
 import { answerLabel, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
 import { highlightCode } from "../shared/highlight"
+import { hydrateMedia, mediaPlugin, type MediaInfo } from "../shared/media"
 import type {
   ChatAttachment,
   ChatCommand,
@@ -69,6 +70,8 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: false, highlight
 // of squeezing every column.
 md.renderer.rules.table_open = () => '<div class="chat-table-wrap"><div class="chat-table"><table>\n'
 md.renderer.rules.table_close = () => "</table></div></div>\n"
+// `![alt](path-or-url)` in replies: images and videos, drawn by Markdown below
+md.use(mediaPlugin)
 
 /** Longest cell (in characters) for a column to stay compact (no minimum width, no wrapping), or to count as prose. */
 const NARROW_COLUMN = 12
@@ -262,9 +265,20 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
       el.scrollTop = el.scrollHeight - el.clientHeight - fromBottom
     })
     ro.observe(el)
+    // An image or video whose size comes with loading (a URL) grows while you're at the bottom: stay there.
+    const loaded = () => {
+      if (fromBottom <= 2) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight))
+    }
+    el.addEventListener("load", loaded, true)
+    el.addEventListener("loadedmetadata", loaded, true)
+    // A failed one becomes a placeholder of another height
+    el.addEventListener("error", loaded, true)
     return () => {
       el.removeEventListener("scroll", onScroll)
       ro.disconnect()
+      el.removeEventListener("load", loaded, true)
+      el.removeEventListener("loadedmetadata", loaded, true)
+      el.removeEventListener("error", loaded, true)
     }
   }, [])
 
@@ -892,16 +906,33 @@ function Clamp({ className, children }: { className: string; children: ReactNode
   )
 }
 
-const TextPart = memo(function TextPart({ text }: { text: string }) {
-  return <div className="chat-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
+type MediaProps = { sessionID: string; media?: Record<string, MediaInfo> }
+
+/** Rendered markdown, with its images and videos (src/shared/media.ts): local files come through ctrl-media:. */
+function Markdown({ text, sessionID, media }: { text: string } & MediaProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const html = renderMarkdown(text)
+  useLayoutEffect(() => {
+    if (!box.current) return
+    hydrateMedia(box.current, {
+      url: (ref) => (/^https?:\/\//i.test(ref) ? ref : `ctrl-media://file/?s=${encodeURIComponent(sessionID)}&p=${encodeURIComponent(ref)}`),
+      info: (ref) => media?.[ref],
+      open: (ref) => void window.ctrl.openMedia(sessionID, ref),
+    })
+  }, [html, sessionID, media])
+  return <div ref={box} className="chat-md" dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+const TextPart = memo(function TextPart({ text, sessionID, media }: { text: string } & MediaProps) {
+  return <Markdown text={text} sessionID={sessionID} media={media} />
 })
 
-function Thinking({ text }: { text?: string }) {
+function Thinking({ text, sessionID, media }: { text?: string } & MediaProps) {
   if (!text) return <div className="chat-thinking">Thought</div>
   return (
     <Clamp className="chat-thinking has-text">
       <div className="chat-thinking-label">Thought</div>
-      <div className="chat-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
+      <Markdown text={text} sessionID={sessionID} media={media} />
     </Clamp>
   )
 }
@@ -1026,9 +1057,9 @@ const Message = memo(function Message({ item, sessionID }: { item: ChatItem; ses
     <div className="chat-msg assistant">
       {item.parts.map((p, n) =>
         p.type === "text" ? (
-          <TextPart key={n} text={p.text} />
+          <TextPart key={n} text={p.text} sessionID={sessionID} media={item.media} />
         ) : p.type === "reasoning" ? (
-          <Thinking key={n} text={p.text} />
+          <Thinking key={n} text={p.text} sessionID={sessionID} media={item.media} />
         ) : p.type === "question" ? (
           <AnsweredQuestion key={n} part={p} />
         ) : (

@@ -294,6 +294,15 @@ where it lives.
 - Newest 40 messages, then Load earlier; live updates while a turn streams (`src/main/desktop-chat.ts`, at most
   every 300ms). Only messages that changed are sent to the view and re-rendered, markdown is rendered once per
   text, and the composer is its own component, so typing doesn't re-render the conversation
+- Images and videos in replies (desktop chat view and phone): `![alt](path-or-url)` shows the image, or a video
+  player for `.mp4`, `.webm`, `.mov`, `.m4v`, `.ogv` (controls, plays inline, no autoplay). Paths can be absolute,
+  `~/…` or relative to the session's folder, with spaces too (macOS paths); http(s) URLs load as they are. As
+  wide as the column at most, never upscaled, at most 60% of the screen high (560px), aspect ratio kept, and
+  sized before it loads (main reads the file's header) so nothing jumps. Clicking an image opens it: a local
+  file in its app on the Mac, in a new tab on the phone. A file that's gone, or a URL that fails, shows "Image no
+  longer exists" / "Video no longer exists" / "Image couldn't be loaded" with the path. The transcript stays
+  plain markdown: files are read at draw time, through ctrl, and only the ones a reply in that session showed
+  (`src/shared/media.ts`, `src/main/media.ts`)
 - Permissions (Allow / Always / Deny) and questions show above the composer. Questions: the same card as the
   phone (step dots, radio / checkbox marks, markdown, review table, frozen in the chat once answered),
   keyboard first: the picked option (else the first) takes focus unless you're typing in the composer; ↑/↓

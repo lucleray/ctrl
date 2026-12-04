@@ -264,6 +264,15 @@ phone ──http──► 100.x.y.z:7337 (src/main/remote.ts) ──► list: sn
   forms: `opencode.ts` keeps each pending form's fields, the phone draws them and answers with `session.form.reply`
   (Dismiss: `session.form.cancel`). Markdown renders
   on the phone with markdown-it, raw HTML off and unsafe link schemes refused.
+- **Images and videos in replies** (`src/shared/media.ts`, `src/main/media.ts`): `![alt](path)` renders as a
+  placeholder span, which both clients turn into `<img>` / `<video>` after drawing. Local files go through ctrl:
+  `ctrl-media://file/?s=<session>&p=<path>` on the desktop (a privileged, streaming protocol), `/media?s=&p=`
+  on the phone (behind the same cookie), both with Range for video seeking. Before a chat page goes out,
+  `chat.ts` has `MediaFiles.annotate` resolve its replies' paths (absolute, `~`, the session's folder), read
+  each image's size from its header (cached by mtime) and say which are gone: the client sizes the box before
+  loading and shows "no longer exists" without a request. Only files a reply in that session showed, with an
+  image or video extension, are served: not an arbitrary file read. Media responses carry a sandbox CSP, so an
+  SVG opened in a phone tab runs nothing on ctrl's origin.
 - **Cheap for main:** the list is sent only when it changed, and bounded (sessions in spaces + the newest 30
   others). Viewers that fall 8 MB behind are dropped and reconnect.
 

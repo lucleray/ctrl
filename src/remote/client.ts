@@ -5,6 +5,7 @@ import type { ChatItem, ChatPart } from "../main/remote-chat"
 import { lockedPlaceholder } from "../shared/asks"
 import { answerLabel, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
 import { highlightCode } from "../shared/highlight"
+import { hydrateMedia, isURL, mediaPlugin } from "../shared/media"
 import type { ChatCommand } from "../shared/types"
 
 /**
@@ -843,6 +844,8 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   tokens[idx].attrSet("rel", "noreferrer")
   return defaultLink(tokens, idx, options, env, self)
 }
+// `![alt](path-or-url)` in replies: images and videos (local files through /media, src/main/remote.ts)
+md.use(mediaPlugin)
 
 const TOOL_ICONS: Record<string, string> = { running: "◌", background: "↗", done: "✓", error: "✕", stopped: "■" }
 
@@ -903,6 +906,14 @@ function anchorBottom(list: HTMLElement) {
     list.scrollTop = list.scrollHeight - list.clientHeight - fromBottom
   })
   ro.observe(list)
+  // An image or video whose size comes with loading (a URL) grows while you're at the bottom: stay there.
+  const loaded = () => {
+    if (fromBottom <= 2) requestAnimationFrame(() => (list.scrollTop = list.scrollHeight))
+  }
+  list.addEventListener("load", loaded, true)
+  list.addEventListener("loadedmetadata", loaded, true)
+  // A failed one becomes a placeholder of another height
+  list.addEventListener("error", loaded, true)
 }
 
 function scrollToBottom() {
@@ -941,6 +952,12 @@ function itemEl(i: ChatItem) {
     if (p.type === "text") {
       const el = h("div", { className: "md" })
       el.innerHTML = md.render(p.text)
+      const sessionID = chat!.id
+      hydrateMedia(el, {
+        url: (ref) => (isURL(ref) ? ref : `/media?s=${encodeURIComponent(sessionID)}&p=${encodeURIComponent(ref)}`),
+        info: (ref) => i.media?.[ref],
+        open: (_ref, url) => void window.open(url, "_blank", "noreferrer"),
+      })
       return el
     }
     if (p.type === "reasoning") return h("div", { className: "thinking" }, "Thought")

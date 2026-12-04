@@ -1,4 +1,5 @@
 import type { OpenCode } from "@opencode/client"
+import type { MediaInfo } from "../shared/media"
 
 type Client = ReturnType<typeof OpenCode.make>
 
@@ -23,6 +24,8 @@ export type ChatItem =
       live: boolean
       parts: ChatPart[]
       error?: string
+      /** Local images and videos its text shows, by path as written (src/main/media.ts) */
+      media?: Record<string, MediaInfo>
     }
   /** A shell or subagent that ran in the background ended: what opencode tells the agent, which starts a turn. */
   | { id: string; kind: "note"; time: number; source: Backgrounded; outcome: "finished" | "failed" | "stopped"; text: string }

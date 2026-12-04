@@ -231,7 +231,7 @@ function fakeHarnessChat({ inbox = [], sentID = "msg_9" } = {}) {
  * A router over two harnesses: "op:" sessions have `harness` (a chat, maybe background), "tx:" ones have no
  * chat. Scheduled background checks wait in `scheduled` until the test runs them.
  */
-function router({ harness, status = "idle", background = true, slash } = {}) {
+function router({ harness, status = "idle", background = true, slash, media } = {}) {
   const backgrounded = []
   const scheduled = []
   const op = { harness: "opencode", sessions: [], problem: null, chat: harness.chat }
@@ -243,6 +243,7 @@ function router({ harness, status = "idle", background = true, slash } = {}) {
     title: (id) => `title of ${id}`,
     schedule: (run, ms) => scheduled.push({ run, ms }),
     slash,
+    media,
   })
   return { chat, backgrounded, scheduled }
 }
@@ -345,6 +346,18 @@ describe("createChat", () => {
     )
     // Sessions without a chat have none.
     assert.deepEqual(chat.commands("tx:1"), [])
+  })
+
+  test("pages go through the media hook (replies' images) before they go out", async () => {
+    const h = fakeHarnessChat()
+    h.chat.page = async () => ({ items: [{ id: "m1", kind: "assistant", time: 1, live: false, parts: [] }], cursor: "c" })
+    const seen = []
+    const media = async (id, items) => (seen.push(id), items.map((i) => ({ ...i, media: { "a.png": { width: 1, height: 1 } } })))
+    const { chat } = router({ harness: h, media })
+    const page = await chat.page("op:1")
+    assert.deepEqual(seen, ["op:1"])
+    assert.equal(page.cursor, "c")
+    assert.deepEqual(page.items[0].media, { "a.png": { width: 1, height: 1 } })
   })
 
   test("a session whose harness has no chat can't open as one", async () => {

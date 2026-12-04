@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, screen, shell } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, screen, shell } from "electron"
 import { execFile } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, join } from "node:path"
+import { Readable } from "node:stream"
 import { fileURLToPath } from "node:url"
 import {
   FONT_SIZE,
@@ -60,6 +61,7 @@ import { DesktopChat } from "./desktop-chat"
 import { TermModes } from "./term-modes"
 import { cleanImages, RemoteServer, type FormAnswer, type RemoteSnapshot } from "./remote"
 import { createChat } from "./chat"
+import { fileResponse, MediaFiles } from "./media"
 import { createSlash } from "./slash"
 import { Store } from "./store"
 import { ToolsService } from "./tools/service"
@@ -567,12 +569,16 @@ const listedSession = async (created: { id: string } | { pending: true; terminal
   return id && sessionByID(id) ? id : null
 }
 
+/** Local images and videos agent replies show, served to the chat view and the phone (src/main/media.ts). */
+const media = new MediaFiles({ directory: (sessionID) => sessionByID(sessionID)?.directory, home: homedir() })
+
 /** Sessions as a chat, routed to each session's harness (src/main/chat.ts): the phone and the desktop share it. */
 const chat = createChat({
   source: (sessionID) => sourceOf(sessionID),
   status: (sessionID) => sessionByID(sessionID)?.status,
   title: (sessionID) => sessionByID(sessionID)?.title,
   slash,
+  media: (sessionID, items) => media.annotate(sessionID, items),
 })
 
 const desktopChat = new DesktopChat({
@@ -600,6 +606,7 @@ const remote: RemoteServer = new RemoteServer({
   token: () => store.remoteToken(),
   snapshot: remoteSnapshot,
   chat,
+  media: (sessionID, ref) => media.resolve(sessionID, ref),
   // Like ⌘N in that space, without touching what the desktop shows. Resolves once the sidebar lists it.
   create: async (spaceID, parentID) => {
     const space = spaceID && store.space(spaceID) ? spaceID : null
@@ -1961,6 +1968,13 @@ function registerIpc() {
   ipcMain.handle("chat:model", (_e, sessionID: string) => chat.model(sessionID))
   ipcMain.handle("chat:stats", (_e, sessionID: string) => chat.stats(sessionID))
   ipcMain.handle("chat:set-model", (_e, sessionID: string, model: ModelRef) => chat.setModel(sessionID, model))
+  // A reply's image, clicked: URLs in the browser, local files in their app (only ones a reply showed).
+  ipcMain.handle("media:open", (_e, sessionID: string, ref: string) => {
+    if (typeof ref !== "string") return
+    if (/^https?:\/\//i.test(ref)) return openExternal(ref)
+    const path = typeof sessionID === "string" ? media.resolve(sessionID, ref) : null
+    if (path && existsSync(path) && !headless) void shell.openPath(path)
+  })
   ipcMain.handle("chat:image", async (_e, sessionID: string, messageID: string, index: number) => {
     const found = await chat.image(sessionID, messageID, index).catch(() => null)
     return found ? `data:${found.mime};base64,${found.body.toString("base64")}` : null
@@ -2412,7 +2426,22 @@ function createWindow() {
   }
 }
 
+// Replies' local images and videos in the chat view: ctrl-media://file/?s=<session>&p=<path as written>.
+// Streamed with Range support, so videos seek.
+protocol.registerSchemesAsPrivileged([{ scheme: "ctrl-media", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }])
+function serveMedia() {
+  protocol.handle("ctrl-media", async (req) => {
+    const url = new URL(req.url)
+    const path = media.resolve(url.searchParams.get("s") ?? "", url.searchParams.get("p") ?? "")
+    const found = path ? await fileResponse(path, req.headers.get("range")) : null
+    if (!found) return new Response(null, { status: 404 })
+    const body = found.body ? (Readable.toWeb(found.body) as ReadableStream) : null
+    return new Response(body, { status: found.status, headers: found.headers })
+  })
+}
+
 app.whenReady().then(async () => {
+  serveMedia()
   // In dev Electron shows its own icon; packaged builds use build/icon.icns.
   if (!app.isPackaged && !headless && process.platform === "darwin") app.dock?.setIcon(join(root, "build/icon.png"))
   if (headless && process.platform === "darwin") {

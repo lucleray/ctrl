@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process"
 import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { deflateSync } from "node:zlib"
 import { demoEnv, opencodeBin } from "./env.mjs"
 
 const dir = process.argv[2]
@@ -274,6 +275,50 @@ const PREVIEW_SESSIONS = [
     ],
   },
   {
+    // Images and videos in a reply (src/shared/media.ts): large, small, tall, a video, a deleted file, URLs.
+    // The files are written below (writeMedia).
+    key: "media",
+    title: "Screenshots for the release notes",
+    folder: "notes",
+    ago: 1,
+    status: "idle",
+    space: "next",
+    turns: [
+      [
+        "Take the screenshots for the release notes and show them to me here.",
+        [
+          "Here's the new dashboard (2400×1500, fits the column):",
+          "",
+          `![Dashboard](${join(home, "notes/media/dashboard.png")})`,
+          "",
+          "The app icon, kept at its natural size (relative path):",
+          "",
+          "![Icon](media/icon.png)",
+          "",
+          "The full receipt page, a tall one (from `~`):",
+          "",
+          "![Receipt](~/notes/media/receipt.png)",
+          "",
+          "A short screen recording:",
+          "",
+          "![Demo](media/demo.mp4)",
+          "",
+          "Last week's chart, since deleted:",
+          "",
+          "![Old chart](media/old-chart.png)",
+          "",
+          "And the search screenshot from the README, by URL:",
+          "",
+          "![Search](https://raw.githubusercontent.com/lucleray/ctrl/main/docs/media/search.png)",
+          "",
+          "A URL that doesn't load:",
+          "",
+          "![Missing](https://example.com/nothing-here.png)",
+        ].join("\n"),
+      ],
+    ],
+  },
+  {
     // Code blocks in a few languages (and one with none), to see the syntax highlighting in chat view.
     key: "retry",
     title: "Retry failed webhook deliveries",
@@ -352,6 +397,7 @@ if (preview) {
     writeFileSync(join(home, path, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`)
   }
   symlinkSync(join(home, ".agents/skills/release-notes"), join(home, ".claude/skills/release-notes"))
+  writeMedia(join(folders.notes, "media"))
   writeFileSync(
     join(home, ".claude/plugins/installed_plugins.json"),
     JSON.stringify({ version: 2, plugins: { "frontend@acme": [{ scope: "user", installPath: join(home, ".claude/plugins/cache/acme/frontend/1.0.0") }] } }),
@@ -499,3 +545,71 @@ const updates = SESSIONS.map((s) => `UPDATE session_v2 SET time_updated = ${now 
 execFileSync("sqlite3", [db, updates.join("\n")])
 
 writeState(ids)
+
+/** A PNG from a pixel function ([r, g, b] at x, y), with no image tools. */
+function png(width, height, pixel) {
+  const raw = Buffer.alloc((width * 3 + 1) * height)
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 3 + 1)
+    for (let x = 0; x < width; x++) raw.set(pixel(x, y), row + 1 + x * 3)
+  }
+  const crc = (buf) => {
+    let c = ~0
+    for (const b of buf) {
+      c ^= b
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1))
+    }
+    return ~c >>> 0
+  }
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(data.length)
+    head.write(type, 4)
+    const tail = Buffer.alloc(4)
+    tail.writeUInt32BE(crc(Buffer.concat([head.subarray(4), data])))
+    return Buffer.concat([head, data, tail])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(width)
+  ihdr.writeUInt32BE(height, 4)
+  ihdr.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
+}
+
+/** The "media" session's files: a large, a small and a tall image, and a video when ffmpeg is around. */
+function writeMedia(dir) {
+  mkdirSync(dir, { recursive: true })
+  // A dashboard: a soft gradient with a bar chart.
+  const bars = [0.35, 0.6, 0.45, 0.8, 0.7, 0.9, 0.55, 0.75]
+  writeFileSync(
+    join(dir, "dashboard.png"),
+    png(2400, 1500, (x, y) => {
+      const bar = Math.floor((x - 300) / 225)
+      const inBar = bar >= 0 && bar < bars.length && (x - 300) % 225 < 150 && y > 1300 - bars[bar] * 1000 && y < 1300
+      if (inBar) return [59, 130, 246]
+      if (y === 1300 || (y % 200 === 100 && x > 300 && x < 2100)) return [210, 214, 220]
+      return [250 - Math.round((y / 1500) * 12), 250 - Math.round((x / 2400) * 8), 252]
+    }),
+  )
+  // A 48px icon: a rounded blue square.
+  writeFileSync(
+    join(dir, "icon.png"),
+    png(48, 48, (x, y) => {
+      const d = Math.max(Math.abs(x - 23.5), Math.abs(y - 23.5))
+      return d < 20 ? [59, 130, 246] : [255, 255, 255]
+    }),
+  )
+  // A tall receipt: lines of "text" down a long page.
+  writeFileSync(
+    join(dir, "receipt.png"),
+    png(600, 2400, (x, y) => {
+      const line = y % 60 < 14 && x > 60 && x < 60 + ((y * 7919) % 420)
+      return line ? [120, 120, 118] : y < 160 ? [31, 31, 31] : [255, 255, 255]
+    }),
+  )
+  try {
+    execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "4", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac", "-movflags", "+faststart", "-y", join(dir, "demo.mp4")])
+  } catch {
+    console.log("[demo] no ffmpeg: the media session's video shows as missing")
+  }
+}
