@@ -15,7 +15,7 @@ import {
 } from "react"
 import type { ChatPending, FormAnswer, FormField } from "../main/remote"
 import type { ChatItem, ChatPart, ChatQueued } from "../main/remote-chat"
-import { answerLabel, answerSummary, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
+import { answerLabel, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
 import { highlightCode } from "../shared/highlight"
 import type {
   ChatAttachment,
@@ -998,6 +998,8 @@ const Message = memo(function Message({ item, sessionID }: { item: ChatItem; ses
           <TextPart key={n} text={p.text} />
         ) : p.type === "reasoning" ? (
           <Thinking key={n} text={p.text} />
+        ) : p.type === "question" ? (
+          <AnsweredQuestion key={n} part={p} />
         ) : (
           <Tool key={n} part={p} />
         ),
@@ -1056,22 +1058,9 @@ function PendingAsks({ sessionID, pending }: { sessionID: string; pending: ChatP
   let index = current ? pending.findIndex((p) => p.id === current.id) : 0
   if (index < 0) index = Math.min(current!.index, pending.length - 1)
   const go = (i: number) => setCurrent({ id: pending[i].id, index: i })
-  // An answered form leaves a one-line recap for a moment, once it's gone from the list.
-  const [recaps, setRecaps] = useState<{ id: string; text: string; dismissed: boolean }[]>([])
-  const done = (id: string, text: string, dismissed: boolean) => {
-    setRecaps((r) => [...r.filter((x) => x.id !== id), { id, text, dismissed }])
-    setTimeout(() => setRecaps((r) => r.filter((x) => x.id !== id)), 3200)
-  }
-  const shown = recaps.filter((r) => !pending.some((p) => p.id === r.id))
-  if (!pending.length && !shown.length) return null
+  if (!pending.length) return null
   return (
     <div className="chat-asks">
-      {shown.map((r) => (
-        <div key={r.id} className={`chat-q-recap${r.dismissed ? " dismissed" : ""}`}>
-          <Icon name={r.dismissed ? "close" : "check"} />
-          <span className="chat-q-recap-text">{r.dismissed ? "Question dismissed" : r.text}</span>
-        </div>
-      ))}
       {pending.length > 1 && (
         <div className="chat-asks-nav">
           <span className="chat-asks-count">
@@ -1090,7 +1079,7 @@ function PendingAsks({ sessionID, pending }: { sessionID: string; pending: ChatP
           {p.kind === "permission" ? (
             <Permission sessionID={sessionID} pending={p} />
           ) : (
-            <Question sessionID={sessionID} pending={p} active={i === index} onDone={(text, dismissed) => done(p.id, text, dismissed)} />
+            <Question sessionID={sessionID} pending={p} active={i === index} />
           )}
         </div>
       ))}
@@ -1099,6 +1088,31 @@ function PendingAsks({ sessionID, pending }: { sessionID: string; pending: ChatP
 }
 
 const inlineMd = (text: string) => ({ __html: md.renderInline(text) })
+
+/** A question the agent asked, once it's over: the form's review, frozen in the conversation. */
+function AnsweredQuestion({ part }: { part: Extract<ChatPart, { type: "question" }> }) {
+  const dismissed = part.status === "dismissed"
+  return (
+    <div className={`chat-ask question frozen${dismissed ? " dismissed" : ""}`}>
+      <div className="chat-q-top">
+        <span className="chat-q-badge">?</span>
+        <span className="chat-q-title">{part.title}</span>
+        <span className="chat-q-state">
+          <Icon name={dismissed ? "close" : "check"} />
+          {dismissed ? "Dismissed" : "Answered"}
+        </span>
+      </div>
+      <div className="chat-q-review">
+        {part.rows.map((r, i) => (
+          <div key={i} className="chat-q-review-row">
+            <span className="chat-q-review-q" dangerouslySetInnerHTML={inlineMd(r.question)} />
+            <span className={`chat-q-review-a${r.answer ? "" : " unset"}`}>{r.answer ?? (dismissed ? "—" : "Skipped")}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 /** A typed answer's box grows with what's typed, up to its max-height (then it scrolls). */
 function fitHeight(el: HTMLTextAreaElement | null) {
@@ -1118,19 +1132,10 @@ const typingElsewhere = () => {
 
 /**
  * An opencode question form, one question at a time like the TUI (and the phone), ending on a review step.
- * Keyboard: 1-9 picks, ↑/↓ move, ↵ picks or goes on, ⌘↵ goes on from anywhere, esc dismisses.
+ * Keyboard: ↑/↓ move, space picks (or ticks), ↵ picks and goes on, ←/→ previous / next question, 1-9 pick,
+ * ⌘↵ goes on from anywhere, esc asks to dismiss (↵ dismisses, esc keeps it).
  */
-function Question({
-  sessionID,
-  pending,
-  active,
-  onDone,
-}: {
-  sessionID: string
-  pending: Extract<ChatPending, { kind: "question" }>
-  active: boolean
-  onDone(summary: string, dismissed: boolean): void
-}) {
+function Question({ sessionID, pending, active }: { sessionID: string; pending: Extract<ChatPending, { kind: "question" }>; active: boolean }) {
   const [answers, setAnswers] = useState<FormAnswer>(() => initialAnswers(pending.fields))
   const [own, setOwn] = useState<Record<string, string>>({})
   const [step, setStep] = useState(0)
@@ -1139,27 +1144,28 @@ function Question({
   const [dir, setDir] = useState<"fwd" | "back">("fwd")
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Asking "Dismiss this question?" before throwing the answers away */
+  const [confirming, setConfirming] = useState(false)
   const card = useRef<HTMLDivElement>(null)
   const typed = useRef<HTMLTextAreaElement>(null)
   const steps = pending.fields.filter((f) => fieldShown(f, answers))
   const multiStep = steps.length > 1
   const review = multiStep && step >= steps.length
 
-  // Dimmed with a spinner while it's on its way; it folds into a recap once opencode has it. A failure brings it back.
+  // Dimmed with a spinner while it's on its way; once answered, the chat shows it as a frozen card (AnsweredQuestion).
+  // A failure brings it back.
   const send = (answer: FormAnswer | null) => {
     setSent(true)
+    setConfirming(false)
     setError(null)
-    window.ctrl.chatAnswer(sessionID, pending.id, answer).then(
-      () => onDone(answerSummary(steps, answer), !answer),
-      (err) => {
-        setSent(false)
-        setError(String(err?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""))
-      },
-    )
+    window.ctrl.chatAnswer(sessionID, pending.id, answer).catch((err) => {
+      setSent(false)
+      setError(String(err?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""))
+    })
   }
-  const finish = () => {
+  const finish = (from = answers) => {
     const answer: FormAnswer = {}
-    for (const f of steps) if (hasValue(answers[f.key])) answer[f.key] = answers[f.key]
+    for (const f of pending.fields.filter((x) => fieldShown(x, from))) if (hasValue(from[f.key])) answer[f.key] = from[f.key]
     send(answer)
   }
   const go = (n: number) => {
@@ -1173,7 +1179,17 @@ function Question({
     if (step < steps.length - 1 || (multiStep && !review)) go(step + 1)
     else finish()
   }
+  /** On from this step with these answers (just picked, so not in state yet): the next question, the review or Submit. */
+  const advance = (from: FormAnswer) => {
+    const list = pending.fields.filter((x) => fieldShown(x, from))
+    if (step < list.length - 1 || (list.length > 1 && step < list.length)) go(step + 1)
+    else finish(from)
+  }
   const dismiss = () => send(null)
+  const keep = () => {
+    setConfirming(false)
+    requestAnimationFrame(() => card.current?.querySelector<HTMLElement>(".chat-q-option.on, .chat-q-option, .chat-q-text, .chat-q-review-row")?.focus())
+  }
 
   // The selected option (else the first, else the text box) takes focus on each step, so keys work right away.
   useEffect(() => {
@@ -1187,6 +1203,13 @@ function Question({
     fitHeight(typed.current)
   }, [active, step, review])
 
+  useEffect(() => {
+    if (!confirming || !card.current) return
+    // A tall card scrolls in itself: bring the question into view.
+    card.current.scrollTop = card.current.scrollHeight
+    card.current.querySelector<HTMLElement>(".chat-q-confirm .danger")?.focus({ preventScroll: true })
+  }, [confirming])
+
   const f = review ? undefined : steps[Math.min(step, steps.length - 1)]
   if (!review && !f) return null
   const multi = f?.type === "multiselect"
@@ -1196,9 +1219,10 @@ function Question({
   const empty = !f || !hasValue(answers[f.key])
   const set = (v: FormAnswer[string]) => f && setAnswers((a) => ({ ...a, [f.key]: v }))
 
-  const pick = (o: (typeof picks)[number], fromKey?: boolean) => {
+  /** click / a number key: pick and go on; space: pick (or tick) and stay; enter: pick and go on right away. */
+  const pick = (o: (typeof picks)[number], how: "click" | "space" | "enter" = "click") => {
     if (!f) return
-    const cur = answers[f.key]
+    if (multi && how === "enter") return next()
     if (multi) {
       const v = o.value as string
       // From the latest answers: two quick keys in a row both count.
@@ -1208,11 +1232,11 @@ function Question({
       })
       return
     }
-    // ↵ on the option already picked goes on (on the last step, that's Submit).
-    if (fromKey && cur === o.value) return next()
-    set(o.value)
+    const from = { ...answers, [f.key]: o.value }
+    setAnswers(from)
     setOwn((x) => ({ ...x, [f.key]: "" }))
-    if (!last) setTimeout(() => go(step + 1), 180)
+    if (how === "enter") setTimeout(() => advance(from), 120)
+    else if (how === "click" && !last) setTimeout(() => go(step + 1), 180)
   }
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -1223,14 +1247,19 @@ function Question({
       e.preventDefault()
       e.stopPropagation()
     }
-    // esc in the text box only leaves it (back to the options); anywhere else it dismisses.
+    if (confirming) {
+      if (e.key === "Enter") return handled(), dismiss()
+      if (e.key === "Escape") return handled(), keep()
+      return
+    }
+    // esc in the text box only leaves it (back to the options); anywhere else it asks to dismiss.
     if (e.key === "Escape" && inText && picks.length) {
       handled()
       const options = card.current?.querySelectorAll<HTMLElement>(".chat-q-option")
       ;(card.current?.querySelector<HTMLElement>(".chat-q-option.on") ?? options?.[options.length - 1])?.focus()
       return
     }
-    if (e.key === "Escape") return handled(), dismiss()
+    if (e.key === "Escape") return handled(), setConfirming(true)
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) return handled(), next()
     if (inText) {
       if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) return handled(), next()
@@ -1249,6 +1278,13 @@ function Question({
       rows[to].focus()
       return
     }
+    // ←/→: the previous / next question (→ skips one that isn't required, and stops at the review).
+    if (e.key === "ArrowLeft" && plain && step > 0) return handled(), go(review ? steps.length - 1 : step - 1)
+    if (e.key === "ArrowRight" && plain && multiStep && !review) {
+      handled()
+      if (!blocked) go(step + 1)
+      return
+    }
     const n = plain && /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : -1
     if (n >= 0 && review && steps[n]) return handled(), go(n)
     if (n >= 0 && picks[n]) {
@@ -1263,25 +1299,13 @@ function Question({
       card.current?.querySelector<HTMLElement>(".chat-q-text")?.focus()
       return
     }
-    if (e.key === "Enter" && plain) {
-      const option = t.closest<HTMLElement>(".chat-q-option")
-      if (option) return handled(), pick(picks[Number(option.dataset.index)], true)
-      if (t === card.current) return handled(), next()
-    }
+    const option = t.closest<HTMLElement>(".chat-q-option")
+    if ((e.key === "Enter" || e.key === " ") && plain && option) return handled(), pick(picks[Number(option.dataset.index)], e.key === " " ? "space" : "enter")
+    if (e.key === "Enter" && plain && t === card.current) return handled(), next()
   }
 
   const heading = review ? "Review your answers" : f!.title || pending.title
   const label = multiStep ? pending.title : heading !== pending.title ? pending.title : "Question"
-  const hint = review
-    ? `1–${steps.length} edit · ⌘↵ submit · esc dismiss`
-    : [
-        picks.length > 1 && `1–${picks.length} ${multi ? "toggle" : "pick"}`,
-        picks.length > 0 && picks.length < 9 && ownAllowed && `${picks.length + 1} own answer`,
-        multi || !picks.length ? "⌘↵ next" : "↵ next",
-        "esc dismiss",
-      ]
-        .filter(Boolean)
-        .join(" · ")
 
   return (
     <div ref={card} tabIndex={-1} className={`chat-ask question${sent ? " sent" : ""}`} onKeyDown={onKeyDown}>
@@ -1302,7 +1326,7 @@ function Question({
             ))}
           </span>
         )}
-        <button className="chat-q-dismiss" tabIndex={-1} title="Dismiss (esc)" onClick={dismiss}>
+        <button className="chat-q-dismiss" tabIndex={-1} title="Dismiss (esc)" onClick={() => setConfirming(true)}>
           <Icon name="close" />
         </button>
       </div>
@@ -1346,8 +1370,20 @@ function Question({
           />
         )}
       </div>
+      {confirming ? (
+        <div className="chat-q-foot chat-q-confirm">
+          <span className="chat-q-confirm-text">Dismiss this question? The agent won't get an answer.</span>
+          <div className="chat-ask-actions">
+            <button className="btn" onClick={keep}>
+              Keep
+            </button>
+            <button className="btn danger" onClick={dismiss}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="chat-q-foot">
-        <span className="chat-q-hint">{hint}</span>
         <div className="chat-ask-actions">
           {step > 0 && (
             <button className="btn" onClick={() => go(review ? steps.length - 1 : step - 1)}>
@@ -1360,6 +1396,7 @@ function Question({
           </button>
         </div>
       </div>
+      )}
     </div>
   )
 }

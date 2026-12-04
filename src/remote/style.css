@@ -958,21 +958,6 @@ button {
   }
 }
 
-@keyframes q-recap {
-  0% {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  12%,
-  80% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
 .q-body.fwd {
   animation: q-fwd 0.18s ease-out;
 }
@@ -1288,43 +1273,63 @@ button {
   animation: spin 0.7s linear infinite;
 }
 
-.q-recap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.ask-btn.danger {
+  background: #ef4444;
+  color: white;
+}
+
+/* "Dismiss this question?" in place of the buttons, after ✕ */
+.q-confirm {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.q-confirm-text {
   margin-bottom: 8px;
-  padding: 8px 12px;
-  border-radius: 11px;
-  background: rgba(31, 157, 85, 0.12);
   font-size: 14px;
-  animation: q-recap 3.2s ease forwards;
 }
 
-.q-recap-icon {
+.q-confirm .ask-actions {
+  margin-top: 0;
+}
+
+/* an answered question, frozen in the conversation */
+.ask.question.frozen {
+  margin: 4px 0 10px;
+  max-height: none;
+  overflow: visible;
+  animation: none;
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--accent) 3%, var(--bg));
+}
+
+.ask.question.frozen .q-review-row:active {
+  background: none;
+}
+
+.ask.question.frozen.dismissed {
+  background: transparent;
+}
+
+.ask.question.frozen.dismissed .q-badge {
+  background: var(--muted);
+}
+
+.q-state {
+  font-size: 12.5px;
+  font-weight: 500;
   color: #1f9d55;
-  font-weight: 700;
 }
 
-.q-recap.dismissed {
-  background: var(--row-active);
-}
-
-.q-recap.dismissed .q-recap-icon {
+.ask.question.dismissed .q-state {
   color: var(--muted);
-}
-
-.q-recap-text {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ask.question,
   .q-body,
-  .q-mark,
-  .q-recap {
+  .q-mark {
     animation: none !important;
   }
 }

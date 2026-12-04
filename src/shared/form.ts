@@ -44,10 +44,3 @@ export const formPicks = (f: FormField): { value: string | boolean; label: strin
 /** A typed answer is offered when there's nothing to pick, or the form allows its own on top of the options. */
 export const canType = (f: FormField, picks = formPicks(f)) =>
   f.type !== "boolean" && f.type !== "external" && (!picks.length || f.custom === true)
-
-/** One line for what was sent, shown for a moment once the form goes away: "Exponential · Yes · 5". */
-export function answerSummary(fields: FormField[], answer: FormAnswer | null) {
-  if (!answer) return "Dismissed"
-  const parts = fields.map((f) => answerLabel(f, answer[f.key])).filter((x): x is string => !!x)
-  return parts.length ? parts.join(" · ") : "Answered"
-}

@@ -1,8 +1,8 @@
 import "./style.css"
 import MarkdownIt from "markdown-it"
 import type { ChatPending, FormAnswer, RemoteSearchHit, RemoteSnapshot } from "../main/remote"
-import type { ChatItem } from "../main/remote-chat"
-import { answerLabel, answerSummary, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
+import type { ChatItem, ChatPart } from "../main/remote-chat"
+import { answerLabel, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
 import { highlightCode } from "../shared/highlight"
 import type { ChatCommand } from "../shared/types"
 
@@ -943,6 +943,7 @@ function itemEl(i: ChatItem) {
       return el
     }
     if (p.type === "reasoning") return h("div", { className: "thinking" }, "Thought")
+    if (p.type === "question") return answeredQuestionEl(p)
     return h(
       "div",
       { className: `tool ${p.status}` },
@@ -1027,7 +1028,6 @@ function updateChatChrome() {
   const step = (label: string, to: number, disabled: boolean) =>
     h("button", { className: "asks-step", disabled, onclick: () => go(to) }, label)
   asks.replaceChildren(
-    ...recapEls(id, pending),
     ...(pending.length > 1
       ? [
           h(
@@ -1042,7 +1042,7 @@ function updateChatChrome() {
     ...pending.map((p, i) => {
       const json = JSON.stringify(p)
       const old = existing.get(p.id)
-      const el = old?.dataset.json === json ? old : p.kind === "permission" ? permissionEl(p) : questionEl(p, id)
+      const el = old?.dataset.json === json ? old : p.kind === "permission" ? permissionEl(p) : questionEl(p)
       el.dataset.key = p.id
       el.dataset.json = json
       el.hidden = i !== index
@@ -1068,49 +1068,44 @@ function permissionEl(p: Extract<ChatPending, { kind: "permission" }>) {
   )
 }
 
-/** Forms just sent from here, by id: once one is gone from the pending list, a one-line recap shows for a moment. */
-const recaps = new Map<string, { sessionID: string; text: string; dismissed: boolean; sentAt: number; goneAt?: number }>()
-const RECAP_MS = 3200
-
-function recapEls(sessionID: string, pending: ChatPending[]) {
-  const now = Date.now()
-  const out: HTMLElement[] = []
-  for (const [id, r] of recaps) {
-    // Another chat's, or still pending long after: nothing to show anymore.
-    if (r.sessionID !== sessionID || pending.some((p) => p.id === id)) {
-      if (now - r.sentAt > 30_000) recaps.delete(id)
-      continue
-    }
-    // The clock starts once it's gone from the list, and redraws pick the animation up where it was.
-    r.goneAt ??= now
-    const shown = now - r.goneAt
-    if (shown >= RECAP_MS) {
-      recaps.delete(id)
-      continue
-    }
-    setTimeout(() => chat?.id === sessionID && updateChatChrome(), RECAP_MS - shown + 20)
-    const el = h(
-      "div",
-      { className: `q-recap${r.dismissed ? " dismissed" : ""}` },
-      h("span", { className: "q-recap-icon" }, r.dismissed ? "✕" : "✓"),
-      h("span", { className: "q-recap-text" }, r.dismissed ? "Question dismissed" : r.text),
-    )
-    el.style.animationDelay = `-${shown}ms`
-    out.push(el)
-  }
-  return out
-}
-
 const inlineMd = (el: HTMLElement, text: string) => {
   el.innerHTML = md.renderInline(text)
   return el
+}
+
+/** A question the agent asked, once it's over: the form's review, frozen in the conversation. */
+function answeredQuestionEl(p: Extract<ChatPart, { type: "question" }>) {
+  const dismissed = p.status === "dismissed"
+  return h(
+    "div",
+    { className: `ask question frozen${dismissed ? " dismissed" : ""}` },
+    h(
+      "div",
+      { className: "q-top" },
+      h("span", { className: "q-badge" }, "?"),
+      h("span", { className: "q-title" }, p.title),
+      h("span", { className: "q-state" }, dismissed ? "✕ Dismissed" : "✓ Answered"),
+    ),
+    h(
+      "div",
+      { className: "q-review" },
+      ...p.rows.map((r) =>
+        h(
+          "div",
+          { className: "q-review-row" },
+          inlineMd(h("span", { className: "q-review-q" }), r.question),
+          h("span", { className: `q-review-a${r.answer ? "" : " unset"}` }, r.answer ?? (dismissed ? "—" : "Skipped")),
+        ),
+      ),
+    ),
+  )
 }
 
 /**
  * An opencode question form, one question at a time like the TUI: pick an option (or several), or type your
  * own answer, then Next. Several questions end on a review step (tap one to change it) with Submit.
  */
-function questionEl(p: Extract<ChatPending, { kind: "question" }>, sessionID: string) {
+function questionEl(p: Extract<ChatPending, { kind: "question" }>) {
   const answers = initialAnswers(p.fields)
   /** Typed answers, kept apart from picked options so going back shows both */
   const own: Record<string, string> = {}
@@ -1119,13 +1114,15 @@ function questionEl(p: Extract<ChatPending, { kind: "question" }>, sessionID: st
   let reached = 0
   let dir: "fwd" | "back" | "" = ""
   let sent = false
+  /** Asking "Dismiss this question?" before throwing the answers away */
+  let confirming = false
   const el = h("div", { className: "ask question" })
   const steps = () => p.fields.filter((f) => fieldShown(f, answers))
   const multiStep = () => steps().length > 1
 
   const answer = (value: FormAnswer | null) => {
     sent = true
-    recaps.set(p.id, { sessionID, text: answerSummary(steps(), value), dismissed: !value, sentAt: Date.now() })
+    confirming = false
     send({ t: "chat-answer", formID: p.id, answer: value })
     draw()
   }
@@ -1170,10 +1167,37 @@ function questionEl(p: Extract<ChatPending, { kind: "question" }>, sessionID: st
             ),
           ]
         : []),
-      h("button", { className: "q-dismiss", ariaLabel: "Dismiss", onclick: () => answer(null) }, "✕"),
+      h(
+        "button",
+        {
+          className: "q-dismiss",
+          ariaLabel: "Dismiss",
+          onclick: () => {
+            confirming = true
+            dir = ""
+            draw()
+          },
+        },
+        "✕",
+      ),
     )
     const body = h("div", { className: `q-body ${dir}` }, inlineMd(h("div", { className: "q-heading" }), heading))
     const sendLabel = () => (sent ? [h("span", { className: "q-spinner" }), "Sending"] : ["Submit"])
+    /** The buttons, or "Dismiss this question?" in their place after ✕ */
+    const actions = (...buttons: HTMLElement[]) =>
+      confirming
+        ? h(
+            "div",
+            { className: "q-confirm" },
+            h("div", { className: "q-confirm-text" }, "Dismiss this question? The agent won't get an answer."),
+            h(
+              "div",
+              { className: "ask-actions" },
+              h("button", { className: "ask-btn", onclick: () => ((confirming = false), draw()) }, "Keep"),
+              h("button", { className: "ask-btn danger", onclick: () => answer(null) }, "Dismiss"),
+            ),
+          )
+        : h("div", { className: "ask-actions" }, ...buttons)
 
     if (review) {
       body.append(
@@ -1196,13 +1220,12 @@ function questionEl(p: Extract<ChatPending, { kind: "question" }>, sessionID: st
       el.replaceChildren(
         top,
         body,
-        h(
-          "div",
-          { className: "ask-actions" },
+        actions(
           h("button", { className: "ask-btn", onclick: () => go(list.length - 1) }, "Back"),
           h("button", { className: "ask-btn primary", disabled: sent || list.some((s) => missing(s, answers)), onclick: finish }, ...sendLabel()),
         ),
       )
+      if (confirming) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight))
       return
     }
 
@@ -1300,15 +1323,13 @@ function questionEl(p: Extract<ChatPending, { kind: "question" }>, sessionID: st
     el.replaceChildren(
       top,
       body,
-      h(
-        "div",
-        { className: "ask-actions" },
-        ...(step > 0 ? [h("button", { className: "ask-btn", onclick: () => go(step - 1) }, "Back")] : []),
-        nextBtn,
-      ),
+      actions(...(step > 0 ? [h("button", { className: "ask-btn", onclick: () => go(step - 1) }, "Back")] : []), nextBtn),
     )
     syncNext()
-    requestAnimationFrame(fit)
+    requestAnimationFrame(() => {
+      fit()
+      if (confirming) el.scrollTop = el.scrollHeight
+    })
   }
   draw()
   return el

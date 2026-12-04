@@ -3740,8 +3740,7 @@ body.resizing .terminal-pane.active {
   pointer-events: none;
 }
 
-.chat-ask.question.sent .chat-q-body,
-.chat-ask.question.sent .chat-q-hint {
+.chat-ask.question.sent .chat-q-body {
   opacity: 0.55;
   transition: opacity 0.15s;
 }
@@ -3770,21 +3769,6 @@ body.resizing .terminal-pane.active {
 @keyframes q-pop {
   50% {
     transform: scale(1.18);
-  }
-}
-
-@keyframes q-recap {
-  0% {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  12%,
-  80% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
   }
 }
 
@@ -4199,16 +4183,6 @@ body.resizing .terminal-pane.active {
   margin: 0 0 0 auto;
 }
 
-.chat-q-hint {
-  min-width: 0;
-  font-size: 11px;
-  color: var(--muted);
-  opacity: 0.85;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .chat-ask.question .btn {
   padding: 5px 12px;
 }
@@ -4228,45 +4202,66 @@ body.resizing .terminal-pane.active {
   animation: spin 0.7s linear infinite;
 }
 
-.chat-q-recap {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 8px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--tone-good, #1f9d55) 10%, transparent);
-  font-size: 12.5px;
-  animation: q-recap 3.2s ease forwards;
+/* "Dismiss this question?" in place of the buttons, after esc or ✕ */
+.chat-q-confirm {
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
 }
 
-.chat-q-recap .icon {
-  flex-shrink: 0;
-  width: 13px;
-  height: 13px;
-  color: var(--tone-good, #1f9d55);
-}
-
-.chat-q-recap.dismissed {
-  background: var(--hover-strong);
-}
-
-.chat-q-recap.dismissed .icon {
-  color: var(--muted);
-}
-
-.chat-q-recap-text {
+.chat-q-confirm-text {
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 12.5px;
+}
+
+/* an answered question, frozen in the conversation */
+.chat-ask.question.frozen {
+  margin: 4px 0 10px;
+  max-height: none;
+  overflow: visible;
+  box-shadow: none;
+  animation: none;
+  background: color-mix(in srgb, var(--accent) 3%, var(--card-bg));
+  border-color: var(--border);
+}
+
+.chat-ask.question.frozen .chat-q-review-row {
+  cursor: default;
+}
+
+.chat-ask.question.frozen .chat-q-review-row:hover {
+  background: none;
+}
+
+.chat-ask.question.frozen.dismissed {
+  background: transparent;
+}
+
+.chat-ask.question.frozen.dismissed .chat-q-badge {
+  background: var(--muted);
+}
+
+.chat-q-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #1f9d55;
+}
+
+.chat-q-state .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.chat-ask.question.dismissed .chat-q-state {
+  color: var(--muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .chat-ask.question,
   .chat-q-body,
-  .chat-q-mark,
-  .chat-q-recap {
+  .chat-q-mark {
     animation: none !important;
   }
 }

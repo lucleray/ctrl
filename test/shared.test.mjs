@@ -186,7 +186,7 @@ describe("question forms", () => {
     assert.ok(!form.hasValue([]) && !form.hasValue("") && form.hasValue(false) && form.hasValue(0))
   })
 
-  test("labels, typed answers and the recap line", () => {
+  test("labels and typed answers", () => {
     assert.equal(form.answerLabel(fields[0], "exp"), "Exponential")
     assert.equal(form.answerLabel(fields[0], "linear"), "linear", "a typed answer shows as typed")
     assert.equal(form.answerLabel(fields[1], ["a", "b"]), "A, B")
@@ -194,8 +194,5 @@ describe("question forms", () => {
     assert.equal(form.answerLabel(fields[1], []), null)
     assert.deepEqual(form.formPicks(fields[2]).map((p) => p.label), ["Yes", "No"])
     assert.ok(form.canType(fields[0]) && !form.canType(fields[1]) && !form.canType(fields[2]) && form.canType(fields[3]))
-    assert.equal(form.answerSummary(fields, { how: "exp", events: ["b"], off: true }), "Exponential · B · Yes")
-    assert.equal(form.answerSummary(fields, {}), "Answered")
-    assert.equal(form.answerSummary(fields, null), "Dismissed")
   })
 })
