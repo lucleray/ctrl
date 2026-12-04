@@ -69,9 +69,9 @@ describe("createSlash", () => {
     ])
   })
 
-  test("spawn starts a child, new a sibling, and the new session opens", async () => {
+  test("child starts a child, new a sibling, and the new session opens", async () => {
     const { slash, calls } = fakeSlash()
-    assert.deepEqual(await slash.run("ses_a", "spawn", " fix the tests ", { focus: true }), { open: "ses_new" })
+    assert.deepEqual(await slash.run("ses_a", "child", " fix the tests ", { focus: true }), { open: "ses_new" })
     assert.deepEqual(await slash.run("ses_a", "new", "", { focus: false }), { open: "ses_new" })
     assert.deepEqual(calls, [
       ["create", "ses_a", { as: "child", prompt: "fix the tests", focus: true }],
@@ -85,7 +85,7 @@ describe("createSlash", () => {
     const { slash, calls } = fakeSlash()
     await assert.rejects(slash.run("ses_gone", "archive", "", { focus: true }), /doesn't exist anymore/)
     await assert.rejects(slash.run("ses_a", "nope", "", { focus: true }), /Unknown command: \/nope/)
-    assert.equal(slash.has("spawn"), true)
+    assert.equal(slash.has("child"), true)
     assert.equal(slash.has("compact"), false)
     assert.deepEqual(calls, [])
   })

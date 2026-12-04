@@ -9,7 +9,7 @@ export const SLASH_COMMANDS: ChatCommand[] = [
   { name: "quit", description: "Archive this session" },
   { name: "rename", description: "Rename this session", args: { hint: "<title>", required: true } },
   { name: "move", description: "Move this session to another space", args: { hint: "<space>", required: true } },
-  { name: "spawn", description: "New child session, opened", args: { hint: "[prompt]" } },
+  { name: "child", description: "New child session, opened", args: { hint: "[prompt]" } },
   { name: "new", description: "New session next to this one (same space and parent), opened", args: { hint: "[prompt]" } },
 ]
 
@@ -72,9 +72,9 @@ export function createSlash(deps: Deps) {
         case "move":
           deps.move(sessionID, findSpace(deps.spaces(), args).id)
           return {}
-        case "spawn":
+        case "child":
         case "new": {
-          const id = await deps.create(sessionID, { as: name === "spawn" ? "child" : "sibling", prompt: args, focus })
+          const id = await deps.create(sessionID, { as: name === "child" ? "child" : "sibling", prompt: args, focus })
           return id ? { open: id } : {}
         }
       }
