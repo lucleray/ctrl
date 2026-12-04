@@ -73,8 +73,8 @@ npm run preview -- --name <label>  # label other than the branch (also names its
   moved it (`preview-window.json` in its sandbox). Agents testing a change drive it with its CLI line or the
   debug hooks (`CTRL_EVAL`, `CTRL_SCREENSHOT`), never by bringing it to the front (`ctrl window raise`,
   `open -a`, AppleScript).
-- `~/.config/ctrl/tools.json` is copied in on the first run; gh's token is passed in (`GH_TOKEN`) so the
-  resources panel shows live PR status.
+- It watches only gh (its own `tools.json`, not yours: other CLI logins and MCP servers would fail with the
+  sandbox HOME); gh's token is passed in (`GH_TOKEN`) so the resources panel shows live PR status.
 - Live reload like `npm run dev`: renderer changes hot-reload, main process changes restart the app. The phone
   view rebuilds without a restart, refresh the page.
 - It prints the phone links once the remote server is up (`[ctrl] phone: …`) and a `CTRL_SOCKET=…` line to
