@@ -2978,6 +2978,57 @@ body.resizing .terminal-pane.active {
   line-height: 1.45;
 }
 
+.chat-md .chat-code {
+  position: relative;
+  margin: 0 0 10px;
+}
+
+.chat-md .chat-code pre {
+  margin: 0;
+}
+
+.chat-code-copy {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.chat-code:hover .chat-code-copy,
+.chat-code-copy:focus-visible,
+.chat-code-copy.copied {
+  opacity: 1;
+}
+
+.chat-code-copy:hover {
+  color: var(--text);
+}
+
+.chat-code-copy .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.chat-code-copy .done,
+.chat-code-copy.copied .copy {
+  display: none;
+}
+
+.chat-code-copy.copied .done {
+  display: block;
+}
+
 .chat-md blockquote {
   border-left: 3px solid var(--border);
   padding-left: 10px;
@@ -3195,7 +3246,7 @@ body.resizing .terminal-pane.active {
 .chat-thinking .chat-md p,
 .chat-thinking .chat-md ul,
 .chat-thinking .chat-md ol,
-.chat-thinking .chat-md pre {
+.chat-thinking .chat-md .chat-code {
   margin-bottom: 6px;
 }
 

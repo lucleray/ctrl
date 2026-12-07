@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
 } from "react"
@@ -33,7 +34,7 @@ import type {
 } from "../shared/types"
 import { flushDraft, readDraft, writeDraft } from "./drafts"
 import { age } from "./format"
-import { Icon } from "./icons"
+import { Icon, iconHtml } from "./icons"
 import { useFavorites } from "./favorites"
 import { ModelPopover, modelLabel, nextFavorite } from "./ModelPicker"
 import { mentionCandidates, mentionQuery, mentionScopes, type Mention, type MentionSource } from "./mentions"
@@ -70,6 +71,10 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: false, highlight
 // of squeezing every column.
 md.renderer.rules.table_open = () => '<div class="chat-table-wrap"><div class="chat-table"><table>\n'
 md.renderer.rules.table_close = () => "</table></div></div>\n"
+// Code blocks get a copy button, wired up by Markdown below
+const fence = md.renderer.rules.fence!
+const COPY_BUTTON = `<button type="button" class="chat-code-copy" title="Copy" aria-label="Copy code">${iconHtml("copy", "icon copy")}${iconHtml("check", "icon done")}</button>`
+md.renderer.rules.fence = (...args) => `<div class="chat-code">${fence(...args)}${COPY_BUTTON}</div>\n`
 // `![alt](path-or-url)` in replies: images and videos, drawn by Markdown below
 md.use(mediaPlugin)
 
@@ -920,7 +925,27 @@ function Markdown({ text, sessionID, media }: { text: string } & MediaProps) {
       open: (ref) => void window.ctrl.openMedia(sessionID, ref),
     })
   }, [html, sessionID, media])
-  return <div ref={box} className="chat-md" dangerouslySetInnerHTML={{ __html: html }} />
+  return <div ref={box} className="chat-md" onClick={copyCode} dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+/** A click on a code block's copy button: copies its code, and shows a check for a moment */
+function copyCode(e: ReactMouseEvent) {
+  const button = (e.target as HTMLElement).closest<HTMLButtonElement>(".chat-code-copy")
+  const code = button?.parentElement?.querySelector("pre code")
+  if (!button || !code) return
+  // Not a click on the box around it (Clamp folds and unfolds)
+  e.stopPropagation()
+  void navigator.clipboard.writeText(code.textContent!.replace(/\n$/, "")).then(() => {
+    button.classList.add("copied")
+    button.title = "Copied"
+    clearTimeout(Number(button.dataset.timer))
+    button.dataset.timer = String(
+      window.setTimeout(() => {
+        button.classList.remove("copied")
+        button.title = "Copy"
+      }, 1500),
+    )
+  })
 }
 
 const TextPart = memo(function TextPart({ text, sessionID, media }: { text: string } & MediaProps) {
