@@ -179,6 +179,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     spaceID: store.data.assignments[s.id] ?? null,
     archived: store.data.archived[s.id] ?? null,
     createdByAgent: store.data.createdByAgent[s.id] ?? null,
+    muted: !!store.data.muted[s.id],
     parentID: store.data.parents[s.id] ?? null,
     children: childrenOf(s.id),
     worktrees: host.worktrees.ofSession(s.id).map((w) => ({ id: w.id, repo: host.worktrees.name(w), path: w.path })),
@@ -262,6 +263,12 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     } catch {}
     store.setCreatedByAgent(sessionID, caller.agent, by)
     host.changed()
+  }
+
+  const mute = (sessionIDs: string[]) => {
+    const changed = store.setMuted(sessionIDs, true)
+    if (changed.length) host.changed()
+    return changed
   }
 
   /** id, self, current or name:<title> → a session ctrl knows. */
@@ -930,12 +937,14 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
         )
         if (!id) return created
         markCreatedByAgent(id, req.caller)
+        if (args.mute) mute([id])
         if (args.title) await bounded(host.renameSession(id, args.title), left(), "the rename", `ctrl session rename ${id} <title>`)
         const s = await waitFor(() => byID(id), left(), "the session to show up").catch(() => undefined)
         if (s && args.prompt) await started(id, sentAt, Math.min(5000, left()))
         return s ? sessionView(byID(id) ?? s) : { id, pending: true }
       }
       markCreatedByAgent(created.id, req.caller)
+      if (args.mute) mute([created.id])
       if (args.title) {
         await bounded(host.renameSession(created.id, args.title), left(), "the rename", unsent(created.id) ?? `ctrl session rename ${created.id} <title>`)
       }
@@ -1005,6 +1014,17 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       const todo = ids.filter((id) => store.data.archived[id])
       if (todo.length) host.unarchive(todo)
       return { unarchived: ids, changed: todo.length > 0 }
+    },
+    "session mute": (args, req) => {
+      const ids = [...new Set((args.session as string[]).map((sel) => resolveSession(sel, req.caller).id))]
+      const changed = mute(ids)
+      return { muted: ids, changed: changed.length > 0, ...(changed.length ? { undo: `ctrl session unmute ${changed.join(" ")}` } : {}) }
+    },
+    "session unmute": (args, req) => {
+      const ids = [...new Set((args.session as string[]).map((sel) => resolveSession(sel, req.caller).id))]
+      const changed = store.setMuted(ids, false)
+      if (changed.length) host.changed()
+      return { unmuted: ids, changed: changed.length > 0, ...(changed.length ? { undo: `ctrl session mute ${changed.join(" ")}` } : {}) }
     },
     "session send": async (args, req) => {
       const s = resolveSession(args.session, req.caller)

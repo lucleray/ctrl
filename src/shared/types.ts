@@ -395,6 +395,8 @@ export type AppState = {
   createdByAgent: Record<string, AgentOrigin>
   /** sessionID → parent sessionID (child sessions) */
   parents: Record<string, string>
+  /** sessionIDs whose sounds are off */
+  muted: Record<string, true>
   /** sessionID → its chat composer's unsent message (the sidebar's pencil). The renderer's own copy is fresher while typing */
   drafts: Record<string, string>
   sessions: SessionItem[]

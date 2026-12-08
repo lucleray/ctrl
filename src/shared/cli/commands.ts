@@ -232,6 +232,7 @@ export const COMMANDS: CommandSpec[] = [
       },
       { name: "title", type: "string", description: "Title (opencode: right away; fx: once fx lets go of it)" },
       { name: "prompt", type: "string", description: "First message, sent right away. `-` reads stdin (use it for long or multi-line prompts)" },
+      { name: "mute", type: "bool", description: "Start it muted: it never plays a sound (see `session mute`)" },
       { name: "focus", type: "bool", description: "Put it on screen" },
       { name: "raise", type: "bool", description: "With --focus: also bring ctrl's window to the front" },
     ],
@@ -245,6 +246,7 @@ export const COMMANDS: CommandSpec[] = [
       "ctrl session new --space self --title \"Follow-up\" --prompt - < prompt.md",
       "ctrl session new --focus --raise",
       "ctrl session new --parent none --space name:reviews --title \"Unrelated\"",
+      'ctrl session new --mute --title "Fix lint" --prompt - < prompt.md',
     ],
     mutates: true,
   },
@@ -305,6 +307,25 @@ export const COMMANDS: CommandSpec[] = [
     summary: "Unarchives sessions",
     args: [{ ...session("Sessions (selectors as for <session>)"), list: true, placeholder: "<session>..." }],
     returns: "{unarchived:[id], changed}",
+    mutates: true,
+  },
+  {
+    name: "session mute",
+    summary: "Mutes sessions: they never play a sound (needs you, finished, failed), whatever the sounds settings",
+    details: [
+      "Only sounds: status icons in the sidebar still show. Like the sidebar's Mute sounds.",
+      "Applies to these sessions only, not their children. To start a session muted: `session new --mute`.",
+    ],
+    args: [{ ...session("Sessions (selectors as for <session>)"), list: true, placeholder: "<session>..." }],
+    returns: "{muted:[id], changed, undo?}",
+    examples: ["ctrl session mute self", "ctrl session mute ses_a ses_b"],
+    mutates: true,
+  },
+  {
+    name: "session unmute",
+    summary: "Unmutes sessions: they play sounds again, as the sounds settings say",
+    args: [{ ...session("Sessions (selectors as for <session>)"), list: true, placeholder: "<session>..." }],
+    returns: "{unmuted:[id], changed, undo?}",
     mutates: true,
   },
   {
@@ -1060,6 +1081,7 @@ export const OBJECTS: Record<string, string> = {
   spaceID: string | null     // null = in no space
   archived: number | null    // archived at (ms); null = not archived
   createdByAgent: {agent: string, by: string | null, at: number} | null   // made by an agent with \`session new\`; by = its own session
+  muted: boolean             // plays no sounds (session mute)
   parentID: string | null    // parent session (child sessions); can be in another space, or deleted
   children: string[]         // ids of its direct child sessions, archived ones too
   worktrees: [{id, repo, path}]   // git worktrees it holds (ctrl worktree up)

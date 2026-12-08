@@ -82,7 +82,8 @@ Don't guess flags: read `help` first. The most used ones:
 | Command | Does |
 |---|---|
 | `session list [--space <s>] [--status needs-input]` | find sessions |
-| `session new [--space <s>] [--parent <s>\|none] [--title t] [--prompt p\|-] [--focus]` | start one (background unless `--focus`; `--prompt -` reads stdin) |
+| `session new [--space <s>] [--parent <s>\|none] [--title t] [--prompt p\|-] [--mute] [--focus]` | start one (background unless `--focus`; `--prompt -` reads stdin; `--mute`: it plays no sounds) |
+| `session mute <s>...` · `session unmute <s>...` | turn a session's sounds off / back on |
 | `session wait <s> --for done` | block until its turn is over |
 | `session read <s>` | digest of another session's context |
 | `session reference <src> --into <dst> [--text t] [--submit]` | reference one session in another |

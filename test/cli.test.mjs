@@ -212,6 +212,7 @@ function fakeHost(overrides = {}) {
     archived: {},
     createdByAgent: {},
     parents: {},
+    muted: {},
     spaces: [{ id: "spc_mine", name: "Mine" }],
     settings: { defaultHarness: "opencode" },
   }
@@ -232,6 +233,7 @@ function fakeHost(overrides = {}) {
         return true
       },
       withDescendants: (ids) => Store.prototype.withDescendants.call({ data }, ids),
+      setMuted: (ids, muted) => Store.prototype.setMuted.call({ data, save: () => {} }, ids, muted),
     },
     sessions: () => sessions,
     currentSessionID: () => null,
@@ -298,6 +300,19 @@ describe("session new handler", () => {
       assert.match(err.extra.hint, /ctrl session send ses_new --text -/)
       return true
     })
+  })
+
+  test("--mute starts the session muted, before its prompt is sent", async () => {
+    let mutedAtPrompt
+    const host = fakeHost()
+    const prompt = host.prompt
+    host.prompt = async (id) => {
+      mutedAtPrompt = !!host.store.data.muted[id]
+      await prompt(id)
+    }
+    const out = await createHandlers(host)["session new"](...req({ prompt: "go", mute: true }))
+    assert.equal(mutedAtPrompt, true)
+    assert.equal(out.muted, true)
   })
 
   test("a rename that never finishes times out too", async () => {
@@ -398,6 +413,25 @@ describe("archiving", () => {
     assert.deepEqual(out.archived, ["ses_root", "ses_kid", "ses_grandkid"])
     assert.equal(out.undo, "ctrl session unarchive ses_root ses_kid")
     assert.equal(host.store.data.archived.ses_other, undefined)
+  })
+})
+
+describe("muting", () => {
+  const call = (handlers, command, args) => handlers[command](args, { v: 1, command, args, caller: {} }, {})
+
+  test("mute and unmute are idempotent and reply with their undo", () => {
+    const host = fakeHost()
+    const s = { harness: "opencode", title: "", directory: "/", status: "idle", updated: 1 }
+    host.sessions().push({ ...s, id: "ses_a" }, { ...s, id: "ses_b" })
+    host.store.data.muted.ses_b = true
+    const handlers = createHandlers(host)
+    const out = call(handlers, "session mute", { session: ["ses_a", "ses_b"] })
+    assert.deepEqual(out, { muted: ["ses_a", "ses_b"], changed: true, undo: "ctrl session unmute ses_a" })
+    assert.deepEqual(call(handlers, "session mute", { session: ["ses_a"] }), { muted: ["ses_a"], changed: false })
+    assert.equal(call(handlers, "session get", { session: "ses_a" }).muted, true)
+    const back = call(handlers, "session unmute", { session: ["ses_a"] })
+    assert.deepEqual(back, { unmuted: ["ses_a"], changed: true, undo: "ctrl session mute ses_a" })
+    assert.deepEqual(host.store.data.muted, { ses_b: true })
   })
 })
 

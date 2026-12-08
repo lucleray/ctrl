@@ -51,6 +51,8 @@ type Persisted = {
   createdByAgent: Record<string, AgentOrigin>
   /** sessionID → parent sessionID (child sessions, any depth; the parent can be in another space) */
   parents: Record<string, string>
+  /** sessionIDs whose sounds are off (src/main/attention.ts) */
+  muted: Record<string, true>
   ui: UiState
   settings: Settings
   /** fx sessions: end of the last turn you've seen (fx has no read state; opencode keeps its own) */
@@ -90,6 +92,7 @@ export class Store {
       archivedResources: {},
       createdByAgent: {},
       parents: {},
+      muted: {},
       viewed: {},
       viewedSince: Date.now(),
       titles: {},
@@ -182,6 +185,7 @@ export class Store {
       this.data.archived,
       this.data.createdByAgent,
       this.data.parents,
+      this.data.muted,
       this.data.viewed,
       this.data.titles,
       this.data.fxChat,
@@ -211,6 +215,17 @@ export class Store {
   setCreatedByAgent(sessionID: string, agent: string, by: string | null) {
     this.data.createdByAgent[sessionID] = { agent, by, at: Date.now() }
     this.save()
+  }
+
+  /** Returns the sessions whose state changed. */
+  setMuted(sessionIDs: string[], muted: boolean) {
+    const changed = sessionIDs.filter((id) => !!this.data.muted[id] !== muted)
+    for (const id of changed) {
+      if (muted) this.data.muted[id] = true
+      else delete this.data.muted[id]
+    }
+    if (changed.length) this.save()
+    return changed
   }
 
   /** Whether `ancestorID` is `sessionID` or one of its ancestors. */
@@ -314,6 +329,7 @@ export class Store {
     delete this.data.assignments[sessionID]
     delete this.data.archived[sessionID]
     delete this.data.createdByAgent[sessionID]
+    delete this.data.muted[sessionID]
     // Its children move up to its own parent, so the tree stays connected.
     const parent = this.data.parents[sessionID]
     delete this.data.parents[sessionID]

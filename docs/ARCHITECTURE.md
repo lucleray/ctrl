@@ -384,7 +384,7 @@ The other channels each have a single purpose, so don't use them for anything el
 | Channel | Where | Only for |
 |---|---|---|
 | Sidebar banner (`problem` / `error` in `AppState`) | bottom of the sidebar | ctrl can't reach opencode or the TUI, or a ctrl action failed |
-| Sound (`src/main/sound.ts`, via `attention.ts`) | speakers | a session needs you, finished or failed; in the background only unless **Also when ctrl is focused** is on |
+| Sound (`src/main/sound.ts`, via `attention.ts`) | speakers | a session needs you, finished or failed; in the background only unless **Also when ctrl is focused** is on; never for a muted session (`ctrl session mute`) |
 | Archived bar (`src/renderer/ArchivedBanner.tsx`) | over the terminal's prompt | the session on screen is archived, so its terminal is read-only. A state of that session, not a notification: it leaves with it |
 
 **Tools** (Settings → Tools) raise the sticky toasts for things that break outside ctrl: MCP servers and

@@ -107,7 +107,7 @@ function fakePool() {
 
 function setup() {
   const pool = fakePool()
-  const data = { assignments: {}, archived: {}, createdByAgent: {}, parents: {}, spaces: [], settings: { worktreeRoot: null, worktreePoolAuto: true, worktreeCleanup: true, worktreeUpdateRepos: false } }
+  const data = { assignments: {}, archived: {}, createdByAgent: {}, parents: {}, muted: {}, spaces: [], settings: { worktreeRoot: null, worktreePoolAuto: true, worktreeCleanup: true, worktreeUpdateRepos: false } }
   const sessions = ["ses_a", "ses_b"].map((id) => ({ id, harness: "opencode", title: id, directory: "/", status: "idle", updated: 1 }))
   const host = {
     store: { data },

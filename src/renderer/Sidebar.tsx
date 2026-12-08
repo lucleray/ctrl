@@ -310,7 +310,7 @@ export function Sidebar({ state, hints, onOpen, onNew, onSearch, onSettings, onT
           e.preventDefault()
           void window.ctrl.showSessionMenu(s.id)
         }}
-        title={[statusText(s), s.activity && `Running in the background: ${activityText(s.activity)}`, s.title, `${s.harness} · ${shortPath(s.directory)}`, parentText(s), agentText(s), tree?.rollup && `${tree.rollup.title}: ${signalText(tree.rollup)}`]
+        title={[statusText(s), s.activity && `Running in the background: ${activityText(s.activity)}`, s.title, `${s.harness} · ${shortPath(s.directory)}`, parentText(s), agentText(s), state.muted[s.id] && "Sounds muted", tree?.rollup && `${tree.rollup.title}: ${signalText(tree.rollup)}`]
           .filter(Boolean)
           .join("\n")}
       >
@@ -360,6 +360,11 @@ export function Sidebar({ state, hints, onOpen, onNew, onSearch, onSettings, onT
         {state.drafts[s.id] && s.id !== state.currentSessionID && (
           <span className="draft-tag" title="Draft">
             <Icon name="pencil" />
+          </span>
+        )}
+        {state.muted[s.id] && (
+          <span className="muted-tag" title="Sounds muted">
+            <Icon name="bell-off" />
           </span>
         )}
         {hints?.has(s.id) ? (

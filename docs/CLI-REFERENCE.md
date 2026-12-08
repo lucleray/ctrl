@@ -8,7 +8,7 @@
 - **help**: [`help`](#help)
 - **docs**: [`docs`](#docs)
 - **app**: [`app status`](#app-status) · [`app launch`](#app-launch) · [`app update check`](#app-update-check) · [`app update install`](#app-update-install)
-- **session**: [`session list`](#session-list) · [`session get`](#session-get) · [`session new`](#session-new) · [`session focus`](#session-focus) · [`session rename`](#session-rename) · [`session move`](#session-move) · [`session archive`](#session-archive) · [`session unarchive`](#session-unarchive) · [`session send`](#session-send) · [`session wait`](#session-wait) · [`session ref`](#session-ref) · [`session reference`](#session-reference) · [`session read`](#session-read) · [`session stop`](#session-stop)
+- **session**: [`session list`](#session-list) · [`session get`](#session-get) · [`session new`](#session-new) · [`session focus`](#session-focus) · [`session rename`](#session-rename) · [`session move`](#session-move) · [`session archive`](#session-archive) · [`session unarchive`](#session-unarchive) · [`session mute`](#session-mute) · [`session unmute`](#session-unmute) · [`session send`](#session-send) · [`session wait`](#session-wait) · [`session ref`](#session-ref) · [`session reference`](#session-reference) · [`session read`](#session-read) · [`session stop`](#session-stop)
 - **space**: [`space list`](#space-list) · [`space get`](#space-get) · [`space create`](#space-create) · [`space rename`](#space-rename) · [`space set`](#space-set) · [`space move`](#space-move) · [`space fold`](#space-fold) · [`space unfold`](#space-unfold) · [`space archive-all`](#space-archive-all) · [`space delete`](#space-delete)
 - **settings**: [`settings list`](#settings-list) · [`settings get`](#settings-get) · [`settings set`](#settings-set) · [`settings reset`](#settings-reset)
 - **ui**: [`ui get`](#ui-get) · [`ui home`](#ui-home) · [`ui window`](#ui-window) · [`ui resources`](#ui-resources) · [`ui sidebar`](#ui-sidebar) · [`ui section`](#ui-section) · [`ui settings`](#ui-settings) · [`ui palette`](#ui-palette) · [`ui model-menu`](#ui-model-menu) · [`ui toast`](#ui-toast)
@@ -163,7 +163,7 @@ ctrl session get current
 Starts a session, like the sidebar's + (space folder, harness, model and instructions apply) *(changes state)*
 
 ```text
-ctrl session new [--space <space>] [--parent <parent>] [--harness opencode|fx] [--directory <directory>] [--model <model>] [--title <title>] [--prompt <prompt>] [--focus] [--raise]
+ctrl session new [--space <space>] [--parent <parent>] [--harness opencode|fx] [--directory <directory>] [--model <model>] [--title <title>] [--prompt <prompt>] [--mute] [--focus] [--raise]
 ```
 
 - Created in the background: the screen doesn't change unless --focus.
@@ -180,6 +180,7 @@ ctrl session new [--space <space>] [--parent <parent>] [--harness opencode|fx] [
 | `--model <model>` | Model, `<provider>/<model>[#<variant>]` (opencode) or `<model>[#<effort>]` (fx) |
 | `--title <title>` | Title (opencode: right away; fx: once fx lets go of it) |
 | `--prompt <prompt>` | First message, sent right away. `-` reads stdin (use it for long or multi-line prompts) |
+| `--mute / --no-mute` | Start it muted: it never plays a sound (see `session mute`) |
 | `--focus / --no-focus` | Put it on screen |
 | `--raise / --no-raise` | With --focus: also bring ctrl's window to the front |
 
@@ -193,6 +194,7 @@ ctrl session new --space name:reviews --title "Review #42" --prompt "Review PR #
 ctrl session new --space self --title "Follow-up" --prompt - < prompt.md
 ctrl session new --focus --raise
 ctrl session new --parent none --space name:reviews --title "Unrelated"
+ctrl session new --mute --title "Fix lint" --prompt - < prompt.md
 ```
 
 ### session focus
@@ -285,6 +287,42 @@ ctrl session unarchive <session>...
 | `<session>...` | Sessions (selectors as for <session>) · required |
 
 **Returns:** `{unarchived:[id], changed}`
+
+### session mute
+
+Mutes sessions: they never play a sound (needs you, finished, failed), whatever the sounds settings *(changes state)*
+
+```text
+ctrl session mute <session>...
+```
+
+- Only sounds: status icons in the sidebar still show. Like the sidebar's Mute sounds.
+- Applies to these sessions only, not their children. To start a session muted: `session new --mute`.
+
+| Argument | Meaning |
+|---|---|
+| `<session>...` | Sessions (selectors as for <session>) · required |
+
+**Returns:** `{muted:[id], changed, undo?}`
+
+```bash
+ctrl session mute self
+ctrl session mute ses_a ses_b
+```
+
+### session unmute
+
+Unmutes sessions: they play sounds again, as the sounds settings say *(changes state)*
+
+```text
+ctrl session unmute <session>...
+```
+
+| Argument | Meaning |
+|---|---|
+| `<session>...` | Sessions (selectors as for <session>) · required |
+
+**Returns:** `{unmuted:[id], changed, undo?}`
 
 ### session send
 
@@ -1407,6 +1445,7 @@ ctrl events [--type <type>...] [--session <session>...]
   spaceID: string | null     // null = in no space
   archived: number | null    // archived at (ms); null = not archived
   createdByAgent: {agent: string, by: string | null, at: number} | null   // made by an agent with `session new`; by = its own session
+  muted: boolean             // plays no sounds (session mute)
   parentID: string | null    // parent session (child sessions); can be in another space, or deleted
   children: string[]         // ids of its direct child sessions, archived ones too
   worktrees: [{id, repo, path}]   // git worktrees it holds (ctrl worktree up)

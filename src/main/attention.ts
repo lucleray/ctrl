@@ -6,6 +6,8 @@ type Deps = {
   window(): BrowserWindow | undefined
   settings(): Settings
   isArchived(sessionID: string): boolean
+  /** Muted sessions never play a sound (`ctrl session mute`, the sidebar's Mute sounds). */
+  isMuted(sessionID: string): boolean
   /** Log instead of playing sounds (headless test runs). */
   quiet: boolean
 }
@@ -20,7 +22,7 @@ export class Attention {
   constructor(private deps: Deps) {}
 
   update(sessions: SessionItem[]) {
-    const visible = sessions.filter((s) => !this.deps.isArchived(s.id))
+    const visible = sessions.filter((s) => !this.deps.isArchived(s.id) && !this.deps.isMuted(s.id))
 
     const previous = this.previous
     this.previous = new Map(sessions.map((s) => [s.id, s.status]))

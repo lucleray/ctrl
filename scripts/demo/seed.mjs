@@ -239,6 +239,8 @@ const PREVIEW_SESSIONS = [
     status: "unread",
     space: "next",
     parent: "monorepo",
+    // Started with `ctrl session new --mute`: the sidebar shows a bell-off icon.
+    muted: true,
     turns: [["Profile webpack cache hits on the monorepo build", "62% of modules miss the cache: the hash includes absolute paths."]],
   },
   {
@@ -425,6 +427,7 @@ function writeState(ids, extra = {}) {
     createdByAgent: Object.fromEntries(
       SESSIONS.filter((s) => s.parent).map((s) => [ids[s.key], { agent: harness, by: ids[s.parent], at: now - s.ago * min }]),
     ),
+    muted: Object.fromEntries(SESSIONS.filter((s) => s.muted).map((s) => [ids[s.key], true])),
     ui,
     settings,
     ...extra,

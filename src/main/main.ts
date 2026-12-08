@@ -194,6 +194,7 @@ const state = (): AppState => ({
   archivedResources: store.data.archivedResources,
   createdByAgent: store.data.createdByAgent,
   parents: store.data.parents,
+  muted: store.data.muted,
   drafts: store.data.drafts,
   ui: store.data.ui,
   settings: store.data.settings,
@@ -444,6 +445,7 @@ const attention = new Attention({
   window: () => win,
   settings: () => store.data.settings,
   isArchived: (id) => !!store.data.archived[id],
+  isMuted: (id) => !!store.data.muted[id],
   quiet: headless,
 })
 
@@ -1836,6 +1838,9 @@ function registerIpc() {
       store.data.archived[sessionID]
         ? { label: "Unarchive", click: () => (store.setArchived([sessionID], false), push()) }
         : { label: "Archive", click: () => archive([sessionID]) },
+      store.data.muted[sessionID]
+        ? { label: "Unmute sounds", click: () => (store.setMuted([sessionID], false), push()) }
+        : { label: "Mute sounds", click: () => (store.setMuted([sessionID], true), push()) },
       {
         label: "Move to",
         submenu: [

@@ -78,6 +78,10 @@ where it lives.
 - **Recents**: every non-archived session, newest first, 10 at a time with Show more, foldable (state saved)
 - **Created by an agent**: sessions an agent makes with `ctrl session new` show a small bot icon, and the
   tooltip names the agent and the session it ran in. Stored in `state.json` (`createdByAgent`), returned by the CLI
+- **Mute sounds** per session: right-click → Mute sounds / Unmute sounds, `ctrl session mute|unmute`, or start
+  one muted with `ctrl session new --mute` (e.g. an orchestrator's child sessions). A muted session never plays
+  a sound, its status icons still show; the sidebar shows a bell-off icon. Stored in `state.json` (`muted`),
+  `muted` in the CLI's `Session`. Not its children: each session is muted on its own
 - **Child sessions**: any session can have child sessions, any depth (right-click → New child session: same
   space, folder and harness). Inside a space, children nest under their parent, with a chevron to fold them
   (folded parents show the loudest signal of themselves and their children, background work included); siblings are ordered by their subtree's latest
@@ -430,7 +434,8 @@ where it lives.
     does it now
 - Rebindable shortcuts (`src/renderer/ShortcutSettings.tsx`, `src/shared/shortcuts.ts`)
 - Sounds when a session needs you / fails / finishes: on/off, a macOS system sound or your own audio file per
-  event (or None), preview button, optional "also when ctrl is focused". One sound per burst (most urgent wins),
+  event (or None), preview button, optional "also when ctrl is focused". Muted sessions never play one (see
+  Mute sounds above). One sound per burst (most urgent wins),
   played with `afplay` (`src/main/attention.ts`, `src/main/sound.ts`). fx's own sounds are
   always off (`FX_SOUND=off`), so they never double up with ctrl's
 - Agents: install / uninstall the read-session skill, and the `ctrl` command line with its skill, with status

@@ -38,6 +38,7 @@ const EMPTY: AppState = {
   assignments: {},
   createdByAgent: {},
   parents: {},
+  muted: {},
   drafts: {},
   archived: {},
   archivedResources: {},

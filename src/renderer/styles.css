@@ -170,12 +170,14 @@ button {
 }
 
 /* An unsent message in the session's chat composer (Slack's pencil), before its age. */
-.draft-tag {
+.draft-tag,
+.muted-tag {
   flex: none;
   display: inline-flex;
   color: var(--muted);
 }
-.draft-tag .icon {
+.draft-tag .icon,
+.muted-tag .icon {
   width: 12px;
   height: 12px;
 }
