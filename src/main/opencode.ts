@@ -185,7 +185,15 @@ export class OpenCodeService implements HarnessSource {
     setInterval(() => void this.checkHealth(), HEALTH_INTERVAL_MS)
   }
 
-  private async connect() {
+  private connecting: Promise<void> | null = null
+
+  /** Shared while it runs: listen() and restart() can both ask at once. */
+  private connect() {
+    this.connecting ??= this.ensure().finally(() => (this.connecting = null))
+    return this.connecting
+  }
+
+  private async ensure() {
     // Keep retrying: the service may still be starting, or come back later.
     while (true) {
       try {
@@ -492,6 +500,9 @@ export class OpenCodeService implements HarnessSource {
         this.setProblem("Lost connection to opencode · retrying")
       }
       await new Promise((r) => setTimeout(r, 1000))
+      // The service may have restarted or been replaced (crash, an opencode upgrade): it then registers
+      // a new port and password, so the old client would fail forever. A healthy one is just reused.
+      if (this.server.state !== "restarting") await this.connect()
     }
   }
 

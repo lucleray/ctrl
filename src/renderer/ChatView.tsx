@@ -209,19 +209,28 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
     setSent([])
     setLoaded(false)
     setError(null)
-    window.ctrl
-      .chatOpen(sessionID)
-      .then((page) => {
-        if (!live) return
-        scroll.current = { kind: "bottom" }
-        setItems(new Map(page.items.map((i) => [i.id, i])))
-        setCursor(page.cursor)
-        setPending(page.pending)
-        setInbox(page.inbox)
-        setCommands(page.commands)
-        setLoaded(true)
-      })
-      .catch((err) => live && setError(String(err?.message ?? err)))
+    let retry: ReturnType<typeof setTimeout> | undefined
+    // Failing while opencode reconnects (it restarted, was replaced): try again until it's back.
+    const open = (attempt: number) =>
+      window.ctrl
+        .chatOpen(sessionID)
+        .then((page) => {
+          if (!live) return
+          scroll.current = { kind: "bottom" }
+          setItems(new Map(page.items.map((i) => [i.id, i])))
+          setCursor(page.cursor)
+          setPending(page.pending)
+          setInbox(page.inbox)
+          setCommands(page.commands)
+          setError(null)
+          setLoaded(true)
+        })
+        .catch((err) => {
+          if (!live) return
+          setError(String(err?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""))
+          retry = setTimeout(() => open(attempt + 1), Math.min(1000 * 2 ** attempt, 10_000))
+        })
+    open(0)
     // Only the messages that changed come in: the others keep their object, so they don't re-render.
     const offUpdate = window.ctrl.onChatUpdate((id, next) => {
       if (id !== sessionID) return
@@ -239,6 +248,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
     requestAnimationFrame(() => (ask.current ? ask.current.focus() : composer.current?.focus()))
     return () => {
       live = false
+      clearTimeout(retry)
       offUpdate()
       offPending()
       offInbox()
