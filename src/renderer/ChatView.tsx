@@ -482,7 +482,7 @@ function usePicker(list: RefObject<HTMLDivElement | null>, quote: RefObject<((te
       } else stop()
     }
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === "Meta") stop()
+      if (e.key === "Meta" || !e.metaKey) stop()
       else if (e.key === "Shift") {
         shift = false
         rehint()
@@ -532,6 +532,11 @@ function usePicker(list: RefObject<HTMLDivElement | null>, quote: RefObject<((te
     window.addEventListener("keydown", onKeyDown, true)
     window.addEventListener("keyup", onKeyUp, true)
     window.addEventListener("blur", stop)
+    // A ⌘ keyup can go missing (a menu shortcut, the window losing focus mid-press): any event without ⌘ ends it.
+    const check = (e: MouseEvent) => on && !e.metaKey && stop()
+    window.addEventListener("mousemove", check, true)
+    window.addEventListener("mousedown", check, true)
+    document.addEventListener("visibilitychange", stop)
     root.addEventListener("mousemove", onMove)
     root.addEventListener("mouseleave", onLeave)
     root.addEventListener("mousedown", onDown, true)
@@ -541,6 +546,9 @@ function usePicker(list: RefObject<HTMLDivElement | null>, quote: RefObject<((te
       window.removeEventListener("keydown", onKeyDown, true)
       window.removeEventListener("keyup", onKeyUp, true)
       window.removeEventListener("blur", stop)
+      window.removeEventListener("mousemove", check, true)
+      window.removeEventListener("mousedown", check, true)
+      document.removeEventListener("visibilitychange", stop)
       root.removeEventListener("mousemove", onMove)
       root.removeEventListener("mouseleave", onLeave)
       root.removeEventListener("mousedown", onDown, true)
