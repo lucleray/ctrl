@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, screen, shell } from "electron"
+import { app, BrowserWindow, crashReporter, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, screen, shell } from "electron"
 import { execFile } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -37,6 +37,7 @@ import { CliInstall } from "./cli-install"
 import { CliServer } from "./cli-server"
 import { CliError, SOCKET_NAME } from "../shared/cli/protocol"
 import { playSound } from "./sound"
+import { watchChildProcesses, watchRenderer } from "./renderer-health"
 import { ADAPTERS } from "../shared/adapters"
 import { AdapterService } from "./adapters/service"
 import { fxInstructionsText, fxProfile, syncFxProfiles, type FxInstructions } from "./fx-profiles"
@@ -94,6 +95,9 @@ if (process.env.CTRL_USER_DATA) app.setPath("userData", process.env.CTRL_USER_DA
 else if (!app.isPackaged) useDevUserData()
 // The databases below open before Electron creates userData on its own.
 mkdirSync(app.getPath("userData"), { recursive: true })
+// Crash dumps stay on this Mac (<userData>/Crashpad), next to logs/renderer.log (src/main/renderer-health.ts).
+crashReporter.start({ uploadToServer: false })
+watchChildProcesses()
 
 if (app.isPackaged) {
   loadShellEnv()
@@ -2309,6 +2313,11 @@ function createWindow() {
     w.on("move", saveBounds)
     w.on("resize", saveBounds)
   }
+  watchRenderer(win, {
+    // After the reload, once the renderer listens for toasts again.
+    onRecovered: (reason) =>
+      setTimeout(() => toast({ icon: "alert", message: `ctrl's window stopped (${reason}) and was reloaded` }), 1500),
+  })
   // Live resource details only refresh while you're looking (test runs never get focus).
   adapters.setFocused(headless || win.isFocused())
   win.on("focus", () => {

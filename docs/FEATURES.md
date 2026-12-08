@@ -601,6 +601,10 @@ where it lives.
   survives rebuilds and updates; ad hoc when the certificate is missing, and releases refuse to ship without it
   (`scripts/sign.mjs`)
 - Folder access alerts explain why ctrl asks (`build.mac.extendInfo` in `package.json`, copied into the dev app)
+- Window recovery: when the window's renderer crashes, or stops answering a 10s heartbeat for 30s (then gets restarted), ctrl reloads it
+  instead of leaving an empty window, backing off if it keeps dying, and says so in a toast. Crashes, hangs,
+  GPU/utility process deaths and the renderer's memory every 5 minutes go to `<userData>/logs/renderer.log`,
+  crash dumps stay local in `<userData>/Crashpad` (`src/main/renderer-health.ts`)
 - Dev runs use a separate `ctrl-dev` state dir, so dev and installed app run side by side
 - Previews (`npm run preview`): one dev ctrl per branch, each on a fresh copy of your real state with its own
   state folder, socket and phone port, labelled with the branch in the sidebar and on the phone (`CTRL_LABEL`)
