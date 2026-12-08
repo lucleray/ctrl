@@ -212,6 +212,61 @@ describe("ChatView @ mentions", () => {
   })
 })
 
+describe("ChatView ⌘-click to copy or quote", () => {
+  before(() => {
+    globalThis.requestAnimationFrame ??= (cb) => setTimeout(cb, 0)
+    globalThis.ResizeObserver ??= window.ResizeObserver ?? class { observe() {} disconnect() {} }
+  })
+  const reply = ["Run `npm test` first, it **should** pass.", "", "```bash", "npm test -- --watch", "```", "", "- one", "- two"].join("\n")
+
+  test("⌘-click copies the block under the pointer, ⇧⌘-click quotes its markdown in the composer", async (t) => {
+    const copied = []
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (s) => void copied.push(s) }, configurable: true })
+    t.after(() => delete navigator.clipboard)
+    // happy-dom has no execCommand: insert at the caret the way the browser's insertText does.
+    document.execCommand = (_, __, text) => {
+      const el = document.activeElement
+      const value = el.value.slice(0, el.selectionStart) + text + el.value.slice(el.selectionEnd)
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, value)
+      el.dispatchEvent(new window.Event("input", { bubbles: true }))
+      return true
+    }
+    t.after(() => delete document.execCommand)
+    const open = ctrl.chatOpen
+    ctrl.chatOpen = async () => ({
+      items: [{ id: "a1", kind: "assistant", time: 1, live: false, parts: [{ type: "text", text: reply }] }],
+      cursor: null,
+      pending: [],
+      inbox: [],
+    })
+    t.after(() => (ctrl.chatOpen = open))
+    const r = ui.render(ui.h(ChatView, { sessionID: "ses_q", session: session("ses_q", "Quote"), archived: false }))
+    await ui.act(async () => {})
+    const $ = (sel) => r.root.querySelector(sel)
+    const click = async (el, opts) => {
+      await ui.act(async () => {
+        el.dispatchEvent(new window.MouseEvent("mousemove", { bubbles: true, metaKey: true, ...opts }))
+        el.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true, ...opts }))
+      })
+    }
+    await click($(".chat-md p code"))
+    await click($(".chat-md p strong"))
+    await click($(".chat-code pre code"))
+    await click($(".chat-md li"))
+    assert.deepEqual(copied, ["npm test", "Run npm test first, it should pass.", "npm test -- --watch", "one"])
+    // Hovering with ⌘ held outlines what a click takes.
+    assert.ok($(".chat-md li").classList.contains("pick-target"))
+    // A plain click copies nothing.
+    await ui.act(async () => $(".chat-md p").dispatchEvent(new window.MouseEvent("click", { bubbles: true })))
+    assert.equal(copied.length, 4)
+
+    await click($(".chat-md p"), { shiftKey: true })
+    await click($(".chat-code pre code"), { shiftKey: true })
+    assert.equal($("textarea").value, "> Run `npm test` first, it **should** pass.\n\n> ```bash\n> npm test -- --watch\n> ```\n\n")
+    r.unmount()
+  })
+})
+
 describe("type to focus", () => {
   // Compared by class: assert would print the whole happy-dom element graph on a mismatch.
   const focusedClass = () => document.activeElement?.className

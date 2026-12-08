@@ -38,6 +38,7 @@ import { Icon, iconHtml } from "./icons"
 import { useFavorites } from "./favorites"
 import { ModelPopover, modelLabel, nextFavorite } from "./ModelPicker"
 import { mentionCandidates, mentionQuery, mentionScopes, type Mention, type MentionSource } from "./mentions"
+import { markdownSource, pickAt, quoteBlock, quoteInsert, type Pick } from "./pick"
 import { StatusIcon } from "./StatusIcon"
 
 /**
@@ -51,6 +52,8 @@ export type ChatHandle = {
   focus(key?: KeyboardEvent): void
   /** Inserts text at the cursor (session references dropped on the chat) */
   paste(text: string): void
+  /** Adds `text` as a quote at the end of the draft, with the caret on the blank line under it (⇧⌘-click) */
+  quote?(text: string): void
 }
 
 /** The question waiting above the composer, while it's on screen */
@@ -74,7 +77,14 @@ md.renderer.rules.table_close = () => "</table></div></div>\n"
 // Code blocks get a copy button, wired up by Markdown below
 const fence = md.renderer.rules.fence!
 const COPY_BUTTON = `<button type="button" class="chat-code-copy" title="Copy" aria-label="Copy code">${iconHtml("copy", "icon copy")}${iconHtml("check", "icon done")}</button>`
-md.renderer.rules.fence = (...args) => `<div class="chat-code">${fence(...args)}${COPY_BUTTON}</div>\n`
+md.renderer.rules.fence = (...args) => {
+  const map = args[0][args[1]].map
+  return `<div class="chat-code"${map ? ` data-src="${map[0]}:${map[1]}"` : ""}>${fence(...args)}${COPY_BUTTON}</div>\n`
+}
+// Blocks keep the source lines they came from, for ⇧⌘-click to quote their markdown (pick.ts)
+md.core.ruler.push("source_lines", (state) => {
+  for (const t of state.tokens) if (t.map && /^(paragraph|heading|list_item)_open$/.test(t.type)) t.attrSet("data-src", `${t.map[0]}:${t.map[1]}`)
+})
 // `![alt](path-or-url)` in replies: images and videos, drawn by Markdown below
 md.use(mediaPlugin)
 
@@ -313,6 +323,9 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
   )
   const stop = useCallback(() => void window.ctrl.chatStop(sessionID), [sessionID])
 
+  const quote = useRef<((text: string) => void) | null>(null)
+  usePicker(list, quote)
+
   const sorted = useMemo(() => [...items.values()].sort((a, b) => a.time - b.time), [items])
   // Waiting to steer: in the inbox (or just sent), and not delivered into the conversation yet.
   const waiting = useMemo(() => {
@@ -322,6 +335,7 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
   const running = session?.status === "running"
   // The agent is blocked on the ask: a message typed now would only wait behind it, so answer it first.
   const locked = lockedPlaceholder(pending)
+  quote.current = archived || locked ? null : (text) => composer.current?.quote?.(text)
 
   // Once the asks are answered, the caret goes back to the composer (unless it was moved somewhere else meanwhile).
   const wasLocked = useRef(!!locked)
@@ -413,6 +427,127 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
     </div>
   )
 })
+
+/** How long ⌘ is held alone before the picker shows: ⌘ then a key is a shortcut, and shouldn't flash it. */
+const PICK_DELAY = 150
+
+/**
+ * ⌘ over the messages: outlines the block under the pointer (pick.ts), ⌘-click copies it, ⇧⌘-click quotes it
+ * in the composer through `quote` (null while the composer can't take it). Driven straight on the DOM, so
+ * moving the pointer never re-renders the messages.
+ */
+function usePicker(list: RefObject<HTMLDivElement | null>, quote: RefObject<((text: string) => void) | null>) {
+  useEffect(() => {
+    const root = list.current
+    if (!root) return
+    let on = false
+    let shift = false
+    let hover: Element | null = null
+    let pick: Pick | null = null
+    let arm = 0
+    const hint = () => (!quote.current ? "Click to copy" : shift ? "Click to ask about it" : "Click to copy · ⇧ to ask")
+    const show = (next: Pick | null) => {
+      if (pick && pick.el !== next?.el) {
+        pick.el.classList.remove("pick-target")
+        if (!pick.el.classList.contains("pick-copied")) delete pick.el.dataset.pickHint
+      }
+      pick = next
+      if (pick) {
+        pick.el.classList.add("pick-target")
+        if (!pick.el.classList.contains("pick-copied")) pick.el.dataset.pickHint = hint()
+      }
+    }
+    const start = () => {
+      on = true
+      root.classList.add("picking")
+      show(pickAt(hover))
+    }
+    const stop = () => {
+      clearTimeout(arm)
+      on = false
+      root.classList.remove("picking")
+      show(null)
+    }
+    const rehint = () => pick && !pick.el.classList.contains("pick-copied") && (pick.el.dataset.pickHint = hint())
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Meta") {
+        shift = e.shiftKey
+        if (!on && !e.repeat && hover) {
+          clearTimeout(arm)
+          arm = window.setTimeout(start, PICK_DELAY)
+        }
+      } else if (e.key === "Shift") {
+        shift = true
+        rehint()
+      } else stop()
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Meta") stop()
+      else if (e.key === "Shift") {
+        shift = false
+        rehint()
+      }
+    }
+    const onMove = (e: MouseEvent) => {
+      hover = e.target as Element
+      shift = e.shiftKey
+      if (!e.metaKey) return void (on && stop())
+      if (!on) {
+        clearTimeout(arm)
+        on = true
+        root.classList.add("picking")
+      }
+      show(pickAt(hover))
+    }
+    const onLeave = () => {
+      hover = null
+      if (on) show(null)
+    }
+    // ⇧-click would extend the text selection
+    const onDown = (e: MouseEvent) => e.metaKey && pickAt(e.target) && e.preventDefault()
+    const onClick = (e: MouseEvent) => {
+      const p = e.metaKey ? pickAt(e.target) : null
+      if (!p) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.shiftKey && quote.current) {
+        stop()
+        quote.current(p.quote)
+        return
+      }
+      void navigator.clipboard.writeText(p.copy).then(() => {
+        p.el.classList.add("pick-copied")
+        p.el.dataset.pickHint = "Copied"
+        clearTimeout(Number(p.el.dataset.pickTimer))
+        p.el.dataset.pickTimer = String(
+          window.setTimeout(() => {
+            p.el.classList.remove("pick-copied")
+            delete p.el.dataset.pickTimer
+            if (pick?.el === p.el) p.el.dataset.pickHint = hint()
+            else delete p.el.dataset.pickHint
+          }, 1000),
+        )
+      })
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+    window.addEventListener("keyup", onKeyUp, true)
+    window.addEventListener("blur", stop)
+    root.addEventListener("mousemove", onMove)
+    root.addEventListener("mouseleave", onLeave)
+    root.addEventListener("mousedown", onDown, true)
+    root.addEventListener("click", onClick, true)
+    return () => {
+      stop()
+      window.removeEventListener("keydown", onKeyDown, true)
+      window.removeEventListener("keyup", onKeyUp, true)
+      window.removeEventListener("blur", stop)
+      root.removeEventListener("mousemove", onMove)
+      root.removeEventListener("mouseleave", onLeave)
+      root.removeEventListener("mousedown", onDown, true)
+      root.removeEventListener("click", onClick, true)
+    }
+  }, [])
+}
 
 /** No session on screen (the TUI's new-session screen): the composer alone, starting a new session. */
 export const ChatHome = forwardRef<ChatHandle, { draft?: string; onDraftUsed?(): void; mentions?: Omit<MentionSource, "sessionID" | "harness"> }>(function ChatHome(
@@ -547,6 +682,14 @@ const Composer = forwardRef<ChatHandle, ComposerProps>(function Composer(
         if (!el) return
         el.focus()
         insert(tokenize(t))
+      },
+      quote: (t) => {
+        const el = input.current
+        if (!el || el.disabled) return
+        el.focus()
+        el.setSelectionRange(el.value.length, el.value.length)
+        insert(quoteInsert(el.value, tokenize(quoteBlock(t))))
+        el.scrollTop = el.scrollHeight
       },
     }),
     [],
@@ -917,6 +1060,9 @@ type MediaProps = { sessionID: string; media?: Record<string, MediaInfo> }
 function Markdown({ text, sessionID, media }: { text: string } & MediaProps) {
   const box = useRef<HTMLDivElement>(null)
   const html = renderMarkdown(text)
+  useLayoutEffect(() => {
+    if (box.current) markdownSource.set(box.current, text)
+  }, [text])
   useLayoutEffect(() => {
     if (!box.current) return
     hydrateMedia(box.current, {

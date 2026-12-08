@@ -327,6 +327,12 @@ where it lives.
   `@Title` token (sent as the full `@session[Title](id)` mention) and shows as a chip in the sent message
 - Tables: as wide as their content up to the chat's width, then they scroll sideways in their own box. Columns are
   sized from their longest cell: short values (`#`, a status) stay compact, labels get a minimum width, prose more
+- Hold ⌘ over the messages to pick a block: the code block, inline `code`, paragraph, heading, list item, table
+  cell, message bubble or shell command under the pointer is outlined, with a hint above it. ⌘-click copies it
+  (as shown, "Copied" for a second); ⇧⌘-click quotes it in the composer to ask about it: `> ` lines (the
+  markdown it came from, code fences included), a blank line, and the caret under it, after what's already
+  typed. ⌘ held with another key (a shortcut) doesn't show it; no quoting while the composer is locked
+  (`src/renderer/pick.ts`, `usePicker` in `src/renderer/ChatView.tsx`). Desktop chat only
 
 ## Terminal
 
