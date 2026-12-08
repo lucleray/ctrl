@@ -22,6 +22,7 @@ import { extractResources, RESOURCES_VERSION } from "../shared/adapters"
 import { FX_PREFIX, type IndexerMessage, type IndexStatus } from "../shared/types"
 import { MAX_BODY, openSearchDb } from "../main/search-db"
 import { checkFx, fxID } from "../main/fx"
+import { findOpencode } from "../main/opencode-bin"
 import { isV1Name, isV2Name, parseLogLines, readIndex, SESSIONS_DIR, sessionLog, type IndexEntry } from "../main/fx-store"
 
 type Client = ReturnType<typeof OpenCode.make>
@@ -245,7 +246,10 @@ class OpencodeIndexer extends Queue {
   private async connect() {
     while (true) {
       try {
-        const endpoint = await Service.ensure()
+        // The same opencode as the rest of ctrl: a service of another version gets replaced by the TUI,
+        // dropping every connection to it.
+        const bin = findOpencode()
+        const endpoint = await Service.ensure(bin ? { command: [bin, "serve", "--service"] } : {})
         this.client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
         return
       } catch (err) {
