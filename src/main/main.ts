@@ -107,6 +107,11 @@ if (app.isPackaged) {
   }
 }
 
+// opencode's file watcher freezes its startup at random (anomalyco/opencode#62687): every opencode ctrl
+// starts (TUI, service, indexer, CLI calls) inherits this. ctrl talks to opencode through its API and
+// needs no live reload. An explicit value (OPENCODE_DISABLE_FILEWATCHER=0) is kept.
+process.env.OPENCODE_DISABLE_FILEWATCHER ??= "1"
+
 // Test runs (CTRL_HEADLESS=1, implied by the debug hooks) never show the window or take focus.
 const headless =
   process.env.CTRL_HEADLESS === "1" || !!process.env.CTRL_EVAL || !!process.env.CTRL_SCREENSHOT
