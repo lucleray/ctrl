@@ -245,13 +245,17 @@ class OpencodeIndexer extends Queue {
   private async connect() {
     while (true) {
       try {
-        const endpoint = await Service.ensure()
-        this.client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
-        return
+        // Only finds the service: the main process starts it. Two ctrl processes starting one at once race
+        // for the port and kill each other's, and one from PATH can be another version the TUI replaces.
+        const endpoint = await Service.discover()
+        if (endpoint) {
+          this.client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
+          return
+        }
       } catch (err) {
         log("opencode not reachable, retrying", err)
-        await new Promise((r) => setTimeout(r, 3000))
       }
+      await new Promise((r) => setTimeout(r, 3000))
     }
   }
 

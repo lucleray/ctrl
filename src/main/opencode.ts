@@ -58,6 +58,8 @@ const MAX_SUBAGENTS = 2000
  */
 const HEALTH_PROBE = `[ "$(/usr/bin/id -un)" != "$(/usr/bin/id -u)" ]`
 const HEALTH_INTERVAL_MS = 5 * 60_000
+/** How long a dropped connection only looks for the service before starting one (rediscover()). */
+const REDISCOVER_MS = 30_000
 const HEALTH_TIMEOUT_MS = 15_000
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -185,7 +187,33 @@ export class OpenCodeService implements HarnessSource {
     setInterval(() => void this.checkHealth(), HEALTH_INTERVAL_MS)
   }
 
-  private async connect() {
+  private connecting: Promise<void> | null = null
+
+  /** Shared while it runs: listen() and restart() can both ask at once. */
+  private connect() {
+    this.connecting ??= this.ensure().finally(() => (this.connecting = null))
+    return this.connecting
+  }
+
+  /**
+   * After the event stream drops: the service may have restarted or been replaced (crash, an opencode
+   * upgrade) on a new port and password. Only looks for it at first: ensure() takes a service that's busy
+   * for a few seconds for a hung one and kills it. Starts one only once none showed up for a while.
+   */
+  private async rediscover() {
+    const deadline = Date.now() + REDISCOVER_MS
+    while (Date.now() < deadline) {
+      const endpoint = await Service.discover().catch(() => undefined)
+      if (endpoint) {
+        this.client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
+        return
+      }
+      await sleep(1000)
+    }
+    await this.connect()
+  }
+
+  private async ensure() {
     // Keep retrying: the service may still be starting, or come back later.
     while (true) {
       try {
@@ -492,6 +520,7 @@ export class OpenCodeService implements HarnessSource {
         this.setProblem("Lost connection to opencode · retrying")
       }
       await new Promise((r) => setTimeout(r, 1000))
+      if (this.server.state !== "restarting") await this.rediscover()
     }
   }
 
