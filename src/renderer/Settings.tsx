@@ -265,7 +265,7 @@ function ToolRow({
         )}
         {broken && !chips && (
           // While a fix runs, this starts it over (a login whose browser tab you closed opens a new one).
-          <button className="btn primary" onClick={() => onFix(tool.id)}>
+          <button className={`btn ${tool.fixing ? "" : "primary"}`} onClick={() => onFix(tool.id)}>
             {tool.fixing ? `${tool.label} again` : tool.label}
           </button>
         )}

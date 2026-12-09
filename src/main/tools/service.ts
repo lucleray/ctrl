@@ -39,7 +39,7 @@ export type ToolsHost = {
     bin(): string | undefined
     home: string
   }
-  toast(t: Pick<Toast, "icon" | "message">, opts?: { sticky?: boolean; action?: { label: string; run(): void } }): string
+  toast(t: Pick<Toast, "icon" | "message">, opts?: { sticky?: boolean; action?: { label: string; run(): void; quiet?: boolean } }): string
   dismissToast(id: string): void
   /** Opens the TUI's new-session screen with this prompt typed in, not sent */
   prefill(prompt: string): void
@@ -362,7 +362,7 @@ export class ToolsService {
         icon: "terminal",
         message: `“${tool.name}”: waiting for ${tool.label.toLowerCase()} to finish`,
       },
-      { sticky: true, action: { label: `${tool.label} again`, run: () => void this.fixCli(id) } },
+      { sticky: true, action: { label: `${tool.label} again`, run: () => void this.fixCli(id), quiet: true } },
     )
     void this.cli.runFix(configID).then(({ ok, detail, cancelled }) => {
       this.host.dismissToast(running)

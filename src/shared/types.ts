@@ -552,6 +552,8 @@ export type Toast = {
   viewSessionID?: string
   /** Label of a primary button that runs the action registered with the toast */
   action?: string
+  /** Show the action as a plain button, not a primary one */
+  actionQuiet?: boolean
   /** How long it stays up, in ms; null = until dismissed (or main dismisses it) */
   duration: number | null
 }

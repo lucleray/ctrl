@@ -80,7 +80,7 @@ export function Toasts({
           )}
           {toast.action && (
             <button
-              className="toast-btn primary"
+              className={`toast-btn ${toast.actionQuiet ? "" : "primary"}`}
               onClick={() => {
                 close()
                 void window.ctrl.toastAction(toast.id)
