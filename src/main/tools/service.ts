@@ -356,15 +356,23 @@ export class ToolsService {
       this.host.openExternal(fix.url)
       return false
     }
-    if (tool.fixing) return false
-    this.host.toast({ icon: "terminal", message: `Running ${oneLine(fix.command, 80)}…` })
-    void this.cli.runFix(configID).then(({ ok, detail }) => {
+    this.host.toast({
+      icon: "terminal",
+      message: `${tool.fixing ? "Starting over: " : "Running "}${oneLine(fix.command, 80)}…`,
+    })
+    void this.cli.runFix(configID).then(({ ok, detail, cancelled }) => {
+      if (cancelled) return
       if (ok) return void this.host.toast({ icon: "check", message: `“${tool.name}” works again` })
       this.alerts.forget(id)
       this.changed()
       if (detail) this.host.toast({ icon: "alert", message: `${oneLine(fix.command, 60)} didn't fix “${tool.name}”: ${detail}` })
     })
     return false
+  }
+
+  /** Stops a CLI's running fix command (`cli:x`). */
+  cancelFix(id: string) {
+    if (id.startsWith("cli:")) this.cli.cancelFix(id.slice("cli:".length))
   }
 
   /** Checks a CLI again, or an MCP server everywhere you use it (opencode reconnects it). */

@@ -16,19 +16,20 @@ type Entry = {
   detail?: string
   checked?: number
   checking?: Promise<void>
-  fixing?: boolean
+  /** The running fix command: aborting it kills it. */
+  fixing?: AbortController
 }
 
-export type ShellResult = { code: number | null; output: string; timedOut: boolean }
+export type ShellResult = { code: number | null; output: string; timedOut: boolean; aborted?: boolean }
 
 /** Quotes a value for /bin/sh. */
 export const shq = (value: string) => (/^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`)
 
 /**
  * Runs a shell command with no terminal: stdin is closed, so a CLI that asks a question fails instead of
- * hanging. The whole process group is killed on timeout.
+ * hanging. The whole process group is killed on timeout or when `signal` aborts.
  */
-export const runShell = (command: string, timeout: number, cwd?: string) =>
+export const runShell = (command: string, timeout: number, cwd?: string, signal?: AbortSignal) =>
   new Promise<ShellResult>((resolve) => {
     const child = spawn("/bin/sh", ["-c", command], {
       stdio: ["ignore", "pipe", "pipe"],
@@ -44,20 +45,23 @@ export const runShell = (command: string, timeout: number, cwd?: string) =>
     }
     child.stdout.on("data", keep)
     child.stderr.on("data", keep)
-    const timer = setTimeout(() => {
-      timedOut = true
+    const kill = () => {
       try {
         process.kill(-child.pid!, "SIGKILL")
       } catch {}
+    }
+    const timer = setTimeout(() => {
+      timedOut = true
+      kill()
     }, timeout)
-    child.on("error", (err) => {
+    signal?.addEventListener("abort", kill, { once: true })
+    const done = (r: ShellResult) => {
       clearTimeout(timer)
-      resolve({ code: null, output: err.message, timedOut })
-    })
-    child.on("close", (code) => {
-      clearTimeout(timer)
-      resolve({ code, output, timedOut })
-    })
+      signal?.removeEventListener("abort", kill)
+      resolve(signal?.aborted ? { ...r, aborted: true } : r)
+    }
+    child.on("error", (err) => done({ code: null, output: err.message, timedOut }))
+    child.on("close", (code) => done({ code, output, timedOut }))
   })
 
 /** The last line that says something, cut to fit a toast. */
@@ -102,7 +106,11 @@ export class CliTools {
   /** New or edited checks run right away; removed ones go. */
   configure(configs: CliToolConfig[]) {
     const ids = new Set(configs.map((c) => c.id))
-    for (const id of this.entries.keys()) if (!ids.has(id)) this.entries.delete(id)
+    for (const [id, e] of this.entries)
+      if (!ids.has(id)) {
+        e.fixing?.abort()
+        this.entries.delete(id)
+      }
     for (const config of configs) {
       const entry = this.entries.get(config.id)
       if (entry && entry.config.check === config.check) entry.config = config
@@ -127,7 +135,7 @@ export class CliTools {
       ...(checked ? { checked } : {}),
       fix: config.fix.kind,
       label: fixLabel(config.fix, config.label),
-      ...(fixing ? { fixing } : {}),
+      ...(fixing ? { fixing: true } : {}),
     }))
   }
 
@@ -150,14 +158,21 @@ export class CliTools {
     }
   }
 
-  /** Runs the fix command, then checks again. Resolves to whether the check passes now, with the reason if not. */
-  async runFix(id: string): Promise<{ ok: boolean; detail?: string }> {
+  /**
+   * Runs the fix command, then checks again. Resolves to whether the check passes now, with the reason if not.
+   * A fix already running is killed and started over (you closed the login tab: this opens a new one).
+   * `cancelled`: killed by cancelFix() or a restart, nothing to report.
+   */
+  async runFix(id: string): Promise<{ ok: boolean; detail?: string; cancelled?: boolean }> {
     const e = this.entries.get(id)
-    if (!e || e.config.fix.kind !== "command" || e.fixing) return { ok: false }
-    e.fixing = true
+    if (!e || e.config.fix.kind !== "command") return { ok: false }
+    e.fixing?.abort()
+    const run = new AbortController()
+    e.fixing = run
     this.onChange()
-    const r = await runShell(e.config.fix.command, FIX_TIMEOUT_MS)
-    e.fixing = false
+    const r = await runShell(e.config.fix.command, FIX_TIMEOUT_MS, undefined, run.signal)
+    if (r.aborted) return { ok: false, cancelled: true }
+    e.fixing = undefined
     if (this.entries.get(id) !== e) return { ok: false }
     if (r.code !== 0) {
       this.onChange()
@@ -168,6 +183,15 @@ export class CliTools {
     }
     await this.checkOne(e)
     return { ok: e.state === "ok", detail: e.detail }
+  }
+
+  /** Kills a running fix command. */
+  cancelFix(id: string) {
+    const e = this.entries.get(id)
+    if (!e?.fixing) return
+    e.fixing.abort()
+    e.fixing = undefined
+    this.onChange()
   }
 
   private checkDue() {

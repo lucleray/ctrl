@@ -21,6 +21,7 @@ const api: CtrlApi = {
   undo: (toastID) => ipcRenderer.invoke("toast:undo", toastID),
   toastAction: (toastID) => ipcRenderer.invoke("toast:action", toastID),
   fixTool: (id) => ipcRenderer.invoke("tool:fix", id),
+  cancelFix: (id) => ipcRenderer.invoke("tool:cancel-fix", id),
   checkTool: (id) => ipcRenderer.invoke("tool:check", id),
   scanTools: () => ipcRenderer.invoke("tools:scan"),
   applyToolScan: (checked) => ipcRenderer.invoke("tools:apply-scan", checked),
