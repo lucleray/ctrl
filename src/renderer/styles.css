@@ -2207,7 +2207,7 @@ body.resizing .terminal-pane.active {
   flex-shrink: 0;
 }
 
-.toast.alert .toast-head > .icon {
+.toast.toast-alert .toast-head > .icon {
   color: #ef4444;
 }
 

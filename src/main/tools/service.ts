@@ -356,11 +356,13 @@ export class ToolsService {
       this.host.openExternal(fix.url)
       return false
     }
-    this.host.toast({
-      icon: "terminal",
-      message: `${tool.fixing ? "Starting over: " : "Running "}${oneLine(fix.command, 80)}…`,
-    })
+    // Up while it runs, with a way to start over (you closed the login tab before finishing).
+    const running = this.host.toast(
+      { icon: "terminal", message: `${tool.fixing ? "Starting over: " : "Running "}${oneLine(fix.command, 80)}…` },
+      { sticky: true, action: { label: `${tool.label} again`, run: () => void this.fixCli(id) } },
+    )
     void this.cli.runFix(configID).then(({ ok, detail, cancelled }) => {
+      this.host.dismissToast(running)
       if (cancelled) return
       if (ok) return void this.host.toast({ icon: "check", message: `“${tool.name}” works again` })
       this.alerts.forget(id)

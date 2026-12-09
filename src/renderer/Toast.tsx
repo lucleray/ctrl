@@ -52,7 +52,7 @@ export function Toasts({
   }
   return (
     <div
-      className={`toast ${toast.icon}`}
+      className={`toast toast-${toast.icon}`}
       role="status"
       key={toast.id}
       onMouseEnter={() => setHovered(true)}
