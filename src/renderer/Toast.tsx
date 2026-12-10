@@ -52,7 +52,7 @@ export function Toasts({
   }
   return (
     <div
-      className={`toast ${toast.icon}`}
+      className={`toast toast-${toast.icon}`}
       role="status"
       key={toast.id}
       onMouseEnter={() => setHovered(true)}
@@ -80,7 +80,7 @@ export function Toasts({
           )}
           {toast.action && (
             <button
-              className="toast-btn primary"
+              className={`toast-btn ${toast.actionQuiet ? "" : "primary"}`}
               onClick={() => {
                 close()
                 void window.ctrl.toastAction(toast.id)

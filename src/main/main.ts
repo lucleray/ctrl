@@ -1287,8 +1287,8 @@ const toastActions = new Map<string, () => void>()
 
 type ToastOptions = {
   undo?: () => void
-  /** Primary button, e.g. { label: "Fix", run } */
-  action?: { label: string; run(): void }
+  /** Primary button, e.g. { label: "Fix", run }; quiet: a plain button, for a fallback rather than the next step */
+  action?: { label: string; run(): void; quiet?: boolean }
   /** Stays up until dismissed, for problems that outlive the moment (dismiss it yourself once resolved) */
   sticky?: boolean
 }
@@ -1299,7 +1299,7 @@ const toast = (t: Pick<Toast, "icon" | "message" | "viewSessionID">, opts: Toast
   const duration = opts.sticky ? null : TOAST_MS
   if (opts.undo) undos.set(id, { run: opts.undo, expires: Date.now() + TOAST_MS })
   if (opts.action) toastActions.set(id, opts.action.run)
-  send("toast", { ...t, id, undo: !!opts.undo, action: opts.action?.label, duration } satisfies Toast)
+  send("toast", { ...t, id, undo: !!opts.undo, action: opts.action?.label, ...(opts.action?.quiet ? { actionQuiet: true } : {}), duration } satisfies Toast)
   if (!opts.sticky) setTimeout(() => (undos.delete(id), toastActions.delete(id)), TOAST_MS + 1000)
   return id
 }
@@ -1764,6 +1764,7 @@ function registerIpc() {
   ipcMain.handle("toast:undo", (_e, id: string) => runUndo(id))
   ipcMain.handle("toast:action", (_e, id: string) => runToastAction(id))
   ipcMain.handle("tool:fix", (_e, id: string) => tools.fix(id).catch((err) => (report(err), false)))
+  ipcMain.handle("tool:cancel-fix", (_e, id: string) => tools.cancelFix(id))
   ipcMain.handle("tool:check", (_e, id: string) => tools.check(id).catch(report))
   ipcMain.handle("tools:scan", () => tools.scan())
   ipcMain.handle("tools:apply-scan", (_e, checked: string[]) => tools.applyScan(checked))

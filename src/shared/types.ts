@@ -552,6 +552,8 @@ export type Toast = {
   viewSessionID?: string
   /** Label of a primary button that runs the action registered with the toast */
   action?: string
+  /** Show the action as a plain button, not a primary one */
+  actionQuiet?: boolean
   /** How long it stays up, in ms; null = until dismissed (or main dismisses it) */
   duration: number | null
 }
@@ -672,6 +674,8 @@ export type CtrlApi = {
    * Resolves to true when it typed a fix-it prompt into the TUI (so the TUI should come on screen).
    */
   fixTool(id: string): Promise<boolean>
+  /** Stops a CLI's running fix command (`cli:x`) */
+  cancelFix(id: string): Promise<void>
   /** Checks a CLI again, or an MCP server in every harness you use (opencode: reconnects it) */
   checkTool(id: string): Promise<void>
   /** Runs detection: MCP servers in your harnesses' configs, CLIs installed. Nothing changes until applyToolScan */

@@ -258,9 +258,15 @@ function ToolRow({
             {busy ? "Checking…" : tool.kind === "mcp" ? "Retry" : "Check"}
           </button>
         )}
+        {tool.fixing && (
+          <button className="btn" onClick={() => void window.ctrl.cancelFix(tool.id)}>
+            Cancel
+          </button>
+        )}
         {broken && !chips && (
-          <button className="btn primary" disabled={tool.fixing} onClick={() => onFix(tool.id)}>
-            {tool.label}
+          // While a fix runs, this starts it over (a login whose browser tab you closed opens a new one).
+          <button className={`btn ${tool.fixing ? "" : "primary"}`} onClick={() => onFix(tool.id)}>
+            {tool.fixing ? `${tool.label} again` : tool.label}
           </button>
         )}
         {onEdit && (

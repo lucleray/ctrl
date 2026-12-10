@@ -39,7 +39,7 @@ export type ToolsHost = {
     bin(): string | undefined
     home: string
   }
-  toast(t: Pick<Toast, "icon" | "message">, opts?: { sticky?: boolean; action?: { label: string; run(): void } }): string
+  toast(t: Pick<Toast, "icon" | "message">, opts?: { sticky?: boolean; action?: { label: string; run(): void; quiet?: boolean } }): string
   dismissToast(id: string): void
   /** Opens the TUI's new-session screen with this prompt typed in, not sent */
   prefill(prompt: string): void
@@ -356,15 +356,28 @@ export class ToolsService {
       this.host.openExternal(fix.url)
       return false
     }
-    if (tool.fixing) return false
-    this.host.toast({ icon: "terminal", message: `Running ${oneLine(fix.command, 80)}…` })
-    void this.cli.runFix(configID).then(({ ok, detail }) => {
+    // Up while it runs, with a way to start over (you closed the login tab before finishing).
+    const running = this.host.toast(
+      {
+        icon: "terminal",
+        message: `“${tool.name}”: waiting for ${tool.label.toLowerCase()} to finish`,
+      },
+      { sticky: true, action: { label: `${tool.label} again`, run: () => void this.fixCli(id), quiet: true } },
+    )
+    void this.cli.runFix(configID).then(({ ok, detail, cancelled }) => {
+      this.host.dismissToast(running)
+      if (cancelled) return
       if (ok) return void this.host.toast({ icon: "check", message: `“${tool.name}” works again` })
       this.alerts.forget(id)
       this.changed()
       if (detail) this.host.toast({ icon: "alert", message: `${oneLine(fix.command, 60)} didn't fix “${tool.name}”: ${detail}` })
     })
     return false
+  }
+
+  /** Stops a CLI's running fix command (`cli:x`). */
+  cancelFix(id: string) {
+    if (id.startsWith("cli:")) this.cli.cancelFix(id.slice("cli:".length))
   }
 
   /** Checks a CLI again, or an MCP server everywhere you use it (opencode reconnects it). */
