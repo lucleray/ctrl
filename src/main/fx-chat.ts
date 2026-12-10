@@ -542,7 +542,9 @@ export class FxChat implements HarnessChat {
             if (r?.configOptions) session.config = r.configOptions
           })
       await set("model", String(model.id))
+      // fx keeps the session's effort across a model switch: no variant means its default, "auto".
       if (model.variant) await set("effort", String(model.variant))
+      else if (session.config.some((c) => c.id === "effort")) await set("effort", "auto")
       this.onChange?.(sessionID, true)
     },
   }
