@@ -864,6 +864,13 @@ export class OpenCodeService implements HarnessSource {
     )
   }
 
+  /** Makes the service load its config files again (after ctrl edits opencode.json), then gives it a moment. */
+  async reloadConfig() {
+    const client = this.client
+    if (client) await client.location.reload().catch((err) => console.error("[ctrl] opencode config reload", message(err)))
+    await new Promise((r) => setTimeout(r, 1500))
+  }
+
   async listModels(directory?: string): Promise<ModelChoices> {
     const location = directory ? { directory } : undefined
     const client = await this.ready

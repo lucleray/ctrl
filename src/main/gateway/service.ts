@@ -29,6 +29,8 @@ type Persisted = {
   opencode?: { credentialID: string; keyID: string; previous?: string }
   /** Per key: the credential ctrl added to opencode for that key's own provider (keyProvider) */
   keyCredentials?: Record<string, string>
+  /** Per key: the models AI Gateway listed for it, and when (kept across launches, refreshed every day) */
+  models?: Record<string, { at: number; ids: KeyModel[] }>
 }
 
 /** opencode provider ids ctrl owns, one per saved key: `ctrl-<key id>`. */
@@ -38,12 +40,28 @@ export const keyProvider = (keyID: string) => `${KEY_PROVIDER_PREFIX}${keyID}`
 /** A key's opencode provider: AI Gateway's catalog (names, limits, variants), limited to what the key lists. */
 export type KeyProviderConfig = { name: string; canonical: string; models: Record<string, { name?: string }> }
 
-/** A model a key lists; name: AI Gateway's, for the models opencode's catalog doesn't know yet */
-export type KeyModel = { id: string; name?: string }
+/**
+ * A model a key lists, as AI Gateway describes it: name, release date (ms) and reasoning efforts, for the model
+ * menu and for the models opencode's catalog doesn't know yet.
+ */
+export type KeyModel = { id: string; name?: string; released?: number; efforts?: string[] }
 
 /** Model types AI Gateway lists that a coding session can talk to. */
 const CHAT_TYPES = new Set(["language", "virtual", "router"])
-const MODELS_TTL_MS = 10 * 60_000
+/** How old a key's model list gets before ctrl asks AI Gateway again. */
+export const MODELS_MAX_AGE_MS = 24 * 60 * 60_000
+
+type GatewayModel = { id: string; name?: string; type?: string; released?: number; reasoning_options?: { values?: string[] }[] }
+
+const keyModel = (m: GatewayModel): KeyModel => {
+  const efforts = [...new Set((m.reasoning_options ?? []).flatMap((o) => o.values ?? []))]
+  return {
+    id: m.id,
+    ...(m.name ? { name: m.name } : {}),
+    ...(m.released ? { released: m.released * 1000 } : {}),
+    ...(efforts.length ? { efforts } : {}),
+  }
+}
 
 /**
  * Encrypts keys at rest, with a key kept in the macOS Keychain (src/main/gateway/crypto.ts). Only called when a
@@ -126,6 +144,12 @@ export class GatewayService {
       storage: this.storageError,
       keys: this.data.keys.map(({ id, label, last4, addedAt }) => ({ id, label, last4, addedAt, credits: this.credits.get(id) })),
       keysInOpencode: Object.keys(this.data.keyCredentials ?? {}),
+      models: {
+        refreshedAt: this.modelsRefreshedAt(),
+        refreshing: this.refreshingModels !== null,
+        error: this.modelsError,
+        counts: Object.fromEntries(this.data.keys.flatMap((k) => (this.data.models?.[k.id] ? [[k.id, this.data.models[k.id].ids.length]] : []))),
+      },
       harnesses: {
         opencode: on ? this.opencodeStatus : OFF,
         fx: !on ? OFF : relay ? { state: "on" } : { state: "error", detail: "ctrl's local relay isn't running" },
@@ -207,25 +231,75 @@ export class GatewayService {
     }
   }
 
-  private models = new Map<string, { at: number; ids: KeyModel[] }>()
+  private refreshingModels: Promise<void> | null = null
+  private modelsError: string | null = null
 
-  /** The chat models a key lists (AI Gateway's /v1/models: the public catalog plus the team's own), cached. */
+  /**
+   * The chat models a key lists (AI Gateway's /v1/models: the public catalog plus the team's own), kept in
+   * ai-gateway.json and fetched again once they're a day old (or when `fresh`).
+   */
   async keyModels(id: string, fresh = false): Promise<KeyModel[]> {
-    const cached = this.models.get(id)
-    if (cached && !fresh && this.now() - cached.at < MODELS_TTL_MS) return cached.ids
+    const cached = this.data.models?.[id]
+    if (cached && !fresh && this.now() - cached.at < MODELS_MAX_AGE_MS) return cached.ids
     const stored = this.data.keys.find((k) => k.id === id)
     if (!stored) return []
     try {
       const res = await this.deps.fetch(`${GATEWAY_URL}/v1/models`, { headers: { authorization: `Bearer ${this.secret(stored)}` } })
       if (!res.ok) throw new Error(`AI Gateway answered ${res.status}`)
-      const body = (await res.json()) as { data?: { id: string; name?: string; type?: string }[] }
-      const ids = (body.data ?? []).filter((m) => !m.type || CHAT_TYPES.has(m.type)).map((m) => (m.name ? { id: m.id, name: m.name } : { id: m.id }))
-      this.models.set(id, { at: this.now(), ids })
+      const body = (await res.json()) as { data?: GatewayModel[] }
+      const ids = (body.data ?? []).filter((m) => !m.type || CHAT_TYPES.has(m.type)).map(keyModel)
+      this.data.models = { ...this.data.models, [id]: { at: this.now(), ids } }
+      this.save()
       return ids
     } catch (err) {
-      if (cached) return cached.ids
+      // A refresh asked for (fresh) reports the failure; the saved list stays either way.
+      if (cached && !fresh) return cached.ids
       throw err
     }
+  }
+
+  /** The models ctrl last got from AI Gateway for a key, without asking it again: what the model menu lists. */
+  catalog(id: string): KeyModel[] {
+    return this.data.models?.[id]?.ids ?? []
+  }
+
+  /** When the oldest saved key's model list was fetched; null until every key has one. */
+  modelsRefreshedAt(): number | null {
+    const ats = this.data.keys.map((k) => this.data.models?.[k.id]?.at)
+    if (!ats.length || ats.some((at) => at === undefined)) return null
+    return Math.min(...(ats as number[]))
+  }
+
+  /**
+   * Asks AI Gateway for every key's model list again (Settings → AI Gateway → Refresh, `ctrl models refresh`,
+   * and once a day), then hands the new lists to opencode. One refresh at a time: a second call joins it.
+   */
+  refreshModels(): Promise<void> {
+    this.refreshingModels ??= (async () => {
+      this.deps.onChange()
+      const failed: string[] = []
+      await Promise.all(
+        this.data.keys.map((k) =>
+          this.keyModels(k.id, true).catch((err) => {
+            failed.push(`${k.label}: ${message(err)}`)
+          }),
+        ),
+      )
+      this.modelsError = failed.length ? `Couldn't refresh the models of ${failed.join(", ")}` : null
+      await this.syncOpencode()
+    })().finally(() => {
+      this.refreshingModels = null
+      this.deps.onChange()
+    })
+    return this.refreshingModels
+  }
+
+  /** Refreshes the model lists once one is a day old; ctrl calls it at launch and every hour. */
+  async refreshModelsIfStale() {
+    if (!this.data.keys.length) return
+    const at = this.modelsRefreshedAt()
+    if (at !== null && this.now() - at < MODELS_MAX_AGE_MS) return
+    await this.refreshModels()
   }
 
   /** The saved keys in order, with their opencode provider: what the model picker shows a tab for. */
@@ -270,7 +344,7 @@ export class GatewayService {
     if (this.data.keys.length === before) return
     this.plain.delete(id)
     this.credits.delete(id)
-    this.models.delete(id)
+    if (this.data.models) delete this.data.models[id]
     if (this.data.active === id) this.data.active = this.data.keys[0]?.id ?? null
     this.changed()
   }
@@ -294,7 +368,7 @@ export class GatewayService {
     this.changed()
   }
 
-  /** Every key's balance, again. */
+  /** Every key's balance, again (Settings → AI Gateway on open). Model lists only when they're a day old. */
   async refresh() {
     await Promise.all(
       this.data.keys.map(async (k) => {
@@ -305,11 +379,10 @@ export class GatewayService {
           return this.credits.set(k.id, { error: "Couldn't read the key from the macOS Keychain" })
         }
         this.credits.set(k.id, await this.check(key))
-        await this.keyModels(k.id, true).catch(() => {})
       }),
     )
     this.deps.onChange()
-    void this.syncOpencode()
+    await this.refreshModelsIfStale()
   }
 
   private changed() {

@@ -6,15 +6,16 @@ import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-gateway-test-")
-let GatewayService, relayPath, relayHeaders, createHandlers, aesCrypto
+let GatewayService, relayPath, relayHeaders, createHandlers, aesCrypto, gatewayChoices
 
 before(async () => {
-  ;[{ GatewayService }, { relayPath, relayHeaders }, { createHandlers }, { aesCrypto }] = await load(
+  ;[{ GatewayService }, { relayPath, relayHeaders }, { createHandlers }, { aesCrypto }, { gatewayChoices }] = await load(
     tmp,
     "src/main/gateway/service.ts",
     "src/main/gateway/relay.ts",
     "src/main/cli-handlers.ts",
     "src/main/gateway/crypto.ts",
+    "src/main/gateway/models.ts",
   )
 })
 
@@ -242,18 +243,23 @@ describe("a key per session (opencode)", () => {
     ],
     [KEY_B]: [{ id: "anthropic/claude-opus-5.5", type: "language" }],
   }
+  let modelsDown = false
   const modelsFetch = async (url, init) => {
     const key = init.headers.authorization.replace("Bearer ", "")
-    if (String(url).endsWith("/v1/models")) return new Response(JSON.stringify({ object: "list", data: MODELS[key] ?? [] }))
+    if (String(url).endsWith("/v1/models")) {
+      if (modelsDown) return new Response("{}", { status: 503 })
+      return new Response(JSON.stringify({ object: "list", data: MODELS[key] ?? [] }))
+    }
     return gatewayFetch({ [KEY_A]: "1", [KEY_B]: "2" })(url, init)
   }
 
-  function keyed() {
+  function keyed({ file = join(tmp, `gateway-${++n}.json`), clock = { now: 1_700_000_000_000 } } = {}) {
     const opencode = fakeOpencode()
     let config = {}
-    const svc = new GatewayService(join(tmp, `gateway-${++n}.json`), {
+    const svc = new GatewayService(file, {
       crypto,
       fetch: modelsFetch,
+      now: () => clock.now,
       opencode: () => Promise.resolve(opencode.api),
       relay: () => null,
       opencodeProviders: async (providers) => {
@@ -263,7 +269,7 @@ describe("a key per session (opencode)", () => {
       },
       onChange() {},
     })
-    return { svc, opencode, config: () => config }
+    return { svc, opencode, config: () => config, file, clock }
   }
 
   test("each key gets its own provider with the chat models it lists, and its own credential", async () => {
@@ -302,6 +308,103 @@ describe("a key per session (opencode)", () => {
     assert.deepEqual(config(), {})
     assert.ok(!opencode.list.some((c) => c.integrationID.startsWith("ctrl-")))
     assert.deepEqual(svc.keyProviders(), [])
+  })
+
+  test("model lists are kept across launches and fetched again once a day old", async () => {
+    const { svc, file, clock } = keyed()
+    await svc.add("Work", KEY_A)
+    await svc.syncOpencode()
+    const work = svc.view().keys[0].id
+    assert.deepEqual(svc.catalog(work).map((m) => m.id), ["anthropic/claude-opus-5.5", "vmc/heavy"])
+    assert.equal(svc.view().models.refreshedAt, clock.now)
+
+    MODELS[KEY_A].push({ id: "openai/gpt-new", name: "GPT New", type: "language", released: 1_800_000_000, reasoning_options: [{ type: "effort", values: ["low", "high"] }] })
+    try {
+      const again = keyed({ file, clock })
+      assert.equal(again.svc.catalog(work).length, 2, "read from the file, not fetched")
+      clock.now += 60 * 60_000
+      await again.svc.refreshModelsIfStale()
+      assert.equal(again.svc.catalog(work).length, 2, "an hour old: kept")
+      clock.now += 24 * 60 * 60_000
+      await again.svc.refreshModelsIfStale()
+      assert.deepEqual(again.svc.catalog(work).at(-1), { id: "openai/gpt-new", name: "GPT New", released: 1_800_000_000_000, efforts: ["low", "high"] })
+      assert.ok("openai/gpt-new" in again.config()[`ctrl-${work}`].models, "opencode gets the new list")
+    } finally {
+      MODELS[KEY_A].pop()
+    }
+  })
+
+  test("a refresh that fails keeps the old list and says why", async () => {
+    const { svc } = keyed()
+    await svc.add("Work", KEY_A)
+    await svc.refreshModels()
+    modelsDown = true
+    try {
+      await svc.refreshModels()
+    } finally {
+      modelsDown = false
+    }
+    const { models, keys } = svc.view()
+    assert.equal(models.counts[keys[0].id], 2)
+    assert.equal(models.error, "Couldn't refresh the models of Work: AI Gateway answered 503")
+    assert.equal(models.refreshing, false)
+    await svc.refreshModels()
+    assert.equal(svc.view().models.error, null)
+  })
+
+  test("ctrl models refresh fetches every key's list and replies with the counts", async () => {
+    const { svc } = keyed()
+    const run = (command) => createHandlers({ gateway: svc })[command]({}, { v: 1, command, args: {}, caller: {} }, {})
+    await assert.rejects(run("models refresh"), (err) => err.code === "CONFLICT")
+    await svc.add("Work", KEY_A)
+    await svc.add("Personal", KEY_B)
+    const reply = await run("models refresh")
+    assert.deepEqual(
+      reply.keys.map(({ label, models }) => ({ label, models })),
+      [
+        { label: "Work", models: 2 },
+        { label: "Personal", models: 1 },
+      ],
+    )
+    assert.equal(reply.error, null)
+  })
+})
+
+describe("model menu with AI Gateway keys", () => {
+  const oc = (providerID, id, variants, name = id) => ({ providerID, id, name, providerName: "x", released: 1, variants })
+
+  test("lists what AI Gateway returned for each key, with opencode's variants when it knows the model", () => {
+    const choices = gatewayChoices(
+      [
+        {
+          providerID: "ctrl-key_a",
+          label: "Work",
+          models: [
+            { id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", released: 100, efforts: ["none", "low", "max"] },
+            { id: "openai/gpt-new", name: "GPT New", released: 300, efforts: ["low", "xhigh"] },
+            { id: "anthropic/claude-new", released: 200 },
+          ],
+        },
+        { providerID: "ctrl-key_b", label: "Personal", models: [] },
+      ],
+      [oc("ctrl-key_a", "anthropic/claude-opus-5.5", ["low", "max"]), oc("ctrl-key_a", "anthropic/claude-new", [], "Claude New"), oc("vercel", "openai/old", [])],
+      "ctrl-key_a",
+    )
+    assert.deepEqual(
+      choices.models.map(({ id, name, variants, providerName }) => ({ id, name, variants, providerName })),
+      [
+        { id: "anthropic/claude-new", name: "Claude New", variants: [], providerName: "Work" },
+        { id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", variants: ["low", "max"], providerName: "Work" },
+        { id: "openai/gpt-new", name: "GPT New", variants: ["low", "xhigh"], providerName: "Work" },
+      ],
+    )
+    assert.deepEqual(choices.providers, [{ id: "ctrl-key_a", name: "Work" }], "no tab for a key without a list yet")
+    assert.equal(choices.byKey, true)
+    assert.equal(choices.defaultProvider, "ctrl-key_a")
+  })
+
+  test("no list yet: falls back to opencode's", () => {
+    assert.equal(gatewayChoices([{ providerID: "ctrl-key_a", label: "Work", models: [] }], [], null), null)
   })
 })
 

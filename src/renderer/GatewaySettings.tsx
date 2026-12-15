@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { HARNESSES, type GatewayKeyView, type GatewayView } from "../shared/types"
+import { age } from "./format"
 import { Icon } from "./icons"
 import { Toggle } from "./Toggle"
 
@@ -129,6 +130,27 @@ function KeyRow({ k, active }: { k: GatewayKeyView; active: boolean }) {
   )
 }
 
+/** The model lists ctrl keeps from AI Gateway (one per key): how many, how fresh, and Refresh. */
+function ModelsRow({ gateway }: { gateway: GatewayView }) {
+  const { refreshedAt, refreshing, error, counts } = gateway.models
+  const total = Math.max(0, ...Object.values(counts))
+  const when = refreshedAt && (age(refreshedAt) === "now" ? "just now" : `${age(refreshedAt)} ago`)
+  return (
+    <div className="setting">
+      <div>
+        <div className="setting-title">Models</div>
+        <div className="setting-desc">
+          {refreshedAt ? `${total} models from AI Gateway, refreshed ${when}.` : "Not fetched from AI Gateway yet."} ctrl refreshes them every day.
+        </div>
+        {error && <div className="setting-desc mcp-error">{error}</div>}
+      </div>
+      <button className="btn" disabled={refreshing} onClick={() => void window.ctrl.refreshGatewayModels()}>
+        {refreshing ? "Refreshing…" : "Refresh"}
+      </button>
+    </div>
+  )
+}
+
 /** Settings → AI Gateway: the keys ctrl keeps, the default one, and whether every harness uses them. */
 export function GatewaySettings({ gateway }: { gateway: GatewayView }) {
   const [adding, setAdding] = useState(false)
@@ -174,6 +196,7 @@ export function GatewaySettings({ gateway }: { gateway: GatewayView }) {
         {gateway.keys.map((k) => (
           <KeyRow key={k.id} k={k} active={k.id === gateway.active} />
         ))}
+        {!none && <ModelsRow gateway={gateway} />}
         {adding ? (
           <KeyEditor count={gateway.keys.length} onDone={() => setAdding(false)} />
         ) : (

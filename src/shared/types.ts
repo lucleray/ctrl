@@ -365,6 +365,11 @@ export type GatewayView = {
   keys: GatewayKeyView[]
   /** Keys whose own opencode provider is set up (a key per session): model lists change when this does */
   keysInOpencode: string[]
+  /**
+   * The model lists ctrl keeps from AI Gateway (one per key, what the model menu shows): when the oldest was
+   * fetched (null until every key has one), whether a refresh runs, why the last one failed, models per key id
+   */
+  models: { refreshedAt: number | null; refreshing: boolean; error: string | null; counts: Record<string, number> }
   /** Why the macOS Keychain refused the last time ctrl saved or read a key; null when it worked or wasn't asked yet */
   storage: string | null
   harnesses: Record<Harness, GatewayHarnessStatus>
@@ -774,6 +779,8 @@ export type CtrlApi = {
   setGatewayEnabled(enabled: boolean): Promise<void>
   /** Reads every key's balance again */
   refreshGateway(): Promise<void>
+  /** Asks AI Gateway for every key's model list again */
+  refreshGatewayModels(): Promise<void>
   installSkill(): Promise<void>
   uninstallSkill(): Promise<void>
   /** Puts `ctrl` on PATH (~/.local/bin) and installs the ctrl skill */

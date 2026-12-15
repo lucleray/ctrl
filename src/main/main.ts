@@ -44,6 +44,7 @@ import { fxInstructionsText, fxProfile, syncFxProfiles, type FxInstructions } fr
 import { FxChat } from "./fx-chat"
 import { checkFx, FX_ENV, FX_HOME, FxSessions, fxEnv, rawID, SESSIONS_DIR, setFxSettingsEnv } from "./fx"
 import { aesCrypto, fileKeyStore, keychainKeyStore, safeStorageDecrypt } from "./gateway/crypto"
+import { gatewayChoices } from "./gateway/models"
 import { GatewayRelay } from "./gateway/relay"
 import { GatewayService, type OpencodeCredentials } from "./gateway/service"
 import { writeKeyProviders } from "./gateway/opencode-config"
@@ -1262,21 +1263,14 @@ const listFxModels = (): Promise<ModelChoices> => {
 }
 
 /**
- * The models a new or open session can pick. With AI Gateway keys in ctrl, opencode's are only those of the
- * keys' providers, one per key in the keys' order (byKey: the picker shows a tab per key, none for one key).
+ * The models a new or open session can pick. With AI Gateway keys in ctrl, opencode's are the ones ctrl got
+ * from AI Gateway for each key, one tab per key in the keys' order (byKey: none for one key), src/main/gateway/models.ts.
  */
 const listModels = async (harness: Harness, directory?: string): Promise<ModelChoices> => {
   if (harness === "fx") return listFxModels()
   const choices = await opencode.listModels(directory)
-  const keys = gateway.keyProviders().filter((k) => choices.models.some((m) => m.providerID === k.providerID))
-  if (!keys.length) return choices
-  const rank = new Map(keys.map((k, i) => [k.providerID, i]))
-  return {
-    models: choices.models.filter((m) => rank.has(m.providerID)).sort((a, b) => rank.get(a.providerID)! - rank.get(b.providerID)!),
-    providers: keys.map((k) => ({ id: k.providerID, name: k.label })),
-    byKey: true,
-    ...(rank.has(gateway.defaultProvider() ?? "") ? { defaultProvider: gateway.defaultProvider()! } : {}),
-  }
+  const keys = gateway.keyProviders().map((k) => ({ ...k, models: gateway.catalog(k.keyID) }))
+  return gatewayChoices(keys, choices.models, gateway.defaultProvider()) ?? choices
 }
 
 // ---------- toasts & undo ----------
@@ -1575,7 +1569,8 @@ const gateway: GatewayService = new GatewayService(join(app.getPath("userData"),
   opencode: () => (opencodeStarted ? (opencode.credentials() as unknown as Promise<OpencodeCredentials>) : null),
   relay: () => gatewayRelay.baseUrl(),
   opencodeProviders: (providers) => writeKeyProviders(providers),
-  configSettle: () => new Promise((r) => setTimeout(r, 1500)),
+  // opencode's service doesn't always see a config change on its own: ask it to load the config again.
+  configSettle: () => opencode.reloadConfig(),
   onChange: () => {
     // fx lists the models of the provider and team it runs with.
     fxModelCache = undefined
@@ -1936,6 +1931,7 @@ function registerIpc() {
   ipcMain.handle("gateway:activate", (_e, id: string) => gateway.activate(id))
   ipcMain.handle("gateway:enable", (_e, enabled: boolean) => gateway.setEnabled(enabled))
   ipcMain.handle("gateway:refresh", () => gateway.refresh())
+  ipcMain.handle("gateway:models:refresh", () => gateway.refreshModels())
   ipcMain.handle("skill:install", () => installSkill())
   ipcMain.handle("skill:uninstall", () => {
     skill.uninstall()
@@ -2501,6 +2497,9 @@ app.whenReady().then(async () => {
   // Skills: a first scan once launch settles (so onboarding's Settings has it), then a few times a day.
   setTimeout(scanSkills, 5000)
   setInterval(scanSkills, SKILL_SCAN_EVERY)
+  // AI Gateway's model lists: fetched again once a day old, checked at launch and every hour.
+  setTimeout(() => void gateway.refreshModelsIfStale(), 10_000)
+  setInterval(() => void gateway.refreshModelsIfStale(), 60 * 60_000)
   if (!store.data.ui.agentsPrompted) {
     win!.webContents.once("did-finish-load", () =>
       setTimeout(() => {

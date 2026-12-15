@@ -85,6 +85,7 @@ const api: CtrlApi = {
   activateGatewayKey: (id) => ipcRenderer.invoke("gateway:activate", id),
   setGatewayEnabled: (enabled) => ipcRenderer.invoke("gateway:enable", enabled),
   refreshGateway: () => ipcRenderer.invoke("gateway:refresh"),
+  refreshGatewayModels: () => ipcRenderer.invoke("gateway:models:refresh"),
   installSkill: () => ipcRenderer.invoke("skill:install"),
   uninstallSkill: () => ipcRenderer.invoke("skill:uninstall"),
   sessionReferenced: () => ipcRenderer.invoke("skill:referenced"),

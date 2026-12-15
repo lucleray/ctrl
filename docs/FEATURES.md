@@ -378,10 +378,16 @@ where it lives.
   (`ctrl-<key id>`, named after the key, written into opencode's global `opencode.json`), inheriting AI Gateway's
   catalog (`canonical: "vercel"`: names, limits, variants) but listing only the chat models that key's
   `/v1/models` returns (the public catalog plus the team's private, virtual and router models, with AI Gateway's
-  names), each with its own credential. The model menu then shows only the models of the session's key, and
+  names), each with its own credential. ctrl keeps each key's list in `ai-gateway.json` and the model menu lists
+  it straight from there, not from what opencode loaded (names and release dates from AI Gateway; variants from
+  opencode when it knows the model, AI Gateway's reasoning efforts otherwise; `src/main/gateway/models.ts`).
+  The lists are fetched again once a day (checked at launch and every hour), with Settings → AI Gateway →
+  Models → Refresh, or `ctrl models refresh`; a failed refresh keeps the old list and shows why. After writing
+  them into `opencode.json`, ctrl asks opencode's service to reload its config (`location.reload`), since it
+  doesn't always notice the change on its own. The model menu then shows only the models of the session's key, and
   with 2+ keys it has an "AI Gateway key" entry: switching keeps the model and variant (when the new key has it)
   and goes back to the menu, where favorites follow the new key. A session still on opencode's
-  own AI Gateway provider (from before) shows as its model through the default key. Lists refresh when keys change. AI Gateway's list doesn't drop the models
+  own AI Gateway provider (from before) shows as its model through the default key. Lists refresh when keys change or their models are refreshed. AI Gateway's list doesn't drop the models
   a team's provider allowlist blocks: those fail on their first request (`src/main/gateway/opencode-config.ts`)
 - Model menu (chat composer, Settings and space default model; one button, model and variant together, e.g.
   "Claude Fable 5.2 · xhigh"): opens on the current model and your favorites, two lines each (model, then

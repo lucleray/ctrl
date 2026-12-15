@@ -128,7 +128,7 @@ export type CliHost = {
     "up" | "down" | "setup" | "settingUp" | "find" | "all" | "ofSession" | "describe" | "delivered" | "name" | "view" | "repo" | "configure" | "forget" | "prewarm" | "cleanup" | "update"
   >
   /** Vercel AI Gateway keys (src/main/gateway) */
-  gateway: Pick<GatewayService, "view" | "add" | "activate" | "setEnabled" | "settled">
+  gateway: Pick<GatewayService, "view" | "add" | "activate" | "setEnabled" | "settled" | "refreshModels">
   /** opencode: the session a subagent session belongs to (itself for a root session); null when there's no such session */
   rootSession(sessionID: string): Promise<string | null>
   skill(name: "read-session" | "ctrl", action?: "install" | "uninstall"): SkillStatus
@@ -1447,6 +1447,13 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     "skill scan": (args) => skillView(host.skills(true), args),
 
     // ----- AI Gateway -----
+    "models refresh": async () => {
+      if (!host.gateway.view().keys.length)
+        throw new CliError("CONFLICT", "No AI Gateway key saved yet: models come from opencode's own providers", { hint: "ctrl gateway add --name Work --key -" })
+      await host.gateway.refreshModels()
+      const { models, keys } = host.gateway.view()
+      return { refreshedAt: models.refreshedAt, error: models.error, keys: keys.map((k) => ({ id: k.id, label: k.label, models: models.counts[k.id] ?? 0 })) }
+    },
     "gateway status": () => host.gateway.view(),
     "gateway add": async (args) => {
       const before = host.gateway.view()

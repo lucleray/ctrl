@@ -14,7 +14,7 @@
 - **ui**: [`ui get`](#ui-get) · [`ui home`](#ui-home) · [`ui window`](#ui-window) · [`ui resources`](#ui-resources) · [`ui sidebar`](#ui-sidebar) · [`ui section`](#ui-section) · [`ui settings`](#ui-settings) · [`ui palette`](#ui-palette) · [`ui model-menu`](#ui-model-menu) · [`ui toast`](#ui-toast)
 - **search**: [`search`](#search)
 - **resources**: [`resources list`](#resources-list) · [`resources refresh`](#resources-refresh) · [`resources archive`](#resources-archive) · [`resources unarchive`](#resources-unarchive)
-- **models**: [`models list`](#models-list)
+- **models**: [`models list`](#models-list) · [`models refresh`](#models-refresh)
 - **gateway**: [`gateway status`](#gateway-status) · [`gateway add`](#gateway-add) · [`gateway use`](#gateway-use) · [`gateway on`](#gateway-on) · [`gateway off`](#gateway-off)
 - **mcp**: [`mcp list`](#mcp-list) · [`mcp reconnect`](#mcp-reconnect)
 - **tools**: [`tools list`](#tools-list) · [`tools check`](#tools-check) · [`tools scan`](#tools-scan) · [`tools add`](#tools-add) · [`tools remove`](#tools-remove)
@@ -948,6 +948,25 @@ ctrl models list [--harness opencode|fx] [--directory <directory>] [--query <que
 | `--query <query>` | Name or id contains this text |
 
 **Returns:** `{items:[{ref, providerID, id, name, providerName, variants}]}`
+
+### models refresh
+
+Fetches AI Gateway's model list again for every saved key (ctrl does it once a day on its own) *(changes state)*
+
+```text
+ctrl models refresh
+```
+
+- Run it when a model AI Gateway just released is missing from `models list`. Replies once opencode has the new lists.
+
+**Returns:** `{refreshedAt, error, keys:[{id, label, models}]}`
+
+- **Harness:** opencode: the model menu lists what AI Gateway returns for each key; ctrl writes the lists into opencode's config and makes it reload
+- **Harness:** fx: lists the models of its own provider (`fx models`), not touched
+
+```bash
+ctrl models refresh
+```
 
 ### gateway status
 

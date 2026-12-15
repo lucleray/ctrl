@@ -720,6 +720,21 @@ export const COMMANDS: CommandSpec[] = [
     returns: "{items:[{ref, providerID, id, name, providerName, variants}]}",
     details: ["`ref` is the value to pass to --model or settings."],
   },
+  {
+    name: "models refresh",
+    summary: "Fetches AI Gateway's model list again for every saved key (ctrl does it once a day on its own)",
+    details: [
+      "Run it when a model AI Gateway just released is missing from `models list`. Replies once opencode has the new lists.",
+    ],
+    args: [],
+    returns: "{refreshedAt, error, keys:[{id, label, models}]}",
+    harness: [
+      "opencode: the model menu lists what AI Gateway returns for each key; ctrl writes the lists into opencode's config and makes it reload",
+      "fx: lists the models of its own provider (`fx models`), not touched",
+    ],
+    examples: ["ctrl models refresh"],
+    mutates: true,
+  },
 
   // ---------- AI Gateway ----------
   {

@@ -1814,10 +1814,10 @@ function ModelButton({ sessionID, harness, directory, onPicked }: { sessionID: s
     let live = true
     const load = () => void window.ctrl.listModels(harness, directory).then((c) => live && setChoices(c), () => {})
     load()
-    // Adding, renaming or removing an AI Gateway key changes the list.
+    // Adding, renaming or removing an AI Gateway key, or refreshing its models, changes the list.
     let seen = ""
     const off = window.ctrl.onState(({ gateway: g }) => {
-      const sig = `${g.enabled}|${g.keys.map((k) => `${k.id}:${k.label}`)}|${g.keysInOpencode}`
+      const sig = `${g.enabled}|${g.keys.map((k) => `${k.id}:${k.label}`)}|${g.keysInOpencode}|${g.models.refreshedAt}|${JSON.stringify(g.models.counts)}`
       if (seen && sig !== seen) load()
       seen = sig
     })
