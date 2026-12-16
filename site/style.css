@@ -723,7 +723,7 @@ footer span {
   }
 }
 
-@media (max-width: 440px) {
+@media (max-width: 460px) {
   .command::before {
     display: none;
   }
@@ -732,7 +732,7 @@ footer span {
     gap: 6px;
   }
   code {
-    font-size: calc((100vw - 92px) / 29);
+    font-size: calc((100vw - 92px) / 29.5);
   }
 }
 

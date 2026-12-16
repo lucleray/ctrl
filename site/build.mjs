@@ -1,4 +1,4 @@
-// Static site for ctrl.lucleray.me. Keep the logo and catalog visible without JavaScript.
+// Static site for ctrl.lucleray.com. Keep the logo and catalog visible without JavaScript.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'

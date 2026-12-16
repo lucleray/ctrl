@@ -180,11 +180,6 @@ node scripts/demo/capture.mjs --harness fx   # the fx versions (hero-fx.png, …
 the `luc-and-co` team (root directory `site`). The old `ctrl.lucleray.me` domain redirects to it (308, set on
 the project's domain).
 
-- The theme follows the system until the nav toggle picks one (saved in `localStorage`). The inline script in
-  `<head>` sets `data-theme` on `<html>` before the first paint, and dark colors live under
-  `:root[data-theme='dark']` in `site/style.css`. The demo's mock app follows it while its own Theme setting
-  is System.
-
 - `node site/build.mjs` builds `site/dist`. Preview from the repo root with `npx vite preview site` (supports
   video seeking). The six highlights live in `site/index.html`; edit `more` in `site/build.mjs` to change
   the expandable list and its count.

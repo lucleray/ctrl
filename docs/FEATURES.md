@@ -585,7 +585,7 @@ where it lives.
 
 ## Install & updates
 
-- [Website](https://ctrl.lucleray.me): interactive equalizer logo, chaptered demo video, copyable install
+- [Website](https://ctrl.lucleray.com): interactive equalizer logo, chaptered demo video, copyable install
   command, six highlights and an expandable feature list (`site/`)
 - Install with one curl command: latest release → `/Applications`, not quarantined (`install.sh`)
 - Welcome screen over the terminal area at first launch, and whenever neither harness is usable: a card per
