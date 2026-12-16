@@ -357,7 +357,8 @@ describe("trash", () => {
 
 describe("setup command", () => {
   test("a timeout says so instead of showing the output's tail as the error", async () => {
-    const res = await runSetup("echo installing; sleep 5", tmp, 100)
+    // Replace the shell so it can't print a "Killed" diagnostic when the group times out.
+    const res = await runSetup("echo installing; exec sleep 5", tmp, 100)
     assert.equal(res.ok, false)
     assert.match(res.detail, /^Timed out after 0s, killed\. Last output:\ninstalling$/)
   })
