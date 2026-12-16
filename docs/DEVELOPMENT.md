@@ -185,15 +185,15 @@ the project's domain).
   `:root[data-theme='dark']` in `site/style.css`. The demo's mock app follows it while its own Theme setting
   is System.
 
-- `node site/build.mjs` builds it into `site/dist`: `index.html` with the dot-matrix wordmark rendered in as an
-  SVG (`site/main.js` moves it to a canvas for the load and pointer-interference animations), plus
-  `build/icon.png` and `docs/media` (`hero.png` is the link preview image). Preview it with
-  `python3 -m http.server -d site/dist`.
-- `site/demo.js` is the interactive demo: a fake ctrl window in plain HTML, with canned sessions, replies and
-  CLI output (no model), driven by the feature list next to it. Each entry in `FEATURES` sets up the window and
-  says what to try; `beta: true` tags the Experimental ones. Add an entry when a feature worth showing ships.
+- `node site/build.mjs` builds `site/dist`. Preview from the repo root with `npx vite preview site` (supports
+  video seeking). The six highlights live in `site/index.html`; edit `more` in `site/build.mjs` to change
+  the expandable list and its count.
+- `site/assets/demo.mp4` is a silent tour made from captures of the dark chat view with the preview seed
+  (`scripts/demo/seed.mjs --preview`). Use only demo data. When replacing it, update the chapter times in
+  `site/main.js`, the duration and text alternative in `site/index.html`, and the first frame
+  (`site/assets/poster.webp`, also the link preview).
 - `/install.sh` redirects to the script on `main`, so `curl -fsSL https://ctrl.lucleray.com/install.sh | sh`
   always installs the latest release. `/download` and `/github` redirect too (`site/vercel.json`).
-- Deploy from the repo root, so the build can read `docs/media`:
+- Deploy from the repo root, so the build can read `build/icon.png`:
   `vercel link --project ctrl-site --scope luc-and-co` once, then `vercel deploy --prod`. `vercel link` writes
   an OIDC token to `.env.local`: `.gitignore` keeps it (and `.vercel`) out of this public repo.

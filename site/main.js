@@ -1,153 +1,184 @@
-// Copy buttons
-for (const button of document.querySelectorAll('[data-copy]')) {
-  button.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(button.dataset.copy)
-    button.textContent = 'Copied'
-    button.classList.add('done')
-    setTimeout(() => {
-      button.textContent = 'Copy'
-      button.classList.remove('done')
-    }, 1600)
-  })
+const $ = selector => document.querySelector(selector)
+const video = $('video')
+const deck = $('.deck')
+const seek = $('#seek')
+const play = $('#play')
+const cover = $('.cover')
+const expand = $('#expand')
+const speed = $('#speed')
+const chapter = $('#chapter')
+const chapters = [
+  [0, 'Parallel sessions'],
+  [7, 'Search sessions'],
+  [13, 'Project links'],
+  [20, 'Share context'],
+]
+const time = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+const currentChapter = () => chapters.findLastIndex(([start]) => start <= video.currentTime)
+
+function updateTime() {
+  const now = video.currentTime
+  const duration = video.duration || Number(seek.max)
+  const poster = video.ended || (!now && video.paused)
+  seek.max = duration
+  seek.value = now
+  seek.style.setProperty('--position', `${100 * now / duration}%`)
+  seek.setAttribute('aria-valuetext', `${time(now)} of ${time(duration)}`)
+  $('#elapsed').textContent = time(now)
+  $('#duration').textContent = time(duration)
+  cover.classList.toggle('poster', poster)
+  chapter.textContent = poster ? 'Product demo' : chapters[currentChapter()][1]
 }
 
-// Theme: the inline script in <head> picks it before the first paint (saved choice, else the system's). The
-// toggle saves the other one, and the page follows the system again while nothing is saved.
-const systemDark = matchMedia('(prefers-color-scheme: dark)')
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme
-  document.dispatchEvent(new Event('themechange'))
+function label(button, text) {
+  button.title = text
+  button.setAttribute('aria-label', text)
 }
-document.querySelector('.theme-toggle')?.addEventListener('click', () => {
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
-  if (theme === (systemDark.matches ? 'dark' : 'light')) localStorage.removeItem('theme')
-  else localStorage.setItem('theme', theme)
-  setTheme(theme)
+
+function updatePlayback() {
+  deck.classList.toggle('playing', !video.paused)
+  const action = video.paused ? 'Play' : 'Pause'
+  label(play, action)
+  cover.setAttribute('aria-label', `${action} demo`)
+  updateTime()
+}
+
+function fallback() {
+  video.controls = true
+  cover.hidden = $('.transport').hidden = true
+  chapter.textContent = 'Product demo'
+}
+
+async function start() {
+  try {
+    await video.play()
+  } catch (error) {
+    if (error.name !== 'AbortError') fallback()
+  }
+}
+
+function toggle() {
+  if (video.paused) start()
+  else video.pause()
+}
+
+function jump(direction) {
+  const next = (currentChapter() + direction + chapters.length) % chapters.length
+  video.currentTime = chapters[next][0]
+  start()
+}
+
+cover.onclick = play.onclick = toggle
+$('#previous').onclick = () => jump(-1)
+$('#next').onclick = () => jump(1)
+seek.oninput = () => {
+  video.currentTime = Number(seek.value)
+  updateTime()
+}
+speed.onclick = () => {
+  const rates = [1, 1.5, 2, 0.5]
+  video.playbackRate = rates[(rates.indexOf(video.playbackRate) + 1) % rates.length]
+  speed.textContent = `${video.playbackRate}×`
+  label(speed, `Playback speed: ${speed.textContent}`)
+}
+
+expand.hidden = !document.fullscreenEnabled && !video.webkitEnterFullscreen
+expand.onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen()
+  else if (document.fullscreenEnabled) await deck.requestFullscreen()
+  else video.webkitEnterFullscreen()
+}
+document.addEventListener('fullscreenchange', () => {
+  label(expand, document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen')
 })
-systemDark.addEventListener('change', (e) => {
-  if (!localStorage.getItem('theme')) setTheme(e.matches ? 'dark' : 'light')
-})
 
-// Wordmark: the build renders it as an SVG of dots. Here it moves to a canvas: the dots light up on load,
-// and the pointer drops two wave sources on it (the cursor and its mirror) whose interference ripples
-// through the dots.
-const svgMark = document.querySelector('svg.wordmark')
-if (svgMark) {
-  const vb = svgMark.viewBox.baseVal
-  const dots = [...svgMark.querySelectorAll('circle')].map((c, i) => ({
-    x: +c.getAttribute('cx'),
-    y: +c.getAttribute('cy'),
-    lit: c.parentNode.classList.contains('lit'),
-    i,
-  }))
-  const R0 = 3.6
-  const canvas = document.createElement('canvas')
-  canvas.className = 'wordmark'
-  canvas.setAttribute('role', 'img')
-  canvas.setAttribute('aria-label', 'ctrl.')
-  svgMark.replaceWith(canvas)
-  const ctx = canvas.getContext('2d')
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-
-  const hex = (v) => {
-    const h = getComputedStyle(document.documentElement).getPropertyValue(v).trim().replace('#', '')
-    return [0, 2, 4].map((o) => parseInt(h.slice(o, o + 2), 16))
-  }
-  let FG = hex('--fg')
-  let OFF = hex('--dot-off')
-  document.addEventListener('themechange', () => {
-    FG = hex('--fg')
-    OFF = hex('--dot-off')
-    kick()
-  })
-  const BLUE = [59, 130, 246]
-  const SKY = [147, 197, 253]
-  const mix = (a, b, t) => `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',')})`
-
-  let scale = 1
-  function size() {
-    const w = canvas.clientWidth
-    const dpr = devicePixelRatio || 1
-    scale = w / vb.width
-    canvas.width = Math.round(w * dpr)
-    canvas.height = Math.round((w * vb.height * dpr) / vb.width)
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0)
-    kick()
-  }
-
-  const start = performance.now()
-  const pointer = { x: -1e4, y: -1e4, in: false }
-  const trail = { x: -1e4, y: -1e4 }
-  let amp = 0
-  let raf = 0
-
-  const K = (Math.PI * 2) / 46 // wavelength: a little under 5 dots
-  const RADIUS = 210
-
-  function frame(now) {
-    raf = 0
-    const t = (now - start) / 1000
-    amp += ((pointer.in ? 1 : 0) - amp) * 0.08
-    trail.x += (pointer.x - trail.x) * 0.12
-    trail.y += (pointer.y - trail.y) * 0.12
-    const mx = vb.width - trail.x
-    const my = vb.height - trail.y
-    ctx.clearRect(0, 0, vb.width, vb.height)
-    let intro = false
-    for (const d of dots) {
-      let on = 1
-      if (d.lit && !reduced) {
-        const p = (now - start - (d.x * 0.9 + (d.i % 7) * 4)) / 500
-        if (p < 1) intro = true
-        on = Math.max(0, Math.min(1, p))
-      }
-      let v = 0
-      if (amp > 0.002) {
-        const d1 = Math.hypot(d.x - trail.x, d.y - trail.y)
-        const d2 = Math.hypot(d.x - mx, d.y - my)
-        const wave = (Math.sin(K * d1 - t * 5) + Math.sin(K * d2 - t * 5)) / 2
-        v = amp * wave * Math.exp(-((d1 / RADIUS) ** 2))
-      }
-      const up = Math.max(0, v)
-      const down = Math.max(0, -v)
-      let r = R0
-      let color
-      if (d.lit) {
-        r = R0 * (1 - 0.45 * down + 0.1 * up)
-        color = up > 0.02 ? mix(FG, BLUE, Math.min(1, up * 1.3)) : mix(OFF, FG, on)
-        if (down > 0.02) color = mix(FG, OFF, down * 0.7)
-      } else {
-        r = R0 * (1 + 0.2 * up)
-        color = mix(OFF, SKY, Math.min(1, up * 1.2))
-      }
-      ctx.beginPath()
-      ctx.arc(d.x, d.y, Math.max(0.4, r), 0, Math.PI * 2)
-      ctx.fillStyle = color
-      ctx.fill()
-    }
-    if (intro || amp > 0.002 || pointer.in) kick()
-  }
-
-  function kick() {
-    if (!raf) raf = requestAnimationFrame(frame)
-  }
-
-  const zone = canvas.parentElement
-  zone.addEventListener('pointermove', (e) => {
-    const r = canvas.getBoundingClientRect()
-    pointer.x = (e.clientX - r.left) / scale
-    pointer.y = (e.clientY - r.top) / scale
-    if (!pointer.in) {
-      trail.x = pointer.x
-      trail.y = pointer.y
-    }
-    pointer.in = true
-    kick()
-  })
-  zone.addEventListener('pointerleave', () => {
-    pointer.in = false
-    kick()
-  })
-
-  new ResizeObserver(size).observe(canvas)
+video.ontimeupdate = video.ondurationchange = updateTime
+video.onplay = video.onpause = video.onended = updatePlayback
+video.onerror = fallback
+if (!video.error && video.canPlayType('video/mp4')) {
+  video.controls = cover.hidden = $('.transport').hidden = false
+  updatePlayback()
 }
+
+const copy = $('#copy')
+const feedback = $('#feedback')
+let resetCopy
+copy.hidden = false
+copy.onclick = async () => {
+  const code = $('code')
+  let copied = false
+  try {
+    await navigator.clipboard.writeText(code.textContent)
+    copied = true
+  } catch {
+    // HTTP phone previews have no Clipboard API. Leave the command selected for manual copy.
+    window.getSelection().selectAllChildren(code)
+    copied = document.execCommand?.('copy') ?? false
+  }
+  copy.classList.toggle('done', copied)
+  copy.querySelector('span').textContent = copied ? 'Copied' : 'Selected'
+  feedback.classList.toggle('sr-only', copied)
+  feedback.textContent = copied ? 'Copied install command' : 'Command selected. Copy the selection.'
+  clearTimeout(resetCopy)
+  resetCopy = setTimeout(() => {
+    copy.classList.remove('done')
+    copy.querySelector('span').textContent = 'Copy'
+    feedback.textContent = ''
+  }, 1800)
+}
+
+// Animate only while the logo is in view and someone is playing the demo or touching the meter.
+const logo = $('.equalizer')
+const mark = $('.wordmark')
+const glint = $('#glint')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const bars = [...logo.querySelectorAll('i')].map(el => ({
+  el, level: Number(el.style.getPropertyValue('--level')),
+}))
+let pointer = null
+let visible = true
+let animation = 0
+let last = 0
+
+function tick(now) {
+  animation = 0
+  const active = visible && !reduced.matches && (pointer !== null || !video.paused)
+  if (active) animation = requestAnimationFrame(tick)
+  if (active && now - last < 60) return
+  last = now
+  const t = now / 180
+  for (const [i, { el, level }] of bars.entries()) {
+    let height = level
+    if (active) {
+      const distance = pointer === null ? Infinity : Math.abs(i / bars.length - pointer)
+      const wave = Math.sin(t + i * .8) + Math.sin(t * 1.6 - i * .45)
+      height += wave * level * .23 + Math.max(0, 1 - distance * 4) * 8
+    }
+    el.style.setProperty('--level', Math.min(20, Math.round(height)))
+  }
+}
+
+function wake() {
+  if (!animation) animation = requestAnimationFrame(tick)
+}
+
+logo.onpointermove = logo.onpointerdown = event => {
+  if (reduced.matches) return
+  const rect = mark.getBoundingClientRect()
+  const x = (event.clientX - rect.left) / rect.width
+  // Both meters run from the outside edge towards the lettering.
+  const edge = rect.left - logo.getBoundingClientRect().left
+  pointer = .5 * Math.min(1, 1 + Math.min(x, 1 - x) * rect.width / edge)
+  glint.setAttribute('gradientTransform', `translate(${33 * x})`)
+  wake()
+}
+logo.onpointercancel = logo.onpointerleave = () => {
+  pointer = null
+  glint.setAttribute('gradientTransform', 'translate(-5)')
+}
+video.addEventListener('play', wake)
+reduced.addEventListener('change', wake)
+new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting
+  wake()
+}).observe(logo)

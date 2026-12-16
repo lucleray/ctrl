@@ -3,91 +3,192 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ctrl, the workflow app for your coding agents</title>
-    <meta name="description" content="ctrl wraps fx and opencode in one Mac app: spaces per project, status at a glance, every link in one place, warm worktrees, and a CLI so agents can drive it too." />
-    <meta property="og:title" content="ctrl, the workflow app for your coding agents" />
-    <meta property="og:description" content="Run a dozen fx and opencode sessions without losing track of any of them." />
-    <meta property="og:image" content="https://ctrl.lucleray.com/media/hero.png" />
-    <meta property="og:url" content="https://ctrl.lucleray.com" />
+    <title>ctrl. One Mac app for your coding agents.</title>
+    <meta name="description" content="Run fx and opencode together on your Mac. Group sessions by project, share context between agents and track their pull requests." />
+    <meta property="og:title" content="ctrl. One Mac app for your coding agents." />
+    <meta property="og:description" content="Run fx and opencode together, with project spaces, shared context and ready-to-use git worktrees." />
+    <meta property="og:image" content="https://ctrl.lucleray.me/assets/poster.webp" />
+    <meta property="og:url" content="https://ctrl.lucleray.me" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0c0e11" />
     <link rel="icon" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="preload" as="font" type="font/woff2" href="/assets/geist-mono.woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
-    <script>
-      document.documentElement.dataset.theme =
-        localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-    </script>
+    <script src="/main.js" defer></script>
   </head>
   <body>
-    <nav class="nav">
-      <a class="nav-logo" href="/"><img src="/icon.png" alt="" width="28" height="28" />ctrl</a>
-      <div class="nav-links">
-        <a href="#demo">Features</a>
-        <a href="https://github.com/lucleray/ctrl/tree/main/docs">Docs</a>
-        <button class="theme-toggle" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
-          <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
-          <svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" /></svg>
-        </button>
-        <a class="nav-gh" href="https://github.com/lucleray/ctrl">GitHub</a>
-      </div>
+    <nav>
+      <a href="/" class="brand" aria-label="ctrl home">
+        <svg viewBox="0 0 20 18" aria-hidden="true">
+          <path fill="currentColor" d="M2 0h16v1h1v1h1v11h-1v1h-1v1h-6v1h4v2H4v-2h4v-1H2v-1H1v-1H0V2h1V1h1z"/>
+          <path fill="#0c0e11" d="M3 2h14v1h1v9h-1v1H3v-1H2V3h1z"/>
+          <path fill="currentColor" d="M5 5h2v1h1v1h1v1H8v1H7v1H5V8h1V7H5zm5 4h5v2h-5z"/>
+        </svg>
+        ctrl
+      </a>
+      <a href="#features">Features</a>
+      <a href="https://github.com/lucleray/ctrl/tree/main/docs">Docs</a>
+      <a class="github" href="https://github.com/lucleray/ctrl">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.22.7-3.9-1.38-3.9-1.38-.52-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.19 1.78 1.19 1.04 1.78 2.72 1.27 3.38.97.11-.75.41-1.27.74-1.56-2.57-.29-5.28-1.29-5.28-5.73 0-1.27.45-2.3 1.19-3.12-.12-.29-.51-1.47.12-3.07 0 0 .97-.31 3.19 1.19a11 11 0 0 1 5.8 0c2.21-1.5 3.18-1.19 3.18-1.19.63 1.6.24 2.78.12 3.07.74.82 1.19 1.85 1.19 3.12 0 4.45-2.71 5.43-5.3 5.72.42.36.79 1.06.79 2.14v3.22c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+        </svg>
+        GitHub
+        <svg class="arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <path d="M2 10 10 2M2 2h8v8"/>
+        </svg>
+      </a>
     </nav>
 
-    <header class="hero">
-      <div class="wordmark-wrap"><!--WORDMARK--></div>
-      <h1 class="tagline">The workflow app for your coding agents.</h1>
-      <p class="sub">
-        Run a dozen <a href="https://fx.sh">fx</a> and <a href="https://opencode.ai">opencode</a> sessions at once
-        and always know which one needs you. Spaces per project, every link in one place, warm worktrees, and a CLI
-        so agents can drive it too.
-      </p>
-
-      <div class="install">
-        <span class="prompt">$</span>
-        <code>curl -fsSL https://ctrl.lucleray.com/install.sh | sh</code>
-        <button class="copy" type="button" data-copy="curl -fsSL https://ctrl.lucleray.com/install.sh | sh" aria-label="Copy install command">
-          Copy
-        </button>
-      </div>
-      <p class="needs">
-        macOS · needs <a href="https://fx.sh">fx</a> 0.0.17+ or <a href="https://opencode.ai/v2/docs/">opencode V2</a>
-        2.0.25+ · updates itself
-      </p>
-    </header>
-
     <main>
-      <section class="demo" id="demo">
-        <div class="demo-list">
-          <div class="demo-count"><b>52</b> things ctrl does<span>and counting · pick one, then play</span></div>
-          <ol class="flist"></ol>
+      <header>
+        <div class="equalizer" aria-hidden="true">
+          <!--METER-->
+          <svg class="wordmark" viewBox="0 0 33 10">
+            <defs>
+              <linearGradient id="phosphor" gradientUnits="userSpaceOnUse" x2="0" y2="10">
+                <stop stop-color="#88ffb9"/>
+                <stop offset=".45" stop-color="#4bff8d"/>
+                <stop offset="1" stop-color="#22dd71"/>
+              </linearGradient>
+              <linearGradient id="glint" gradientUnits="userSpaceOnUse" x1="-4" x2="4" gradientTransform="translate(-5)">
+                <stop stop-color="white" stop-opacity="0"/>
+                <stop offset=".5" stop-color="white" stop-opacity=".8"/>
+                <stop offset="1" stop-color="white" stop-opacity="0"/>
+              </linearGradient>
+              <g id="letters">
+                <path d="M1 3h6v2H2v3h5v2H1V9H0V4h1z"/>
+                <path d="M10 0h2v3h3v2h-3v3h3v2h-4V9h-1V5H8V3h2z"/>
+                <path d="M17 3h2v1h1V3h4v2h-4v1h-1v4h-2z"/>
+                <path d="M25 0h3v8h2v2h-3V9h-1V2h-1z"/>
+                <path d="M31 8h2v2h-2z"/>
+              </g>
+            </defs>
+            <use href="#letters" fill="url(#phosphor)"/>
+            <use href="#letters" fill="url(#glint)"/>
+          </svg>
+          <!--METER-->
         </div>
-        <div class="demo-stage">
-          <div class="mock-window">
-            <div class="window-bar"><i></i><i></i><i></i><span class="mw-title">ctrl</span></div>
-            <div class="mock-host"><div class="mock" tabindex="-1"></div></div>
-          </div>
-          <div class="demo-caption">
-            <div><b class="cap-title"></b><span class="cap-hint"></span></div>
-            <button class="cap-next" type="button">Next →</button>
-          </div>
+        <h1><span class="sr-only">ctrl. </span>One Mac app for your coding agents.</h1>
+      </header>
+
+      <section class="deck" id="demo" aria-label="ctrl demo video">
+        <h2 class="rail"><span id="chapter">Product demo</span></h2>
+        <div class="screen">
+          <video controls playsinline preload="metadata" poster="/assets/poster.webp" width="1600" height="780"
+            src="/assets/demo.mp4" aria-label="ctrl demo" aria-describedby="description"></video>
+          <p id="description" class="sr-only">
+            In this silent demo, an agent splits a slow build investigation into two sessions.
+            Open a child session to see its findings, search for “loopback” and open the result.
+            Switch Resources from this session to the whole project to see all its pull requests.
+            Drag the profiling session into the original chat to ask the agent to fix the cache misses.
+          </p>
+          <button class="cover" aria-label="Play demo" hidden>
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path fill="#071510" d="M10 0h12v1h3v2h3v2h2v3h1v3h1v10h-1v3h-1v3h-2v2h-3v2h-3v1H10v-1H7v-2H4v-2H2v-3H1v-3H0V11h1V8h1V5h2V3h3V1h3z"/>
+              <path fill="#15934c" d="M10 2h12v1h3v2h2v2h2v3h1v12h-1v3h-2v2h-2v2h-3v1H10v-1H7v-2H5v-2H3v-3H2V10h1V7h2V5h2V3h3z"/>
+              <path fill="currentColor" d="M11 2h10v1h3v1h2v2h2v2h1v3h1v8h-1v3h-2v2h-2v2h-3v1H10v-1H7v-2H5v-2H3v-3H2v-8h1V8h1V6h2V4h2V3h3z"/>
+              <path fill="#baffd0" d="M11 2h10v1H11zM8 3h3v1H8zM6 4h2v1H6zM4 6h2v1H4z"/>
+              <path fill="#092318" d="M12 8h2v1h2v1h1v1h2v1h1v1h2v1h1v2h-1v1h-2v1h-1v1h-2v1h-1v1h-2v1h-2z"/>
+            </svg>
+          </button>
+        </div>
+        <div class="transport" hidden>
+          <button class="key" id="previous" aria-label="Previous chapter" title="Previous chapter">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v12H2zm12 0v12h-2v-2h-2v-1H8V9H6V7h2V5h2V4h2V2z"/></svg>
+          </button>
+          <button class="key" id="play" aria-label="Play" title="Play">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path class="start" d="M3 1h2v1h2v2h2v1h2v2h2v2h-2v2H9v1H7v2H5v1H3z"/>
+              <path class="pause" d="M3 2h4v12H3zm6 0h4v12H9z"/>
+            </svg>
+          </button>
+          <button class="key" id="next" aria-label="Next chapter" title="Next chapter">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2h-2v12h2zM2 2v12h2v-2h2v-1h2V9h2V7H8V5H6V4H4V2z"/></svg>
+          </button>
+          <input type="range" id="seek" min="0" max="28" step="0.1" value="0" aria-label="Seek demo" />
+          <div class="clock"><span id="elapsed">0:00</span> / <span id="duration">0:28</span></div>
+          <button class="key" id="speed" aria-label="Playback speed: 1×" title="Playback speed">1×</button>
+          <button class="key" id="expand" aria-label="Enter fullscreen" title="Enter fullscreen">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v2H3v3H1zm9 0h5v5h-2V3h-3zM1 10h2v3h3v2H1zm12 0h2v5h-5v-2h3z"/></svg>
+          </button>
         </div>
       </section>
+
+      <section class="install" aria-label="Install ctrl">
+        <div class="command">
+          <code>curl -fsSL https://ctrl.lucleray.me/install.sh | sh</code>
+          <button class="key" id="copy" aria-label="Copy install command" title="Copy install command" hidden>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path class="sheets" fill-rule="evenodd" d="M1 1h10v3H9V3H3v6h1v2H1zm4 4h10v10H5zm2 2v6h6V7z"/>
+              <path class="check" d="M1 7h2v2h2v2h1V9h2V7h2V5h2V3h3v2h-1v2h-2v2h-2v2H8v2H5v-1H3v-2H1z"/>
+            </svg>
+            <span>Copy</span>
+          </button>
+        </div>
+        <p class="requirements">
+          macOS · Requires <a href="https://fx.sh">fx</a> 0.0.17+ or <a href="https://opencode.ai/v2/docs/">opencode</a> 2.0.25+
+        </p>
+        <p id="feedback" role="status" class="sr-only"></p>
+      </section>
+
+      <section id="features">
+        <h2 class="rail">Features</h2>
+        <div class="highlights">
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 3h7v2h2v1h10v2h1v12H2V19H1V4h1zm1 2v5h2V9h15V8H10V7H8V5zm2 6v2H4v3H3v2h16v-3h1v-4z"/>
+            </svg>
+            <h3>Project spaces</h3>
+            <p>Group fx and opencode sessions. See which ones need you.</p>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M1 3h15v9h-2V5H3v10h5v-1h3v2H9v2H7v2H5v-3H1zm9 5h13v11h-3v3h-2v-2h-2v-1h-5v-2h6v1h1v-1h3v-7h-9v4h-2z"/>
+            </svg>
+            <h3>Shared context</h3>
+            <p>Drag one session into another to share its history.</p>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill-rule="evenodd" d="M6 2h8v2h2v2h2v8h-2v2h-2v2H6v-2H4v-2H2V6h2V4h2zm1 2v2H5v1H4v6h2v2h1v1h6v-2h2v-1h1V7h-2V5h-1V4zM7 7h4v2H9v2H7zm8 8h3v2h2v2h2v3h-3v-2h-2v-2h-2z"/>
+            </svg>
+            <h3>Full-text search</h3>
+            <p>Press ⌘P to find a session by title or a line you remember.</p>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13 2h7v2h2v7h-2v2h-2v2h-2v-3h2v-2h2V5h-1V4h-5v2h-2v2H9V6h2V4h2zM6 9h2v3H6v2H4v5h1v1h5v-2h2v-2h3v2h-2v2h-2v2H4v-2H2v-7h2v-2h2zm8-1h2v2h-2v2h-2v2h-2v2H8v-2h2v-2h2v-2h2z"/>
+            </svg>
+            <h3>Live links</h3>
+            <p>Track pull requests, CI and deploys across a whole space.</p>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill-rule="evenodd" d="M3 2h7v7H8v5h2v-2h4v-2h2V9h-2V2h7v7h-3v3h-2v2h-4v2h-2v5H3v-7h3V9H3zm2 2v3h3V4zm11 0v3h3V4zM5 16v3h3v-3z"/>
+            </svg>
+            <h3>Warm worktrees</h3>
+            <p>Give each agent a ready-to-use git checkout of its own.</p>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill-rule="evenodd" d="M1 3h22v17H1zm2 2v13h18V5zm3 2h2v2h2v2h2v1h-2v2H8v2H6v-3h2v-3H6zm6 7h6v2h-6z"/>
+            </svg>
+            <h3>CLI for agents</h3>
+            <p>Let agents start child sessions and wait for their results.</p>
+          </div>
+        </div>
+        <details>
+          <summary><!--COUNT--> more features</summary>
+          <div class="catalog"><!--CATALOG--></div>
+        </details>
+      </section>
     </main>
-
-    <footer class="footer">
-      <span>Made by <a href="https://github.com/lucleray">Luc</a> 🌊 · it’s a demo, no model was harmed</span>
-      <span>
-        <a href="/download">Download</a> ·
-        <a href="https://github.com/lucleray/ctrl">GitHub</a> ·
-        <a href="https://github.com/lucleray/ctrl/blob/main/docs/FEATURES.md">All features</a> ·
-        <a href="https://github.com/lucleray/ctrl/blob/main/docs/CLI.md">CLI</a> ·
-        <a href="https://github.com/lucleray/ctrl/blob/main/LICENSE">License</a>
-      </span>
+    <footer>
+      <span>Made by <a href="https://github.com/lucleray">Luc</a></span>
+      <a href="https://github.com/lucleray/ctrl/releases/latest">Download</a>
+      <a href="https://github.com/lucleray/ctrl/blob/main/docs/CLI.md">CLI</a>
+      <a href="https://github.com/lucleray/ctrl/blob/main/LICENSE">MIT License</a>
     </footer>
-
-    <script src="/main.js"></script>
-    <script src="/demo.js"></script>
   </body>
 </html>
