@@ -6,12 +6,17 @@ const play = $('#play')
 const cover = $('.cover')
 const expand = $('#expand')
 const speed = $('#speed')
+const sound = $('#sound')
+const volume = $('#volume')
+const captions = $('#captions')
+const english = $('track').track
 const chapter = $('#chapter')
 const chapters = [
-  [0, 'Parallel sessions'],
-  [7, 'Search sessions'],
-  [13, 'Project links'],
-  [20, 'Share context'],
+  [0, 'Too many tabs'],
+  [5.8, 'Project spaces'],
+  [16.5, 'Parallel sessions'],
+  [33.5, 'Share context'],
+  [41.4, 'Project links'],
 ]
 const time = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 const currentChapter = () => chapters.findLastIndex(([start]) => start <= video.currentTime)
@@ -81,6 +86,40 @@ speed.onclick = () => {
   speed.textContent = `${video.playbackRate}×`
   label(speed, `Playback speed: ${speed.textContent}`)
 }
+
+function updateAudio() {
+  const muted = video.muted || !video.volume
+  volume.value = muted ? 0 : video.volume
+  volume.style.setProperty('--position', `${100 * volume.value}%`)
+  volume.setAttribute('aria-valuetext', `${Math.round(100 * volume.value)}%`)
+  sound.classList.toggle('silent', muted)
+  label(sound, muted ? 'Unmute' : 'Mute')
+}
+
+sound.onclick = () => {
+  if (!video.volume) {
+    video.volume = 1
+    video.muted = false
+  } else {
+    video.muted = !video.muted
+  }
+}
+volume.oninput = () => {
+  video.volume = Number(volume.value)
+  video.muted = false
+}
+video.onvolumechange = updateAudio
+updateAudio()
+
+function updateCaptions() {
+  captions.setAttribute('aria-pressed', String(english.mode === 'showing'))
+}
+captions.onclick = () => {
+  english.mode = english.mode === 'showing' ? 'disabled' : 'showing'
+  updateCaptions()
+}
+video.textTracks.onchange = updateCaptions
+updateCaptions()
 
 expand.hidden = !document.fullscreenEnabled && !video.webkitEnterFullscreen
 expand.onclick = async () => {

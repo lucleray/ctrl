@@ -183,12 +183,12 @@ the project's domain).
 - `node site/build.mjs` builds `site/dist`. Preview from the repo root with `npx vite preview site` (supports
   video seeking). The six highlights live in `site/index.html`; edit `more` in `site/build.mjs` to change
   the expandable list and its count.
-- `site/assets/demo.mp4` is a silent tour made from captures of the dark chat view with the preview seed
-  (`scripts/demo/seed.mjs --preview`). Use only demo data. When replacing it, update the chapter times in
-  `site/main.js`, the duration and text alternative in `site/index.html`, and the first frame
-  (`site/assets/poster.webp`, also the link preview).
+- `site/assets/demo.mp4` is a one-minute narrated walkthrough of the `monorepo` preview sessions
+  (`scripts/demo/seed.mjs --preview`) in dark chat view, with a synthesized voice (Kokoro `af_heart`),
+  music and UI sounds. Use only demo data. When replacing it, update the English captions in
+  `site/assets/demo.vtt`, chapter times in `site/main.js`, duration and text alternative in
+  `site/index.html`, and poster (`site/assets/poster.webp`, also the link preview).
 - `/install.sh` redirects to the script on `main`, so `curl -fsSL https://ctrl.lucleray.com/install.sh | sh`
   always installs the latest release. `/download` and `/github` redirect too (`site/vercel.json`).
-- Deploy from the repo root, so the build can read `build/icon.png`:
-  `vercel link --project ctrl-site --scope luc-and-co` once, then `vercel deploy --prod`. `vercel link` writes
-  an OIDC token to `.env.local`: `.gitignore` keeps it (and `.vercel`) out of this public repo.
+- Vercel builds previews on branches and publishes `main` to production through the GitHub integration.
+  Keep access to files outside `site/` enabled so the build can read `build/icon.png`.

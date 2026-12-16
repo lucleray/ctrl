@@ -76,12 +76,13 @@
         <h2 class="rail"><span id="chapter">Product demo</span></h2>
         <div class="screen">
           <video controls playsinline preload="metadata" poster="/assets/poster.webp" width="1600" height="780"
-            src="/assets/demo.mp4" aria-label="ctrl demo" aria-describedby="description"></video>
+            src="/assets/demo.mp4" aria-label="ctrl demo" aria-describedby="description">
+            <track kind="captions" label="English" srclang="en" src="/assets/demo.vtt" />
+          </video>
           <p id="description" class="sr-only">
-            In this silent demo, an agent splits a slow build investigation into two sessions.
-            Open a child session to see its findings, search for “loopback” and open the result.
-            Switch Resources from this session to the whole project to see all its pull requests.
-            Drag the profiling session into the original chat to ask the agent to fix the cache misses.
+            A one-minute tour of ctrl. Follow a nine-minute build investigation across two child
+            sessions, drag the cache findings back to the original chat, and find the pull request
+            in the project’s Resources panel.
           </p>
           <button class="cover" aria-label="Play demo" hidden>
             <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -106,8 +107,17 @@
           <button class="key" id="next" aria-label="Next chapter" title="Next chapter">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2h-2v12h2zM2 2v12h2v-2h2v-1h2V9h2V7H8V5H6V4H4V2z"/></svg>
           </button>
-          <input type="range" id="seek" min="0" max="28" step="0.1" value="0" aria-label="Seek demo" />
-          <div class="clock"><span id="elapsed">0:00</span> / <span id="duration">0:28</span></div>
+          <input type="range" id="seek" min="0" max="60" step="0.1" value="0" aria-label="Seek demo" />
+          <div class="clock"><span id="elapsed">0:00</span> / <span id="duration">1:00</span></div>
+          <button class="key" id="sound" aria-label="Mute" title="Mute">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M0 5h3V4h1V3h1V2h2v12H5v-1H4v-1H3v-1H0z"/>
+              <path class="waves" d="M9 5h1v1h1v4h-1v1H9zm2-3h2v2h2v8h-2v2h-2v-2h1v-2h1V6h-1V4h-1z"/>
+              <path class="muted" d="M9 5h2v2h2V5h2v2h-2v2h2v2h-2V9h-2v2H9V9h2V7H9z"/>
+            </svg>
+          </button>
+          <input type="range" id="volume" min="0" max="1" step="0.05" value="1" aria-label="Volume" />
+          <button class="key" id="captions" aria-label="English captions" aria-pressed="false" title="English captions">CC</button>
           <button class="key" id="speed" aria-label="Playback speed: 1×" title="Playback speed">1×</button>
           <button class="key" id="expand" aria-label="Enter fullscreen" title="Enter fullscreen">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v2H3v3H1zm9 0h5v5h-2V3h-3zM1 10h2v3h3v2H1zm12 0h2v5h-5v-2h3z"/></svg>

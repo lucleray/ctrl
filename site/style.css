@@ -325,10 +325,31 @@ video {
   width: 18px;
 }
 
+#sound {
+  margin-left: 6px;
+}
+
+.muted, .silent .waves {
+  display: none;
+}
+
+.silent .muted {
+  display: block;
+}
+
+#captions {
+  font-size: 13px;
+}
+
+#captions[aria-pressed='true'] {
+  color: var(--green);
+  background: #191f26;
+  box-shadow: inset 1px 1px #0d1116;
+}
+
 #speed {
   font-size: 13px;
   width: 48px;
-  margin-left: 6px;
 }
 
 .clock, .command {
@@ -351,7 +372,7 @@ video {
   color: var(--green);
 }
 
-#seek {
+#seek, #volume {
   --position: 0%;
   --handle: 26px;
   appearance: none;
@@ -363,8 +384,15 @@ video {
     linear-gradient(#0d1116, #0d1116) center / 100% 12px no-repeat, linear-gradient(#101317, #424953) center / 100% 16px no-repeat;
 }
 
+#volume {
+  flex: none;
+  width: 64px;
+  margin: 0 6px;
+  --handle: 16px;
+}
+
 /* Keep the vendor pseudo-elements separate: browsers reject unknown selectors. */
-#seek::-webkit-slider-thumb {
+.transport input::-webkit-slider-thumb {
   appearance: none;
   width: var(--handle);
   height: 20px;
@@ -373,7 +401,7 @@ video {
   box-shadow: inset 1px 1px #626b77, inset -1px -1px #1a1e24;
 }
 
-#seek::-moz-range-thumb {
+.transport input::-moz-range-thumb {
   width: var(--handle);
   height: 20px;
   border-radius: 0;
@@ -631,10 +659,15 @@ footer span {
     margin: 0 4px;
     --handle: 18px;
   }
-  #speed {
+  #volume {
+    display: none;
+  }
+  #sound {
+    margin-left: 2px;
+  }
+  #speed, #captions {
     width: 39px;
     font-size: 11px;
-    margin-left: 2px;
   }
   .install {
     margin: 24px auto 48px;
@@ -664,6 +697,34 @@ footer span {
   footer {
     gap: 14px;
     margin-top: 42px;
+  }
+}
+
+@media (max-width: 520px) {
+  video::cue {
+    font-size: 12px;
+  }
+  .transport {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    margin-top: 4px;
+  }
+  #seek, .clock {
+    order: -1;
+  }
+  #seek {
+    flex: 1 0 calc(100% - 110px);
+    margin: 0 6px 0 0;
+  }
+  .clock {
+    height: 26px;
+    line-height: 24px;
+  }
+  .key, #play {
+    width: min(11vw, 50px);
+  }
+  #sound {
+    margin-left: auto;
   }
 }
 
@@ -738,9 +799,6 @@ footer span {
 
 @media (max-width: 365px) {
   .brand svg {
-    display: none;
-  }
-  #speed {
     display: none;
   }
   footer {
