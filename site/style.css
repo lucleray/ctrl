@@ -11,8 +11,38 @@
   --amber: #f5a524;
   --green: #30a46c;
   --purple: #8e4ec6;
+  --line-strong: #d6d2cb;
+  --hover: #f4f2ee;
+  --stage: #f6f4f1;
+  --stage-dot: #e6e2dc;
+  --beta-bg: #efe7fb;
+  --beta-on-bg: #2c2238;
+  --beta-on-fg: #d4b8f5;
+  --term: #111111;
+  --term-line: transparent;
   --sans: 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0e0e0e;
+  --fg: #ededed;
+  --muted: #9a9894;
+  --line: #262624;
+  --card: #151514;
+  --dark: #ededed;
+  --dot-off: #232321;
+  --line-strong: #3a3936;
+  --hover: #1f1f1e;
+  --stage: #111110;
+  --stage-dot: #222220;
+  --beta-bg: #2c2238;
+  --beta-on-bg: #e9dcf9;
+  --beta-on-fg: #6d35a8;
+  --term: #1a1a19;
+  --term-line: #2c2c2a;
+  color-scheme: dark;
 }
 
 * {
@@ -105,6 +135,45 @@ button {
   color: var(--fg);
 }
 
+:root[data-theme='dark'] .nav-logo img {
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.theme-toggle:hover {
+  color: var(--fg);
+}
+
+.theme-toggle svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:root[data-theme='dark'] .theme-toggle .sun,
+:root:not([data-theme='dark']) .theme-toggle .moon {
+  display: none;
+}
+
 .nav-links .nav-gh {
   color: var(--bg);
   background: var(--dark);
@@ -179,7 +248,8 @@ svg.wordmark .lit {
   gap: 12px;
   max-width: 100%;
   padding: 8px 8px 8px 18px;
-  background: var(--dark);
+  background: var(--term);
+  border: 1px solid var(--term-line);
   color: #eee;
   border-radius: 12px;
   font-size: 14.5px;
@@ -309,12 +379,12 @@ main {
 }
 
 .flist button:hover {
-  background: #f4f2ee;
+  background: var(--hover);
 }
 
 .flist button.on {
   background: var(--dark);
-  color: #fff;
+  color: var(--bg);
 }
 
 .beta {
@@ -322,14 +392,14 @@ main {
   margin-left: auto;
   padding: 0 6px;
   border-radius: 999px;
-  background: #efe7fb;
+  background: var(--beta-bg);
   color: var(--purple);
   font: 500 10.5px/1.6 var(--mono);
 }
 
 .flist button.on .beta {
-  background: #2c2238;
-  color: #d4b8f5;
+  background: var(--beta-on-bg);
+  color: var(--beta-on-fg);
 }
 
 .demo-stage {
@@ -338,15 +408,15 @@ main {
   gap: 14px;
   min-width: 0;
   padding: 22px;
-  background: #f6f4f1;
-  background-image: radial-gradient(#e6e2dc 1px, transparent 1.4px);
+  background: var(--stage);
+  background-image: radial-gradient(var(--stage-dot) 1px, transparent 1.4px);
   background-size: 18px 18px;
 }
 
 .mock-window {
   overflow: hidden;
   background: var(--card);
-  border: 1px solid #e2ded8;
+  border: 1px solid var(--line-strong);
   border-radius: 12px;
   box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.35);
 }
@@ -359,7 +429,7 @@ main {
   height: 34px;
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
-  background: #f6f4f1;
+  background: var(--stage);
 }
 
 .window-bar i {
@@ -456,7 +526,7 @@ main {
 }
 
 .cap-next:hover {
-  border-color: #d6d2cb;
+  border-color: var(--line-strong);
 }
 
 .footer {
@@ -528,6 +598,11 @@ main {
   background: none;
   cursor: pointer;
   padding: 0;
+}
+
+.app kbd {
+  background: var(--m-bg);
+  border-color: var(--m-line);
 }
 
 .app input,

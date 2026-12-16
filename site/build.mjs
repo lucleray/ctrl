@@ -1,4 +1,4 @@
-// Builds the ctrl.lucleray.me static site into site/dist: the pages in site/, the README media from
+// Builds the ctrl.lucleray.com static site into site/dist: the pages in site/, the README media from
 // docs/media and the app icon, with the dot-matrix wordmark rendered into the HTML.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

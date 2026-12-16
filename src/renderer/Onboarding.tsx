@@ -90,10 +90,10 @@ export function Onboarding({
 
   const intro =
     installed.length === 0
-      ? "A cozy home for your coding agent sessions. Install fx, opencode or both to get started."
+      ? "The workflow app for your coding agents. Install fx, opencode or both to get started."
       : installed.length === 1
-        ? `A cozy home for your coding agent sessions. ${installed[0].name} is installed, so you're all set.`
-        : "A cozy home for your coding agent sessions. Both agents are installed: pick the one new sessions start with."
+        ? `The workflow app for your coding agents. ${installed[0].name} is installed, so you're all set.`
+        : "The workflow app for your coding agents. Both agents are installed: pick the one new sessions start with."
   const note =
     installed.length === 0
       ? "Run a command in a terminal. ctrl notices as soon as you come back."

@@ -176,8 +176,14 @@ node scripts/demo/capture.mjs --harness fx   # the fx versions (hero-fx.png, …
 
 ## Website
 
-[ctrl.lucleray.me](https://ctrl.lucleray.me) is a static page in `site/`, the Vercel project `ctrl-site` on
-the `luc-and-co` team (root directory `site`).
+[ctrl.lucleray.com](https://ctrl.lucleray.com) is a static page in `site/`, the Vercel project `ctrl-site` on
+the `luc-and-co` team (root directory `site`). The old `ctrl.lucleray.me` domain redirects to it (308, set on
+the project's domain).
+
+- The theme follows the system until the nav toggle picks one (saved in `localStorage`). The inline script in
+  `<head>` sets `data-theme` on `<html>` before the first paint, and dark colors live under
+  `:root[data-theme='dark']` in `site/style.css`. The demo's mock app follows it while its own Theme setting
+  is System.
 
 - `node site/build.mjs` builds it into `site/dist`: `index.html` with the dot-matrix wordmark rendered in as an
   SVG (`site/main.js` moves it to a canvas for the load and pointer-interference animations), plus
@@ -186,7 +192,7 @@ the `luc-and-co` team (root directory `site`).
 - `site/demo.js` is the interactive demo: a fake ctrl window in plain HTML, with canned sessions, replies and
   CLI output (no model), driven by the feature list next to it. Each entry in `FEATURES` sets up the window and
   says what to try; `beta: true` tags the Experimental ones. Add an entry when a feature worth showing ships.
-- `/install.sh` redirects to the script on `main`, so `curl -fsSL https://ctrl.lucleray.me/install.sh | sh`
+- `/install.sh` redirects to the script on `main`, so `curl -fsSL https://ctrl.lucleray.com/install.sh | sh`
   always installs the latest release. `/download` and `/github` redirect too (`site/vercel.json`).
 - Deploy from the repo root, so the build can read `docs/media`:
   `vercel link --project ctrl-site --scope luc-and-co` once, then `vercel deploy --prod`. `vercel link` writes

@@ -5,10 +5,10 @@
 <h1 align="center">ctrl</h1>
 
 <p align="center">
-  A cozy desktop home for your <a href="https://fx.sh">fx</a> and <a href="https://opencode.ai">opencode</a> sessions 🌊
+  The workflow app for your coding agents: <a href="https://fx.sh">fx</a> and <a href="https://opencode.ai">opencode</a> sessions in one Mac app 🌊
 </p>
 
-<p align="center"><a href="https://ctrl.lucleray.me">ctrl.lucleray.me</a></p>
+<p align="center"><a href="https://ctrl.lucleray.com">ctrl.lucleray.com</a></p>
 
 <table>
   <tr><th>fx</th><th>opencode</th></tr>

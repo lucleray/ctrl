@@ -95,7 +95,7 @@ const TX = {
   s6: [
     ['user', 'Make a website for ctrl'],
     ['tool', '$ node site/build.mjs'],
-    ['text', 'Built into site/dist. Deployed to https://ctrl.lucleray.me'],
+    ['text', 'Built into site/dist. Deployed to https://ctrl.lucleray.com'],
     ['meta', 'fx · gpt-5.5 · 8m'],
   ],
   s7: [
@@ -174,7 +174,7 @@ const CLI = [
 ]
 
 const INSTALL = [
-  ['p', '$ curl -fsSL https://ctrl.lucleray.me/install.sh | sh'],
+  ['p', '$ curl -fsSL https://ctrl.lucleray.com/install.sh | sh'],
   ['o', 'Downloading the latest ctrl (arm64)…'],
   ['bar', ''],
   ['o', 'Installing into /Applications…'],
@@ -235,7 +235,7 @@ function base() {
     recents: false,
     archivedOpen: false,
     folded: {},
-    theme: 'light',
+    theme: 'system',
     tuiTheme: 'opencode',
     fontSize: 12,
     sbw: 212,
@@ -740,7 +740,7 @@ function install() {
         .join('')}
       ${ins.lines.length ? '' : '<div class="l out dim">A fresh Mac. Nothing installed yet.</div>'}
     </div>
-    <div class="cli-next"><code><span class="pr">$</span> curl -fsSL https://ctrl.lucleray.me/install.sh | sh</code>
+    <div class="cli-next"><code><span class="pr">$</span> curl -fsSL https://ctrl.lucleray.com/install.sh | sh</code>
       <button class="run" data-a="install" ${ins.busy ? 'disabled' : ''}>${ins.lines.length && !ins.busy ? '↺ Again' : '▶ Run'}</button></div>
   </div>`
 }
@@ -1072,7 +1072,7 @@ function overlay() {
 function app() {
   jumpN = 0
   visible = []
-  const dark = S.theme === 'dark' || (S.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+  const dark = S.theme === 'dark' || (S.theme === 'system' && document.documentElement.dataset.theme === 'dark')
   const showPanel = (S.main === 'term' || S.main === 'chat' || S.main === 'cli') && S.panel !== 'none'
   return `<div class="app ${dark ? 'dark' : ''} tui-${S.tuiTheme}" style="--sbw:${S.sbw}px;--fs:${S.fontSize}px">
     ${sidebar()}
@@ -2064,3 +2064,7 @@ function fit() {
 new ResizeObserver(fit).observe(mock.parentElement)
 
 select('spaces')
+
+document.addEventListener('themechange', () => {
+  if (S.theme === 'system') render()
+})

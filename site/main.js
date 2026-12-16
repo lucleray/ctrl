@@ -11,6 +11,23 @@ for (const button of document.querySelectorAll('[data-copy]')) {
   })
 }
 
+// Theme: the inline script in <head> picks it before the first paint (saved choice, else the system's). The
+// toggle saves the other one, and the page follows the system again while nothing is saved.
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  document.dispatchEvent(new Event('themechange'))
+}
+document.querySelector('.theme-toggle')?.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+  if (theme === (systemDark.matches ? 'dark' : 'light')) localStorage.removeItem('theme')
+  else localStorage.setItem('theme', theme)
+  setTheme(theme)
+})
+systemDark.addEventListener('change', (e) => {
+  if (!localStorage.getItem('theme')) setTheme(e.matches ? 'dark' : 'light')
+})
+
 // Wordmark: the build renders it as an SVG of dots. Here it moves to a canvas: the dots light up on load,
 // and the pointer drops two wave sources on it (the cursor and its mirror) whose interference ripples
 // through the dots.
@@ -32,13 +49,17 @@ if (svgMark) {
   const ctx = canvas.getContext('2d')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  const css = getComputedStyle(document.documentElement)
   const hex = (v) => {
-    const h = css.getPropertyValue(v).trim().replace('#', '')
+    const h = getComputedStyle(document.documentElement).getPropertyValue(v).trim().replace('#', '')
     return [0, 2, 4].map((o) => parseInt(h.slice(o, o + 2), 16))
   }
-  const FG = hex('--fg')
-  const OFF = hex('--dot-off')
+  let FG = hex('--fg')
+  let OFF = hex('--dot-off')
+  document.addEventListener('themechange', () => {
+    FG = hex('--fg')
+    OFF = hex('--dot-off')
+    kick()
+  })
   const BLUE = [59, 130, 246]
   const SKY = [147, 197, 253]
   const mix = (a, b, t) => `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',')})`
