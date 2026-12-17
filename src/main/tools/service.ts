@@ -118,7 +118,6 @@ export class ToolsService {
       },
       (id) => void this.fix(id),
     )
-    this.cli.configure(this.file.data?.cli ?? [])
     this.mcp = {
       opencode: {
         state: (name) => this.opencodeIn(name),
@@ -139,6 +138,8 @@ export class ToolsService {
         login: (name) => this.fxLogin(name),
       },
     }
+    // After `mcp`: configuring reports a change, which reads every harness's MCP state
+    this.cli.configure(this.file.data?.cli ?? [])
   }
 
   get setUp() {
