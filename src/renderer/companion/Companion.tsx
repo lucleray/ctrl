@@ -175,7 +175,6 @@ function Row({ session: s }: { session: CompanionSession }) {
         .filter(Boolean)
         .join("\n")}
     >
-      {s.harness === "fx" && <span className="harness-tag">fx</span>}
       <span className="label">{s.title || "Untitled"}</span>
       {!s.exact && (
         <span className="companion-via">

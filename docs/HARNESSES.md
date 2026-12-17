@@ -10,7 +10,7 @@ Sessions of both kinds sit side by side in the sidebar, in Recents and inside th
   or prompts passed as arguments.
 - **Only one needs to be installed.** ctrl shows the sessions of whichever harnesses it finds.
   **Settings → Sessions** shows what's installed, with the install command for what isn't.
-- **fx sessions have an `fx` tag** in the sidebar. opencode sessions have no tag.
+- **No harness tag.** fx and opencode sessions look the same in the sidebar.
 
 ## Principle: configure once, every harness follows
 

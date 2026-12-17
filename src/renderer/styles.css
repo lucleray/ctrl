@@ -182,18 +182,6 @@ button {
   height: 12px;
 }
 
-.harness-tag {
-  flex: none;
-  font-family: "SF Mono", Menlo, monospace;
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1;
-  padding: 2px 3px;
-  border-radius: 3px;
-  color: var(--muted);
-  border: 1px solid var(--border);
-}
-
 .model-harness-label {
   margin-bottom: 6px;
 }

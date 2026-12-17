@@ -349,7 +349,6 @@ export function Sidebar({ state, hints, onOpen, onNew, onSearch, onSettings, onT
             <Icon name="corner-up-left" />
           </button>
         )}
-        {s.harness === "fx" && <span className="harness-tag">fx</span>}
         {state.createdByAgent[s.id] && (
           <span className="agent-tag">
             <Icon name="bot" />
