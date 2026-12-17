@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react"
 import { byRank, PANEL_TYPES, resourceType } from "../shared/adapters"
 import type { AdapterInfo, AppState, Harness, ResourceItem, ResourceMeta } from "../shared/types"
-import { harnessOf, isResourceArchived, resourcesScopeOf, resourcesScopePatch } from "../shared/types"
+import { HARNESSES, harnessOf, isResourceArchived, resourcesScopeOf, resourcesScopePatch, sessionMention } from "../shared/types"
 import { age, shortPath } from "./format"
 import { Icon } from "./icons"
-import { RESOURCE_DRAG, type ResourceDrag, sessionMention } from "./ReferenceDrop"
+import { RESOURCE_DRAG, type ResourceDrag } from "./ReferenceDrop"
 import { usePanelWidth } from "./ResizeHandle"
 
 const PAGE_SIZE = 8
@@ -72,7 +72,7 @@ export function ResourcesPanel({ state, onClose }: { state: AppState; onClose():
       .filter((i) => i.type !== "session" || i.data.id !== current)
       .map((i) => (i.type === "session" ? { ...i, meta: sessionMeta(i, state, byID.get(i.data.id), spaceName) } : i))
   }, [fetched, current, state])
-  const target = current ? harnessOf(current) : "opencode"
+  const target = current ? harnessOf(current) : HARNESSES[0].id
   // Archived until mentioned again: archiving keeps the row, in its own section at the bottom.
   const [active, archived] = useMemo(() => {
     const isArchived = (i: ResourceItem) => isResourceArchived(state.archivedResources, i)
@@ -166,12 +166,11 @@ function sessionMeta(
   session: AppState["sessions"][number] | undefined,
   spaceName: Map<string, string>,
 ): ResourceMeta {
-  const fx = harnessOf(item.data.id) === "fx"
   if (!session)
     return {
       subtitle: "No longer in ctrl's session list",
       tone: "muted",
-      chips: [{ text: "deleted", tone: "bad" }, ...(fx ? [{ text: "fx", tone: "muted" as const }] : [])],
+      chips: [{ text: "deleted", tone: "bad" }],
       details: ["Deleted, or not loaded yet"],
       fetched: Date.now(),
     }
@@ -191,7 +190,6 @@ function sessionMeta(
     chips: [
       ...(archived ? [{ text: "archived", tone: "muted" as const, title: `Archived ${age(archived)} ago` }] : []),
       ...(status ? [status] : []),
-      ...(fx ? [{ text: "fx", tone: "muted" as const }] : []),
     ],
     fetched: session.updated,
   }

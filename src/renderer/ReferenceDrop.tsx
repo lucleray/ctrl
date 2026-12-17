@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import type { Harness, SessionItem } from "../shared/types"
+import { sessionMention, type Harness, type SessionItem } from "../shared/types"
 import { Icon } from "./icons"
 
 export const SESSION_DRAG = "application/x-ctrl-session"
@@ -18,15 +18,6 @@ function parseResourceDrag(raw: string): ResourceDrag | null {
   } catch {
     return null
   }
-}
-
-/**
- * `@session[Title](id)`, which the agent reads with `ctrl session read <id>` (the ctrl skill and instruction), for either kind of
- * session (`ses_…` or `fx:…`). fx reads a leading "@" as a file attachment, so it gets `session[Title](id)`.
- */
-export function sessionMention(s: Pick<SessionItem, "id" | "title">, target: Harness) {
-  const title = s.title.replace(/[[\]()\n\r]/g, " ").replace(/\s+/g, " ").trim()
-  return `${target === "fx" ? "" : "@"}session[${title}](${s.id})`
 }
 
 /** Backslash-escape like Terminal.app does when you drop a file on it. */

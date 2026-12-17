@@ -5,6 +5,7 @@
  */
 
 import { HARNESSES } from "../types"
+import { MODEL_FORMATS } from "./settings"
 
 export type ArgType = "string" | "int" | "bool" | "enum" | "json"
 
@@ -70,6 +71,8 @@ const space = (description = `Space: ${SPACES}`): ArgSpec => ({
 const limit: ArgSpec = { name: "limit", type: "int", default: 50, description: "Page size (max 500)" }
 const cursor: ArgSpec = { name: "cursor", type: "string", description: "`next` from the previous page" }
 const harnessArg: ArgSpec = { name: "harness", type: "enum", values: HARNESSES.map((h) => h.id), description: "Harness" }
+/** `"opencode" | "fx"`, for the shapes in OBJECTS */
+const HARNESS_IDS = HARNESSES.map((h) => `"${h.id}"`).join(" | ")
 
 const spaceSettingFlags: ArgSpec[] = [
   { name: "directory", type: "string", description: "Folder new sessions start in; \"\" clears it (back to the defaultDirectory setting, else ~)" },
@@ -137,7 +140,7 @@ export const COMMANDS: CommandSpec[] = [
     name: "app status",
     summary: "ctrl's version, harnesses, skill, updates and window",
     args: [],
-    returns: "{version, socket, opencode, fx, skill, cliSkill, cli, update, window:{visible,focused}, problem?}",
+    returns: `{version, socket, ${HARNESSES.map((h) => h.id).join(", ")}, skill, cliSkill, cli, update, window:{visible,focused}, problem?}`,
   },
   {
     name: "app launch",
@@ -386,9 +389,9 @@ export const COMMANDS: CommandSpec[] = [
       {
         name: "for",
         type: "enum",
-        values: ["opencode", "fx"],
-        default: "opencode",
-        description: "Harness that will read it (fx gets no leading @)",
+        values: HARNESSES.map((h) => h.id),
+        default: HARNESSES[0].id,
+        description: `Harness that will read it (${HARNESSES.filter((h) => h.noAtMentions).map((h) => h.name).join(", ")} gets no leading @)`,
       },
     ],
     returns: "{ref:string, id, title}",
@@ -714,7 +717,7 @@ export const COMMANDS: CommandSpec[] = [
     name: "models list",
     summary: "Models and variants a harness offers",
     args: [
-      { ...harnessArg, default: "opencode" },
+      { ...harnessArg, default: HARNESSES[0].id },
       { name: "directory", type: "string", description: "opencode: folder whose config applies" },
       { name: "query", type: "string", description: "Name or id contains this text" },
     ],
@@ -1091,7 +1094,7 @@ export const ALIASES: AliasSpec[] = [
 export const OBJECTS: Record<string, string> = {
   Session: `{
   id: string                 // "ses_…" (opencode) | "fx:…" (fx)
-  harness: "opencode" | "fx"
+  harness: ${HARNESS_IDS}
   title: string
   directory: string
   spaceID: string | null     // null = in no space
@@ -1119,7 +1122,7 @@ export const OBJECTS: Record<string, string> = {
   fix: "command" | "url" | "session"   // what its fix button does (MCP servers: session)
   label: string              // fix button label
   fixing?: boolean           // a fix command is running
-  harnesses?: [{harness: "opencode" | "fx", state: Tool["state"] | "not-set-up" | "unused", detail?, label?}]
+  harnesses?: [{harness: ${HARNESS_IDS}, state: Tool["state"] | "not-set-up" | "unused", detail?, label?}]
                              // MCP: per harness; unused = no session of it open, so not checked
   custom?: boolean           // cli: added by hand (scans never touch it)
 }`,
@@ -1163,8 +1166,8 @@ export const OBJECTS: Record<string, string> = {
   index: number              // position in the sidebar, 0 = top
   collapsed: boolean
   directory: string | null   // folder new sessions start in; null = defaultDirectory setting, else ~
-  harness: "opencode" | "fx" | null   // null = app default
-  models: {opencode: string | null, fx: string | null}   // model ref per harness: opencode "<provider>/<model>[#<variant>]", fx "<model>[#<effort>]"
+  harness: ${HARNESS_IDS} | null   // null = app default
+  models: {${HARNESSES.map((h) => `${h.id}: string | null`).join(", ")}}   // model ref per harness: ${HARNESSES.map((h) => `${h.id} "${MODEL_FORMATS[h.modelRef]}"`).join(", ")}
   modelEnabled: boolean
   instructions: string | null
   ctrlInstructions: boolean | null   // ctrl instruction on its opencode sessions; null = app setting

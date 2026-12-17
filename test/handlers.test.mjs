@@ -210,6 +210,32 @@ describe("sessions", () => {
     assert.equal(run("session ref", { session: "ses_a", for: "fx" }).ref, "session[A b c d](ses_a)")
   })
 
+  test("harnesses whose sessions only run in ctrl say whether one is live, and stop only those", async () => {
+    const { run, host } = setup({ sessions: [session("ses_a"), session("fx:b", { harness: "fx" })] })
+    assert.equal(run("session get", { session: "ses_a" }).live, undefined)
+    assert.equal(run("session get", { session: "fx:b" }).live, false)
+    await assert.rejects(run("session stop", { session: "fx:b" }), { code: "UNSUPPORTED_HARNESS", message: "fx sessions can only be stopped while ctrl runs them" })
+    host.isLive = () => true
+    host.stop = async () => true
+    assert.equal(run("session get", { session: "fx:b" }).live, true)
+    assert.deepEqual(await run("session stop", { session: "fx:b" }), { id: "fx:b", stopped: true })
+  })
+
+  test("models list works for any installed harness, with refs in its format", async () => {
+    const { run, host } = setup()
+    const checks = { opencode: { state: "ok", version: "2.0.0", bin: "/x" }, fx: { state: "missing" } }
+    host.checks = () => ({ harnesses: checks, update: { state: "idle" }, cli: {} })
+    host.models = async (harness) => ({
+      models: [{ providerID: harness === "fx" ? "fx" : "openrouter", id: "anthropic/claude-x", name: "Claude X", variants: [] }],
+      providers: [],
+    })
+    await assert.rejects(run("models list", { harness: "fx" }), { code: "HARNESS_MISSING" })
+    checks.fx = { state: "ok", version: "0.0.17", bin: "/fx" }
+    assert.equal((await run("models list", { harness: "fx" })).items[0].ref, "anthropic/claude-x")
+    assert.equal((await run("models list", {})).items[0].ref, "openrouter/anthropic/claude-x")
+    fails(() => run("space create", { name: "S", harness: "fx", model: ["fx=#high"] }), "USAGE")
+  })
+
   test("--no-submit puts text in an opencode chat once it's on screen, never sends it", async () => {
     const sessions = [session("ses_a"), session("ses_b")]
     const { host, run, calls } = setup({ sessions, current: "ses_a" })

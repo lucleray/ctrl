@@ -7,10 +7,20 @@ import { CliError } from "../shared/cli/protocol"
 import type { CreateOptions, HarnessChat, HarnessSource } from "./harness"
 import type { NewChatOptions } from "./fx-chat"
 import { fxInstructionsText } from "./fx-instructions"
-import { FX_INSTALL, FX_PREFIX, type FxCheck, type SessionActivity, type SessionItem, type SessionStatus } from "../shared/types"
+import {
+  FX_INSTALL,
+  FX_PREFIX,
+  type FxCheck,
+  type ModelChoices,
+  type ModelOption,
+  type SessionActivity,
+  type SessionItem,
+  type SessionStatus,
+} from "../shared/types"
 import {
   FX_ENV,
   FX_HOME,
+  fxEnv,
   INDEX_FILE,
   isV1Name,
   isV2Name,
@@ -106,7 +116,13 @@ type Deps = {
   readOnly?(sessionID: string): boolean
   /** A new chat session over `fx acp` (src/main/fx-chat.ts), listed until fx writes it at its first prompt */
   createChat?(opts: NewChatOptions): Promise<string>
+  /** Renames a session: ctrl keeps the title, and writes it into fx's files once it can (main's flushTitle) */
+  rename?(sessionID: string, title: string): Promise<void>
+  /** Deletes a session: its process stops and its folders go to the Trash */
+  remove?(sessionID: string): Promise<void>
 }
+
+const MODELS_CACHE_MS = 5 * 60_000
 
 const alive = (pid: number) => {
   try {
@@ -167,6 +183,64 @@ export class FxSessions implements HarnessSource {
   async create(cwd: string, opts: CreateOptions) {
     if (!this.started || !this.deps.createChat) throw new CliError("HARNESS_MISSING", `fx isn't installed. Install it with: ${FX_INSTALL}`)
     return this.deps.createChat({ cwd, model: opts.model, instructions: fxInstructionsText(opts) })
+  }
+
+  async rename(sessionID: string, title: string) {
+    await this.deps.rename?.(sessionID, title)
+  }
+
+  async remove(sessionID: string) {
+    await this.deps.remove?.(sessionID)
+  }
+
+  /** An empty session is listed while its process holds it: started once it has a turn in its log. */
+  used(sessionID: string) {
+    return !!this.get(sessionID)?.used
+  }
+
+  async sessionState(sessionID: string) {
+    return this.get(sessionID) ? ("active" as const) : ("gone" as const)
+  }
+
+  private modelsCache?: { at: number; choices: Promise<ModelChoices> }
+
+  /** `fx models --json` for fx's active provider. Newer fx also lists each model's efforts. */
+  models(): Promise<ModelChoices> {
+    const bin = this.started ? this.bin() : undefined
+    if (!bin) return Promise.reject(new Error("fx isn't installed"))
+    if (this.modelsCache && Date.now() - this.modelsCache.at < MODELS_CACHE_MS) return this.modelsCache.choices
+    const choices = new Promise<ModelChoices>((resolve, reject) => {
+      execFile(bin, ["models", "--json"], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...fxEnv() } }, (err, stdout) => {
+        type Listed = { id: string; name?: string; efforts?: string[] }
+        let json: { ids?: string[]; models?: Listed[] }
+        try {
+          json = JSON.parse(stdout)
+        } catch {
+          return reject(err ?? new Error("fx models returned no JSON"))
+        }
+        const list: Listed[] = json.models ?? (json.ids ?? []).map((id) => ({ id }))
+        const models: ModelOption[] = list.map((m, i) => ({
+          providerID: "fx",
+          id: m.id,
+          name: m.name ?? m.id.split("/").pop()!,
+          providerName: "fx",
+          vendor: m.id.includes("/") ? m.id.split("/")[0] : undefined,
+          // fx lists newest first within a vendor; keep that order.
+          released: list.length - i,
+          variants: m.efforts ?? [],
+        }))
+        models.sort((a, b) => (a.vendor ?? "").localeCompare(b.vendor ?? "") || b.released - a.released)
+        resolve({ models, providers: [{ id: "fx", name: "fx" }] })
+      })
+    })
+    this.modelsCache = { at: Date.now(), choices }
+    choices.catch(() => (this.modelsCache = undefined))
+    return choices
+  }
+
+  /** fx lists the models of the provider and team it runs with: read them again after those change. */
+  forgetModels() {
+    this.modelsCache = undefined
   }
 
   /** By ctrl id ("fx:…"). */

@@ -4,7 +4,7 @@ import { homedir } from "node:os"
 import { isAbsolute, resolve } from "node:path"
 import { CliError, type CallerContext } from "../shared/cli/protocol"
 import { cliToolID } from "../shared/tools"
-import { describeType, formatModel, parseModel, SETTING_ALIASES, SETTING_KEYS, type SettingType } from "../shared/cli/settings"
+import { describeType, formatModel, MODEL_FORMATS, parseModel, SETTING_ALIASES, SETTING_KEYS, type SettingType } from "../shared/cli/settings"
 import { COMMANDS as APP_COMMANDS } from "../shared/shortcuts"
 import {
   FONT_SIZE,
@@ -13,7 +13,6 @@ import {
   SYSTEM_SOUNDS,
   type AdapterInfo,
   type CliStatus,
-  type FxCheck,
   type Harness,
   HARNESSES,
   type McpServerItem,
@@ -22,7 +21,9 @@ import {
   type ToolItem,
   type ModelChoices,
   type ModelRef,
-  type OpencodeCheck,
+  type HarnessCheck,
+  harnessInfo,
+  sessionMention,
   type ResourceItem,
   type ResourceMeta,
   type SearchResult,
@@ -56,9 +57,9 @@ export type CliHost = {
   socket: string
   sessions(): SessionItem[]
   currentSessionID(): string | null
-  /** fx: ctrl runs a process for it */
+  /** ctrl runs a process for it (harnesses whose sessions are `live`, HarnessInfo) */
   isLive(sessionID: string): boolean
-  checks(): { opencode: OpencodeCheck; fx: FxCheck; update: UpdateStatus; cli: CliStatus; problem?: string }
+  checks(): { harnesses: Record<Harness, HarnessCheck>; update: UpdateStatus; cli: CliStatus; problem?: string }
   /** Creates a session. Returns its id. */
   newSession(opts: {
     spaceID: string | null
@@ -70,8 +71,8 @@ export type CliHost = {
   }): Promise<{ id: string }>
   openSession(sessionID: string): void
   renameSession(sessionID: string, title: string): Promise<void>
-  /** fx: a rename waits to be written into the session's own files (fx ≤ 0.0.16); false when ctrl keeps it */
-  fxTitleWaits?(sessionID: string): boolean
+  /** A rename ctrl keeps waits to be written into the session's own files (fx ≤ 0.0.16); false when ctrl keeps it for good */
+  titleWaits?(sessionID: string): boolean
   /** Moves it with the descendants that shared its space; returns those descendants. */
   move(sessionID: string, spaceID: string | null): string[]
   /** No toast: the CLI returns an undo command instead (principle 8) */
@@ -182,7 +183,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     ...(s.statusDetail ? { statusDetail: s.statusDetail } : {}),
     updated: s.updated,
     current: host.currentSessionID() === s.id,
-    ...(s.harness === "fx" ? { live: host.isLive(s.id) } : {}),
+    ...(harnessInfo(s.harness).live ? { live: host.isLive(s.id) } : {}),
     ...(s.elsewhere ? { elsewhere: true } : {}),
   })
 
@@ -348,7 +349,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     const model = parseModel(value, harness)
     if (!model) {
       throw new CliError("USAGE", `Bad model ${JSON.stringify(value)}`, {
-        hint: harness === "fx" ? "Format: <model>[#<effort>] (ctrl models list --harness fx)" : "Format: <provider>/<model>[#<variant>] (ctrl models list)",
+        hint: `Format: ${MODEL_FORMATS[harnessInfo(harness).modelRef]} (ctrl models list --harness ${harness})`,
       })
     }
     return model
@@ -660,11 +661,6 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     await waitFor(() => host.currentSessionID() === s.id, 5000, "the session to be on screen")
   }
 
-  const refString = (s: SessionItem, target: Harness) => {
-    const title = s.title.replace(/[[\]()\n\r]/g, " ").replace(/\s+/g, " ").trim()
-    return `${target === "fx" ? "" : "@"}session[${title}](${s.id})`
-  }
-
   // ---------- resources ----------
 
   const sessionMap = () => new Map(host.sessions().map((s) => [s.id, s]))
@@ -864,8 +860,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       return {
         version: host.version,
         socket: host.socket,
-        opencode: checks.opencode,
-        fx: checks.fx,
+        ...checks.harnesses,
         cliSkill: host.skill(),
         cli: checks.cli,
         update: checks.update,
@@ -959,7 +954,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       if (!title) throw new CliError("USAGE", "Title can't be empty")
       const changed = s.title !== title
       if (changed) await host.renameSession(s.id, title)
-      const pending = s.harness === "fx" && !!store.data.titles[s.id] && (host.fxTitleWaits?.(s.id) ?? true)
+      const pending = !!store.data.titles[s.id] && (host.titleWaits?.(s.id) ?? true)
       return { ...sessionView(byID(s.id) ?? s), title, changed, ...(pending ? { pending } : {}) }
     },
     "session move": (args, req) => {
@@ -1046,12 +1041,12 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     },
     "session ref": (args, req) => {
       const s = resolveSession(args.session, req.caller)
-      return { ref: refString(s, args.for ?? "opencode"), id: s.id, title: s.title }
+      return { ref: sessionMention(s, args.for ?? HARNESSES[0].id), id: s.id, title: s.title }
     },
     "session reference": async (args, req) => {
       const source = resolveSession(args.source, req.caller)
       const into = resolveSession(args.into ?? "current", req.caller)
-      const ref = refString(source, into.harness)
+      const ref = sessionMention(source, into.harness)
       const text = args.text ? `${ref} ${args.text}` : `${ref} `
       if (args.submit) {
         if (args.focus) host.openSession(into.id)
@@ -1079,7 +1074,8 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     },
     "session stop": async (args, req) => {
       const s = resolveSession(args.session, req.caller)
-      if (s.harness === "fx" && !host.isLive(s.id)) throw new CliError("UNSUPPORTED_HARNESS", "fx sessions can only be stopped while ctrl runs them")
+      const info = harnessInfo(s.harness)
+      if (info.live && !host.isLive(s.id)) throw new CliError("UNSUPPORTED_HARNESS", `${info.name} sessions can only be stopped while ctrl runs them`)
       return { id: s.id, stopped: await host.stop(s.id) }
     },
 
@@ -1220,8 +1216,9 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       }
     },
     "ui home": (args) => {
-      if (host.checks().opencode.state !== "ok")
-        throw new CliError("HARNESS_MISSING", "opencode isn't installed", { hint: "curl -fsSL https://opencode.ai/v2/install | bash" })
+      // The new-session screen starts opencode sessions (ChatHome).
+      if (host.checks().harnesses.opencode.state !== "ok")
+        throw new CliError("HARNESS_MISSING", "opencode isn't installed", { hint: harnessInfo("opencode").install })
       host.home(args.prefill)
       return {}
     },
@@ -1328,10 +1325,8 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       return { unarchived: ids, changed: todo.length > 0 }
     },
     "models list": async (args, req) => {
-      const harness: Harness = args.harness ?? "opencode"
-      const checks = host.checks()
-      if ((harness === "fx" ? checks.fx.state : checks.opencode.state) !== "ok")
-        throw new CliError("HARNESS_MISSING", `${harness} isn't installed`)
+      const harness: Harness = args.harness ?? HARNESSES[0].id
+      if (host.checks().harnesses[harness].state !== "ok") throw new CliError("HARNESS_MISSING", `${harness} isn't installed`)
       const dir = args.directory ? folder(args.directory, req.caller) : undefined
       const choices = await host.models(harness, dir)
       const q = args.query ? String(args.query).toLowerCase() : ""

@@ -8,13 +8,11 @@ import {
   type CliToolConfig,
   type ModelChoices,
   type AdapterInfo,
-  type FxCheck,
   type Harness,
-  type OpencodeCheck,
-  type OpencodeServer,
-  FX_INSTALL,
+  type HarnessCheck,
+  type HarnessInfo,
+  type HarnessService,
   HARNESSES,
-  OPENCODE_INSTALL,
   type AdapterMode,
   type CliInfo,
   type Settings as SettingsData,
@@ -825,12 +823,11 @@ function HarnessRow({
   check,
   server,
 }: {
-  harness: Harness
-  check: OpencodeCheck | FxCheck
-  server?: OpencodeServer
+  harness: HarnessInfo
+  check: HarnessCheck
+  server?: HarnessService
 }) {
   const [busy, setBusy] = useState(false)
-  const install = harness === "fx" ? FX_INSTALL : OPENCODE_INSTALL
   const broken = check.state === "ok" && server?.state === "broken"
   const restarting = check.state === "ok" && server?.state === "restarting"
   const text = broken
@@ -856,7 +853,7 @@ function HarnessRow({
       <div className="mcp-name">
         <span className={`mcp-dot ${dot}`} />
         <div>
-          <div className="setting-title">{harness}</div>
+          <div className="setting-title">{harness.name}</div>
           <div className={`setting-desc adapter-status ${dot}`}>{text}</div>
           {broken && (
             <div className="setting-desc">
@@ -865,7 +862,7 @@ function HarnessRow({
           )}
           {check.state !== "ok" && check.state !== "checking" && (
             <div className="setting-desc">
-              Install: <code>{install}</code>
+              Install: <code>{harness.install}</code>
             </div>
           )}
         </div>
@@ -877,7 +874,7 @@ function HarnessRow({
             disabled={busy}
             onClick={() => {
               setBusy(true)
-              void window.ctrl.restartOpencode().finally(() => setBusy(false))
+              void window.ctrl.restartService(harness.id).finally(() => setBusy(false))
             }}
           >
             {busy ? "Restarting…" : "Restart"}
@@ -1045,7 +1042,7 @@ export function Settings({
   }
 
   const alerts: Partial<Record<SectionID, boolean>> = {
-    sessions: state.opencodeServer?.state === "broken",
+    sessions: Object.values(state.services).some((s) => s.state === "broken"),
     tools: state.tools.some((t) => TOOL_BROKEN.includes(t.state)),
     gateway: state.gateway.enabled && Object.values(state.gateway.harnesses).some((h) => h.state === "error"),
     worktrees: state.worktrees.repos.some((r) => !!r.error),
@@ -1136,8 +1133,9 @@ export function Settings({
             ))}
           </select>
         </div>
-        <HarnessRow harness="opencode" check={state.opencode} server={state.opencodeServer} />
-        <HarnessRow harness="fx" check={state.fx} />
+        {HARNESSES.map((h) => (
+          <HarnessRow key={h.id} harness={h} check={state.checks[h.id]} server={state.services[h.id]} />
+        ))}
 
         <div className="setting">
           <div>
@@ -1199,7 +1197,7 @@ export function Settings({
           />
         </div>
         {HARNESSES.map((h) => (
-          <DefaultModelRow key={h.id} harness={h} available={state[h.id].state === "ok"} settings={settings} />
+          <DefaultModelRow key={h.id} harness={h} available={state.checks[h.id].state === "ok"} settings={settings} />
         ))}
 
         <div className="setting setting-with-sub">

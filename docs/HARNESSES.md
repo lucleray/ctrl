@@ -146,26 +146,45 @@ but they can't be continued.
 
 ## Adding a harness
 
-Everything ctrl reads from a harness goes through `HarnessSource` in `src/main/harness.ts`. Only the
-required part is needed to see its sessions; each optional capability turns on one piece of UI, and is
-simply hidden for harnesses that don't implement it.
+A harness is one entry in a list plus one class. Everything ctrl reads from a running harness goes through
+`HarnessSource` in `src/main/harness.ts`; everything it knows without running it is its `HarnessInfo` in
+`HARNESSES` (`src/shared/types.ts`). Only the required part is needed to see its sessions; each optional
+capability turns on one piece of UI, and is simply hidden for harnesses that don't implement it.
 
-1. **Id and name:** add it to `Harness` and `HARNESSES` in `src/shared/types.ts`, with an id prefix like
-   fx's (`harnessOf()`), so its sessions don't collide with opencode's. Settings follow the list: the harness
-   menus, a default model row in Settings → Sessions, `defaultModels.<harness>` and `space set --model
-   <harness>=…` in the CLI. Its model ref format goes in `parseModel()` (`src/shared/cli/settings.ts`).
+1. **Entry in `HARNESSES`** (`src/shared/types.ts`), and its id in `Harness`:
+   - `name`, `blurb`, `site`, `install` (and `upgrade` for a version too old): the welcome screen, Settings →
+     Sessions (installed and version rows, install command) and `HARNESS_MISSING` errors.
+   - `prefix`: what its session ids start with in ctrl ("fx:"), so they don't collide with another harness's
+     (`harnessOf()`). Only opencode has none.
+   - `modelRef`: `provider` (`<provider>/<model>[#<variant>]`) or `bare` (`<model>[#<effort>]`), for model refs in
+     the CLI and settings (`parseModel()` / `formatModel()` in `src/shared/cli/settings.ts`) and their hints.
+   - `noAtMentions`: it reads a leading `@` as a file, so session mentions go without it (`sessionMention()`).
+   - `live`: its sessions run only in processes ctrl starts (no background service): the CLI shows `live` and
+     stops only those.
+   - `featured`: listed first on the welcome screen.
+
+   Everything else follows the list: the harness menus (Settings, space settings, "New session with"), a default
+   model row in Settings → Sessions, its installed row there, `defaultModels.<harness>`, `--harness` everywhere in
+   the CLI, `space set --model <harness>=…`, `session ref --for`, a column for MCP servers in Settings → Tools.
 2. **Sessions (required):** a class implementing `HarnessSource` (`sessions`, `problem`, `started`), listed in
-   `harnesses()` in `src/main/main.ts`, its `start()` called once ctrl finds it installed.
-   `src/main/fx.ts` is the smallest example.
+   `harnesses()` in `src/main/main.ts` with its install check in `checks()`, its `start()` called once ctrl
+   finds it installed. `src/main/fx.ts` is the smallest example.
 3. **New sessions:** `create(cwd, { model, instructions, ctrl })` returns the new session's id, applying the
    space's (or the app's) model, the space instructions and the ctrl instruction the harness's way; it throws a
    `HARNESS_MISSING` CliError with the install command until `started`. Every way to start a session goes through
    it (sidebar, menus, phone, `/new`, `ctrl session new`), and the harness joins the "New session with" menu
    and the fallback when the chosen harness isn't installed (`creatable()`, `pickHarness()`). A harness that
-   writes a session only at its first prompt adds it to the unstarted list (`src/main/unstarted.ts`), like fx.
+   writes a session only at its first prompt adds it to the unstarted list (`src/main/unstarted.ts`) and says when
+   it has a turn (`used()`), like fx.
 4. **Chat:** how a session shows on the right (`chat` below). Every session shows as a chat: ctrl runs no
    terminals.
 5. **Optional capabilities**, any time later, one by one:
+   - `rename()`, `remove()`: renaming and deleting a session (sidebar, `/rename`, the CLI).
+   - `models()`: the models it offers, for the model menus, Settings and `ctrl models list --harness <id>`.
+   - `sessionState()`: whether it still has a session ctrl doesn't list, so worktrees go back once it's gone.
+   - `rootSession()`: the root session of a subagent's, for worktrees and `ctrl session read`.
+   - `syncCtrlInstructions()`: the ctrl instruction turned on or off for an open session (opencode: per message).
+   - `server` and `restart()`: its background service, shown in Settings → Sessions with Restart when broken.
    - `activity()`: background shells and subagents per session (sidebar icon).
    - `work`: lists what `activity()` counts and stops one of them (the chat view's list under the composer).
    - `background()`: moves the shell or subagent that holds a session's turn to the background, so a message
@@ -177,6 +196,13 @@ simply hidden for harnesses that don't implement it.
      items from its updates (`src/main/acp/`, reusable for any agent that speaks ACP). `src/main/chat.ts`
      routes the chat views to them.
    - `skillFolders()`: the global folders it loads skills from, for its column in Settings → Skills.
-6. **Support table** above: add a column and fill in what works.
+6. **MCP servers:** its entry in `ToolsService`'s per-harness map (`src/main/tools/service.ts`): where a server
+   stands in it, adding one, the fix prompt, and a sign-in ctrl runs itself if it has one.
+7. **Support table** above: add a column and fill in what works.
+
+Still split by hand in `src/main/main.ts`, to fold in as the harnesses move to one runtime: what's on screen
+(opencode's new-session screen vs a chat), sessions reopened at launch (fx's processes), fx's read state, the
+session menu's fx items, and `ctrl session send` / `stop`. The CLI finds `self` from `OPENCODE_SESSION_ID` and
+`FX_SESSION_ID` (`src/cli/cli.ts`).
 
 Next: every harness through the AI SDK's HarnessAgent, see [plans/harness-agent.md](plans/harness-agent.md).
