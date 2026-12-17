@@ -762,12 +762,13 @@ ctrl ui section recents|archived fold|unfold
 Opens or closes the settings page *(changes state)*
 
 ```text
-ctrl ui settings [open|close]
+ctrl ui settings [open|close] [--section <section>]
 ```
 
 | Argument | Meaning |
 |---|---|
 | `[open\|close]` | Open or close the page · default: "open" |
+| `--section <section>` | Section to open on, by id (appearance, sessions, sounds, shortcuts, agents, gateway, tools, skills, worktrees, adapters, companion, remote, about) |
 
 **Returns:** `{open}`
 

@@ -606,7 +606,10 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "ui settings",
     summary: "Opens or closes the settings page",
-    args: [{ name: "action", type: "enum", values: ["open", "close"], positional: true, default: "open", placeholder: "[open|close]", description: "Open or close the page" }],
+    args: [
+      { name: "action", type: "enum", values: ["open", "close"], positional: true, default: "open", placeholder: "[open|close]", description: "Open or close the page" },
+      { name: "section", type: "string", description: "Section to open on, by id (appearance, sessions, sounds, shortcuts, agents, gateway, tools, skills, worktrees, adapters, companion, remote, about)" },
+    ],
     returns: "{open}",
     mutates: true,
   },

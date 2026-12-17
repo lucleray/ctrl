@@ -46,6 +46,7 @@ function setup({ sessions = [], current = null } = {}) {
       { id: "notion", mode: store.data.settings.adapterModes.notion ?? "links" },
     ],
     toast: (message, view) => (calls.push(["toast", message, view]), "t1"),
+    renderer: (event, arg) => calls.push(["renderer", event, arg]),
   }
   const handlers = createHandlers(host)
   const run = (command, args = {}, caller = {}) => handlers[command](args, { v: 1, command, args, caller }, {})
@@ -63,6 +64,14 @@ test("every command has a handler, and every handler a command", () => {
 
 test("docs/CLI-REFERENCE.md is up to date", () => {
   assert.ok(referenceMarkdown() === readFileSync("docs/CLI-REFERENCE.md", "utf8"), "run `npm run cli-docs` and commit the result")
+})
+
+test("ui settings opens on a section, closes without one", () => {
+  const { run, calls } = setup()
+  assert.deepEqual(run("ui settings", { section: "sessions" }), { open: true })
+  assert.deepEqual(run("ui settings", {}), { open: true })
+  assert.deepEqual(run("ui settings", { action: "close", section: "sessions" }), { open: false })
+  assert.deepEqual(calls, [["renderer", "settings", "sessions"], ["renderer", "settings", true], ["renderer", "settings", false]])
 })
 
 describe("spaces", () => {

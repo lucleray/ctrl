@@ -369,7 +369,8 @@ where it lives.
 
 - One section at a time, picked from a list on the left (General: Appearance, Sessions, Sounds, Shortcuts;
   Integrations: Agents, AI Gateway, Tools, Skills, Resource adapters, Companion; About). A red dot marks a section that needs you
-  (broken opencode service, failing MCP server, CLI check or adapter, update available). Reopening comes back to the last section
+  (broken opencode service, failing MCP server, CLI check or adapter, update available). Reopening comes back to the last section;
+  `ctrl ui settings --section <id>` opens on a given one
 - Search box above the list (focused on open, ⌘F): shows the matching rows of every section, matches highlighted,
   sections without matches dimmed in the list. Enter or a section title opens that section, Esc clears
   (`filterRows()` in `src/renderer/Settings.tsx`)

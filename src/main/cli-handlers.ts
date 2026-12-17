@@ -1247,7 +1247,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     },
     "ui settings": (args) => {
       const open = (args.action ?? "open") === "open"
-      host.renderer("settings", open)
+      host.renderer("settings", open && args.section ? args.section : open)
       return { open }
     },
     "ui palette": (args) => {
