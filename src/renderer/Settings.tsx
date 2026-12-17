@@ -30,6 +30,7 @@ import {
   SOUND_EVENTS,
   TOOL_BROKEN,
   SYSTEM_SOUNDS,
+  withModel,
 } from "../shared/types"
 import { CLI_TOOL_PRESETS, cliToolID } from "../shared/tools"
 import { age, shortPath } from "./format"
@@ -793,6 +794,32 @@ function useModels(harness: Harness, available: boolean) {
 }
 
 /** Whether a harness is installed, with its install command when it isn't, and whether opencode's running service works. */
+/** Settings → Sessions → Custom model: one harness's default model. */
+function DefaultModelRow({
+  harness,
+  available,
+  settings,
+}: {
+  harness: (typeof HARNESSES)[number]
+  available: boolean
+  settings: SettingsData
+}) {
+  const { choices, error } = useModels(harness.id, available)
+  return (
+    <div className="setting-sub">
+      <div className="setting-desc model-harness-label">{harness.name}</div>
+      <ModelPicker
+        choices={choices}
+        error={error}
+        value={settings.defaultModels[harness.id] ?? null}
+        enabled={settings.defaultModelEnabled}
+        onChange={(model) => void window.ctrl.setSettings({ defaultModels: withModel(settings.defaultModels, harness.id, model) })}
+        fallback={{ label: `Default ${harness.name} model`, detail: `ctrl doesn't set a model, so ${harness.name} uses its own default` }}
+      />
+    </div>
+  )
+}
+
 function HarnessRow({
   harness,
   check,
@@ -1017,9 +1044,6 @@ export function Settings({
     setQuery("")
   }
 
-  const opencodeModels = useModels("opencode", state.opencode.state === "ok")
-  const fxModels = useModels("fx", state.fx.state === "ok")
-
   const alerts: Partial<Record<SectionID, boolean>> = {
     sessions: state.opencodeServer?.state === "broken",
     tools: state.tools.some((t) => TOOL_BROKEN.includes(t.state)),
@@ -1101,17 +1125,16 @@ export function Settings({
               </a>
             </div>
           </div>
-          <div className="segmented">
+          <select
+            value={settings.defaultHarness}
+            onChange={(e) => void window.ctrl.setSettings({ defaultHarness: e.target.value as Harness })}
+          >
             {HARNESSES.map((h) => (
-              <button
-                key={h.id}
-                className={settings.defaultHarness === h.id ? "on" : ""}
-                onClick={() => void window.ctrl.setSettings({ defaultHarness: h.id })}
-              >
+              <option key={h.id} value={h.id}>
                 {h.name}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
         </div>
         <HarnessRow harness="opencode" check={state.opencode} server={state.opencodeServer} />
         <HarnessRow harness="fx" check={state.fx} />
@@ -1175,28 +1198,9 @@ export function Settings({
             onChange={(defaultModelEnabled) => void window.ctrl.setSettings({ defaultModelEnabled })}
           />
         </div>
-        <div className="setting-sub">
-          <div className="setting-desc model-harness-label">opencode</div>
-          <ModelPicker
-            choices={opencodeModels.choices}
-            error={opencodeModels.error}
-            value={settings.defaultModel}
-            enabled={settings.defaultModelEnabled}
-            onChange={(defaultModel) => void window.ctrl.setSettings({ defaultModel })}
-            fallback={{ label: "Default opencode model", detail: "ctrl doesn't set a model, so opencode uses its own default" }}
-          />
-        </div>
-        <div className="setting-sub">
-          <div className="setting-desc model-harness-label">fx</div>
-          <ModelPicker
-            choices={fxModels.choices}
-            error={fxModels.error}
-            value={settings.defaultFxModel}
-            enabled={settings.defaultModelEnabled}
-            onChange={(defaultFxModel) => void window.ctrl.setSettings({ defaultFxModel })}
-            fallback={{ label: "Default fx model", detail: "ctrl doesn't set a model, so fx uses its own default" }}
-          />
-        </div>
+        {HARNESSES.map((h) => (
+          <DefaultModelRow key={h.id} harness={h} available={state[h.id].state === "ok"} settings={settings} />
+        ))}
 
         <div className="setting setting-with-sub">
           <div>

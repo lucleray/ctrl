@@ -4,7 +4,7 @@ import { homedir } from "node:os"
 import { isAbsolute, resolve } from "node:path"
 import { CliError, type CallerContext } from "../shared/cli/protocol"
 import { cliToolID } from "../shared/tools"
-import { describeType, formatModel, parseModel, SETTING_KEYS, type SettingType } from "../shared/cli/settings"
+import { describeType, formatModel, parseModel, SETTING_ALIASES, SETTING_KEYS, type SettingType } from "../shared/cli/settings"
 import { COMMANDS as APP_COMMANDS } from "../shared/shortcuts"
 import {
   FONT_SIZE,
@@ -15,6 +15,7 @@ import {
   type CliStatus,
   type FxCheck,
   type Harness,
+  HARNESSES,
   type McpServerItem,
   type CliToolConfig,
   type DetectedTool,
@@ -38,6 +39,7 @@ import {
   isResourceArchived,
   resourcesScopeOf,
   resourcesScopePatch,
+  withModel,
 } from "../shared/types"
 import { byRank, parseResourceUrl, resourceType } from "../shared/adapters"
 import type { RequestResult } from "./adapters/service"
@@ -197,8 +199,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       collapsed: !!space.collapsed,
       directory: space.directory ?? null,
       harness: space.harness ?? null,
-      model: formatModel(space.model),
-      fxModel: formatModel(space.fxModel),
+      models: Object.fromEntries(HARNESSES.map((h) => [h.id, formatModel(space.models?.[h.id])])),
       modelEnabled: space.modelEnabled ?? true,
       instructions: space.instructions ?? null,
       ctrlInstructions: space.ctrlInstructions ?? null,
@@ -353,12 +354,32 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     return model
   }
 
-  const spacePatch = (args: Record<string, any>, caller: CallerContext): SpacePatch => {
+  /** --model values: `<harness>=<ref>`, or a bare `<ref>` for the harness the space uses. "" clears. */
+  const spaceModels = (values: string[], harness: Harness): NonNullable<SpacePatch["models"]> => {
+    const models: NonNullable<SpacePatch["models"]> = {}
+    for (const value of values) {
+      const eq = value.indexOf("=")
+      const named = eq > 0 ? HARNESSES.find((h) => h.id === value.slice(0, eq)) : undefined
+      if (eq > 0 && !named) {
+        throw new CliError("USAGE", `No harness ${JSON.stringify(value.slice(0, eq))}`, {
+          candidates: HARNESSES.map((h) => h.id),
+        })
+      }
+      const h = named?.id ?? harness
+      const ref = named ? value.slice(eq + 1) : value
+      models[h] = ref === "" ? null : parseModelArg(ref, h)
+    }
+    return models
+  }
+
+  const spacePatch = (args: Record<string, any>, caller: CallerContext, space?: Space): SpacePatch => {
     const patch: SpacePatch = {}
     if (args.directory !== undefined) patch.directory = args.directory === "" ? null : folder(args.directory, caller)
     if (args.harness !== undefined) patch.harness = args.harness === "default" ? null : args.harness
-    if (args.model !== undefined) patch.model = args.model === "" ? null : parseModelArg(args.model, "opencode")
-    if (args["fx-model"] !== undefined) patch.fxModel = args["fx-model"] === "" ? null : parseModelArg(args["fx-model"], "fx")
+    if (args.model !== undefined) {
+      const harness = patch.harness ?? (patch.harness === null ? undefined : space?.harness) ?? store.data.settings.defaultHarness
+      patch.models = spaceModels([args.model].flat(), harness)
+    }
     if (args["model-enabled"] !== undefined) patch.modelEnabled = args["model-enabled"]
     if (args.instructions !== undefined) patch.instructions = args.instructions === "" ? null : args.instructions
     if (args["ctrl-instructions"] !== undefined)
@@ -373,8 +394,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       `--index ${store.data.spaces.indexOf(space)}`,
       space.directory && `--directory ${sh(space.directory)}`,
       space.harness && `--harness ${space.harness}`,
-      space.model && `--model ${sh(formatModel(space.model)!)}`,
-      space.fxModel && `--fx-model ${sh(formatModel(space.fxModel)!)}`,
+      ...Object.entries(space.models ?? {}).map(([h, m]) => `--model ${sh(`${h}=${formatModel(m)}`)}`),
       space.modelEnabled === false && "--no-model-enabled",
       space.instructions && `--instructions ${sh(space.instructions)}`,
       space.ctrlInstructions !== undefined && `--ctrl-instructions ${space.ctrlInstructions ? "on" : "off"}`,
@@ -473,14 +493,17 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
             ? ["needs-input", "failed", "finished"]
             : root === "shortcuts"
               ? APP_COMMANDS.map((c) => c.id)
-              : host.adapters().map((a) => a.id)
+              : root === "defaultModels"
+                ? HARNESSES.map((h) => h.id)
+                : host.adapters().map((a) => a.id)
         for (const item of items) keys.push({ key: `${root}.${item}`, type: k.type, description: k.description, path: [root, item] })
       }
     }
     return keys
   }
 
-  const findKey = (key: string) => {
+  const findKey = (name: string) => {
+    const key = SETTING_ALIASES[name] ?? name
     const k = expandedKeys().find((k) => k.key === key)
     if (!k) {
       const near = expandedKeys().filter((x) => x.key.toLowerCase().includes(key.toLowerCase().split(".")[0]))
@@ -540,7 +563,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
         return folder(value, caller)
       case "model": {
         if (value === null || value === "") return null
-        if (typeof value === "string") return parseModelArg(value, type.harness)
+        if (typeof value === "string") return parseModelArg(value, key.split(".")[1] as Harness)
         const m = value as ModelRef
         if (!m || typeof m !== "object" || typeof m.providerID !== "string" || typeof m.id !== "string")
           throw bad(describeType(type))
@@ -591,6 +614,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       if (value === "live" && !adapter?.cli) throw new CliError("UNSUPPORTED_HARNESS", `${sub} has no live details, only links`)
       return host.setSettings({ adapterModes: { ...s.adapterModes, [sub!]: value as "off" | "links" | "live" } })
     }
+    if (root === "defaultModels") return host.setSettings({ defaultModels: withModel(s.defaultModels, sub as Harness, value as ModelRef | null) })
     if (sub) return host.setSettings({ [root]: { ...(s[root] as object), [sub]: value } } as Partial<Settings>)
     host.setSettings({ [root]: value } as Partial<Settings>)
   }
@@ -602,8 +626,6 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     defaultDirectory: null,
     defaultSpace: null,
     defaultModelEnabled: false,
-    defaultModel: null,
-    defaultFxModel: null,
     favoriteModels: [],
     ctrlInstructions: true,
     sounds: true,
@@ -1096,8 +1118,8 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     },
     "space set": (args, req) => {
       const space = resolveSpace(args.space, req.caller)
-      const patch = spacePatch(args, req.caller)
-      if (!Object.keys(patch).length) throw new CliError("USAGE", "Nothing to set", { hint: "Pass at least one of --directory, --harness, --model, --fx-model, --model-enabled, --instructions, --ctrl-instructions" })
+      const patch = spacePatch(args, req.caller, space)
+      if (!Object.keys(patch).length) throw new CliError("USAGE", "Nothing to set", { hint: "Pass at least one of --directory, --harness, --model, --model-enabled, --instructions, --ctrl-instructions" })
       const before = JSON.stringify(space)
       store.patchSpace(space.id, patch)
       const changed = JSON.stringify(space) !== before

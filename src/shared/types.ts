@@ -32,6 +32,17 @@ export const FX_PREFIX = "fx:"
 
 export const harnessOf = (sessionID: string): Harness => (sessionID.startsWith(FX_PREFIX) ? "fx" : "opencode")
 
+/** A model per harness (space and app default): each harness has its own model ids, so each gets its own pick. */
+export type HarnessModels = Partial<Record<Harness, ModelRef>>
+
+/** The map with that harness's model set, or removed for null. */
+export const withModel = (models: HarnessModels | undefined, harness: Harness, model: ModelRef | null): HarnessModels => {
+  const next = { ...models }
+  if (model) next[harness] = model
+  else delete next[harness]
+  return next
+}
+
 export type ResourcesScope = "session" | "space"
 
 /** The resources panel scope picked in this session: each session keeps its own, "session" until changed. */
@@ -51,10 +62,8 @@ export type Space = {
   collapsed?: boolean
   /** Harness new sessions in this space start with; unset = the app default */
   harness?: Harness
-  /** opencode model new sessions in this space start with (when modelEnabled isn't false) */
-  model?: ModelRef
-  /** fx model, same rules */
-  fxModel?: ModelRef
+  /** Model new sessions in this space start with, per harness (when modelEnabled isn't false) */
+  models?: HarnessModels
   /** Off: the space doesn't set a model and the app default applies. Unset = on, for older state. */
   modelEnabled?: boolean
   /** Extra instructions attached to every new session in this space (fx: its system prompt at creation, src/main/fx-instructions.ts) */
@@ -97,8 +106,8 @@ export type SpacePatch = {
   name?: string
   directory?: string | null
   harness?: Harness | null
-  model?: ModelRef | null
-  fxModel?: ModelRef | null
+  /** Merged into the space's models: a null entry clears that harness's model */
+  models?: Partial<Record<Harness, ModelRef | null>>
   modelEnabled?: boolean
   instructions?: string | null
   ctrlInstructions?: boolean | null
@@ -189,10 +198,8 @@ export type Settings = {
   defaultDirectory: string | null
   /** Space new chats (⌘N, New chat) land in; null = no space. A deleted space falls back to none. */
   defaultSpace: string | null
-  /** opencode model for new sessions (spaces can override), used when defaultModelEnabled */
-  defaultModel: ModelRef | null
-  /** fx model for new sessions, same rules */
-  defaultFxModel: ModelRef | null
+  /** Model for new sessions per harness (spaces can override), used when defaultModelEnabled */
+  defaultModels: HarnessModels
   /** Off: ctrl passes no model and the harness's own default applies */
   defaultModelEnabled: boolean
   /** Starred model + variant pairs, first in the model menu (number keys 1–9 there) */

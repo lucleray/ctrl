@@ -92,7 +92,7 @@ but they can't be continued.
 | Delete | ✅ | ✅ | fx: the session folder (and its subagents') goes to the Trash |
 | New session in a space's folder | ✅ | ✅ | |
 | Harness per space / app default | ✅ | ✅ | |
-| Custom model per space / app default | ✅ | ✅ | Picked separately per harness · fx: `--model` and `--effort` |
+| Custom model per space / app default | ✅ | ✅ | Picked separately per harness, kept in one map keyed by harness id (`models`, `defaultModels`) · fx: `--model` and `--effort` |
 | Variant / effort (in the model menu) | ✅ | ✅ | fx: each model's `efforts` from `fx models --json` |
 | Space instructions | ✅ | ⚠️ | fx: the new session's system prompt (`fx acp`), from creation: an edit reaches new sessions only; a session moved to another space keeps its first space's |
 | ctrl instructions (agent knows it's in ctrl) | ✅ | ⚠️ | fx: in the same system prompt, from creation: turning it off later doesn't reach sessions started with it |
@@ -150,7 +150,9 @@ required part is needed to see its sessions; each optional capability turns on o
 simply hidden for harnesses that don't implement it.
 
 1. **Id and name:** add it to `Harness` and `HARNESSES` in `src/shared/types.ts`, with an id prefix like
-   fx's (`harnessOf()`), so its sessions don't collide with opencode's.
+   fx's (`harnessOf()`), so its sessions don't collide with opencode's. Settings follow the list: the harness
+   menus, a default model row in Settings → Sessions, `defaultModels.<harness>` and `space set --model
+   <harness>=…` in the CLI. Its model ref format goes in `parseModel()` (`src/shared/cli/settings.ts`).
 2. **Sessions (required):** a class implementing `HarnessSource` (`sessions`, `problem`), listed in
    `harnesses()` in `src/main/main.ts`. `src/main/fx.ts` is the smallest example.
 3. **Chat:** how a session shows on the right (`chat` below). Every session shows as a chat: ctrl runs no

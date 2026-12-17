@@ -877,10 +877,10 @@ const harnessFor = (space?: Space): Harness => {
 /** Space model for that harness if it sets one, else the app default if on, else none (the harness decides). */
 const modelFor = (harness: Harness, space?: Space) => {
   const on = (space?.modelEnabled ?? true) && space
-  const spaceModel = harness === "fx" ? space?.fxModel : space?.model
+  const spaceModel = space?.models?.[harness]
   if (on && spaceModel) return spaceModel
-  const { defaultModel, defaultFxModel, defaultModelEnabled } = store.data.settings
-  return (defaultModelEnabled && (harness === "fx" ? defaultFxModel : defaultModel)) || undefined
+  const { defaultModels, defaultModelEnabled } = store.data.settings
+  return (defaultModelEnabled && defaultModels[harness]) || undefined
 }
 
 type NewSessionOptions = {
