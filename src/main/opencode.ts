@@ -4,7 +4,8 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { findOpencode } from "./opencode-bin"
 import { CTRL_INSTRUCTIONS } from "../shared/ctrl-instructions"
-import type { HarnessSource } from "./harness"
+import { CliError } from "../shared/cli/protocol"
+import type { CreateOptions, HarnessSource } from "./harness"
 import { OpenCodeChat } from "./opencode-chat"
 import type {
   McpServerConfig,
@@ -17,6 +18,7 @@ import type {
   SessionActivity,
   SessionItem,
 } from "../shared/types"
+import { OPENCODE_INSTALL } from "../shared/types"
 import { memoryAskedForms, type AskedForms } from "./questions"
 import type { ChatPending, FormAnswer, FormField } from "./remote"
 
@@ -181,7 +183,11 @@ export class OpenCodeService implements HarnessSource {
   server: OpencodeServer = { state: "checking" }
   private checking = false
 
+  /** Found installed: start() ran. */
+  started = false
+
   async start() {
+    this.started = true
     await this.connect()
     void this.listen()
     setInterval(() => void this.checkHealth(), HEALTH_INTERVAL_MS)
@@ -831,8 +837,10 @@ export class OpenCodeService implements HarnessSource {
     await this.client?.session.view({ sessionID, idle: at }).catch(() => {})
   }
 
-  async createSession(directory: string, opts: { model?: ModelRef; instructions?: string; ctrl?: boolean } = {}) {
-    const session = await this.client!.session.create({ location: { directory }, model: opts.model })
+  async create(directory: string, opts: CreateOptions) {
+    if (!this.started) throw new CliError("HARNESS_MISSING", `opencode isn't installed. Install it with: ${OPENCODE_INSTALL}`)
+    if (!this.client) throw new Error("opencode isn't reachable yet, try again in a moment")
+    const session = await this.client.session.create({ location: { directory }, model: opts.model })
     if (opts.instructions?.trim()) {
       // Durable and invisible in the transcript: opencode adds it to the system context of every turn.
       await this.client!.session.instructions.entry.put({

@@ -21,8 +21,17 @@ export interface HarnessSource {
   readonly sessions: SessionItem[]
   /** Set while the harness's sessions can't be read; shown in the sidebar banner. */
   readonly problem: string | null
+  /** Found installed and started: its sessions are read, and new sessions can go to it. */
+  readonly started: boolean
 
   // ---- optional capabilities ----
+
+  /**
+   * Creates a session in `cwd` and returns its id: new sessions from the sidebar, the menus, the phone, `/new`
+   * and `ctrl session new` all end here. Throws a CliError("HARNESS_MISSING") saying how to fix it when it
+   * can't (too old). Without it, the harness's sessions are listed but ctrl starts none.
+   */
+  create?(cwd: string, opts: CreateOptions): Promise<string>
 
   /**
    * Shells and subagents still running for a session, counted over its subagents too. Shown in the sidebar
@@ -112,6 +121,26 @@ export interface HarnessChat {
    * showing it re-read it. `modelChanged`: its model was picked elsewhere (the TUI), for the model picker.
    */
   onChange?: (sessionID: string, modelChanged: boolean) => void
+}
+
+/** What a new session starts with: its space's (or the app's) model and instructions. */
+export type CreateOptions = {
+  /** None: the harness picks */
+  model?: ModelRef
+  /** The space's instructions */
+  instructions?: string
+  /** Tell the agent it runs in ctrl (CTRL_INSTRUCTIONS) */
+  ctrl: boolean
+}
+
+/** The harnesses new sessions can go to, in list order. */
+export const creatable = (sources: HarnessSource[]): Harness[] =>
+  sources.filter((s) => s.started && s.create).map((s) => s.harness)
+
+/** `wanted` when it can take new sessions, else the first harness that can (else `wanted`, which then says what's missing). */
+export function pickHarness(wanted: Harness, sources: HarnessSource[]): Harness {
+  const ready = creatable(sources)
+  return ready.includes(wanted) ? wanted : (ready[0] ?? wanted)
 }
 
 /** The harness's sessions, with what its optional capabilities add. */
