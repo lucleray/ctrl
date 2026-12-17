@@ -165,3 +165,5 @@ simply hidden for harnesses that don't implement it.
      routes the chat views to them.
    - `skillFolders()`: the global folders it loads skills from, for its column in Settings → Skills.
 5. **Support table** above: add a column and fill in what works.
+
+Next: every harness through the AI SDK's HarnessAgent, see [plans/harness-agent.md](plans/harness-agent.md).
