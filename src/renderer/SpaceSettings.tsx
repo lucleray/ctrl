@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { HARNESSES, type FxCheck, type ModelChoices, type Settings, type Space } from "../shared/types"
+import { HARNESSES, type FxCheck, type Harness, type ModelChoices, type Settings, type Space } from "../shared/types"
 import { shortPath } from "./format"
 import { Icon } from "./icons"
 import { ModelPicker } from "./ModelPicker"
@@ -19,10 +19,7 @@ export function SpaceSettings({
 }) {
   const harness = space.harness ?? settings.defaultHarness
   const harnessName = HARNESSES.find((h) => h.id === harness)!.name
-  const modelKey = harness === "fx" ? "fxModel" : "model"
-  const appDefault = settings.defaultModelEnabled
-    ? (harness === "fx" ? settings.defaultFxModel : settings.defaultModel)
-    : null
+  const appDefault = (settings.defaultModelEnabled && settings.defaultModels[harness]) || null
   const root = useRef<HTMLDivElement>(null)
   const [name, setName] = useState(space.name)
   const [instructions, setInstructions] = useState(space.instructions ?? "")
@@ -46,8 +43,8 @@ export function SpaceSettings({
   }, [harness, space.directory])
 
   // Older state has a model but no flag: that meant on.
-  const modelOn = space.modelEnabled ?? !!space.model
-  const model = space[modelKey] ?? null
+  const model = space.models?.[harness] ?? null
+  const modelOn = space.modelEnabled ?? !!model
 
   // Text fields save on blur; also flush on close, which unmounts without a blur.
   const pending = useRef({ name, instructions })
@@ -141,24 +138,17 @@ export function SpaceSettings({
                 {harness === "fx" && fx.state === "missing" ? " fx isn't installed yet." : ""}
               </div>
             </div>
-            <div className="segmented">
-              <button
-                className={space.harness ? "" : "on"}
-                title={`Follows Settings (${settings.defaultHarness})`}
-                onClick={() => void window.ctrl.updateSpace(space.id, { harness: null })}
-              >
-                Default
-              </button>
+            <select
+              value={space.harness ?? ""}
+              onChange={(e) => void window.ctrl.updateSpace(space.id, { harness: (e.target.value || null) as Harness | null })}
+            >
+              <option value="">Default ({HARNESSES.find((h) => h.id === settings.defaultHarness)!.name})</option>
               {HARNESSES.map((h) => (
-                <button
-                  key={h.id}
-                  className={space.harness === h.id ? "on" : ""}
-                  onClick={() => void window.ctrl.updateSpace(space.id, { harness: h.id })}
-                >
+                <option key={h.id} value={h.id}>
                   {h.name}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           </div>
 
           <div className="setting setting-with-sub">
@@ -174,7 +164,7 @@ export function SpaceSettings({
                 void window.ctrl.updateSpace(space.id, {
                   modelEnabled: on,
                   // First time on: start from the app's custom model, if there is one.
-                  ...(on && !model && appDefault ? { [modelKey]: appDefault } : {}),
+                  ...(on && !model && appDefault ? { models: { [harness]: appDefault } } : {}),
                 })
               }
             />
@@ -185,7 +175,7 @@ export function SpaceSettings({
               error={modelError}
               value={model}
               enabled={modelOn}
-              onChange={(next) => void window.ctrl.updateSpace(space.id, { [modelKey]: next })}
+              onChange={(next) => void window.ctrl.updateSpace(space.id, { models: { [harness]: next } })}
               fallback={
                 appDefault
                   ? { label: "App custom model", detail: "Uses the custom model from ctrl's settings" }

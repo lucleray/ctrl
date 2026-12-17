@@ -4,6 +4,8 @@
  * `name`. Adding a command = one entry here + one handler in src/main/cli-handlers.ts.
  */
 
+import { HARNESSES } from "../types"
+
 export type ArgType = "string" | "int" | "bool" | "enum" | "json"
 
 export type ArgSpec = {
@@ -67,22 +69,23 @@ const space = (description = `Space: ${SPACES}`): ArgSpec => ({
 
 const limit: ArgSpec = { name: "limit", type: "int", default: 50, description: "Page size (max 500)" }
 const cursor: ArgSpec = { name: "cursor", type: "string", description: "`next` from the previous page" }
-const harnessArg: ArgSpec = { name: "harness", type: "enum", values: ["opencode", "fx"], description: "Harness" }
+const harnessArg: ArgSpec = { name: "harness", type: "enum", values: HARNESSES.map((h) => h.id), description: "Harness" }
 
 const spaceSettingFlags: ArgSpec[] = [
   { name: "directory", type: "string", description: "Folder new sessions start in; \"\" clears it (back to the defaultDirectory setting, else ~)" },
   {
     name: "harness",
     type: "enum",
-    values: ["opencode", "fx", "default"],
+    values: [...HARNESSES.map((h) => h.id), "default"],
     description: "Harness for new sessions; `default` follows the app setting",
   },
   {
     name: "model",
     type: "string",
-    description: "opencode model for new sessions, `<provider>/<model>[#<variant>]`; \"\" clears it",
+    list: true,
+    description:
+      "Model for new sessions, per harness: `<harness>=<ref>` (`opencode=<provider>/<model>[#<variant>]`, `fx=<model>[#<effort>]`), or a bare `<ref>` for the harness the space uses; an empty ref clears it",
   },
-  { name: "fx-model", type: "string", description: "fx model for new sessions, `<model>[#<effort>]`; \"\" clears it" },
   {
     name: "model-enabled",
     type: "bool",
@@ -464,7 +467,7 @@ export const COMMANDS: CommandSpec[] = [
     args: [space(), ...spaceSettingFlags],
     returns: "Space & {changed}",
     harness: ["Instructions apply to opencode sessions only."],
-    examples: ['ctrl space set name:front --directory ~/code/acme-app --harness fx --fx-model "anthropic/claude-x#high"'],
+    examples: ['ctrl space set name:front --directory ~/code/acme-app --harness fx --model "fx=anthropic/claude-x#high"'],
     mutates: true,
   },
   {
@@ -526,7 +529,7 @@ export const COMMANDS: CommandSpec[] = [
       { name: "value", type: "string", positional: true, required: true, placeholder: "<value>", description: "New value" },
     ],
     returns: "{key, value, changed}",
-    examples: ["ctrl settings set appearance dark", 'ctrl settings set defaultModel "openrouter/anthropic/claude-x#high"'],
+    examples: ["ctrl settings set appearance dark", 'ctrl settings set defaultModels.opencode "openrouter/anthropic/claude-x#high"'],
     mutates: true,
   },
   {
@@ -1161,8 +1164,7 @@ export const OBJECTS: Record<string, string> = {
   collapsed: boolean
   directory: string | null   // folder new sessions start in; null = defaultDirectory setting, else ~
   harness: "opencode" | "fx" | null   // null = app default
-  model: string | null       // opencode model ref, "<provider>/<model>[#<variant>]"
-  fxModel: string | null     // fx model ref, "<model>[#<effort>]"
+  models: {opencode: string | null, fx: string | null}   // model ref per harness: opencode "<provider>/<model>[#<variant>]", fx "<model>[#<effort>]"
   modelEnabled: boolean
   instructions: string | null
   ctrlInstructions: boolean | null   // ctrl instruction on its opencode sessions; null = app setting

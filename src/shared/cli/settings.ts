@@ -1,8 +1,8 @@
-import type { ModelRef } from "../types"
+import { HARNESSES, type Harness, type ModelRef } from "../types"
 
 /**
  * Settings the CLI can read and write, as flat dotted keys (docs/CLI.md → settings). Keys with a
- * `<placeholder>` expand to one key per item (sound event, shortcut command, resource adapter).
+ * `<placeholder>` expand to one key per item (sound event, shortcut command, resource adapter, harness).
  */
 export type SettingType =
   | { kind: "enum"; values: readonly string[] }
@@ -11,7 +11,7 @@ export type SettingType =
   | { kind: "string"; nullable: true }
   | { kind: "folder" }
   | { kind: "space" }
-  | { kind: "model"; harness: "opencode" | "fx" }
+  | { kind: "model" }
   | { kind: "sound" }
   | { kind: "accelerators" }
   | { kind: "favorites" }
@@ -23,7 +23,7 @@ export const SETTING_KEYS: SettingKey[] = [
   { key: "fontSize", type: { kind: "int", min: 9, max: 24 }, description: "Session text size in px (terminal and chat)" },
   {
     key: "defaultHarness",
-    type: { kind: "enum", values: ["opencode", "fx"] },
+    type: { kind: "enum", values: HARNESSES.map((h) => h.id) },
     description: "Harness new sessions start with; spaces can override",
   },
   {
@@ -42,14 +42,9 @@ export const SETTING_KEYS: SettingKey[] = [
     description: "Off: ctrl passes no model and the harness picks its own",
   },
   {
-    key: "defaultModel",
-    type: { kind: "model", harness: "opencode" },
-    description: "opencode model for new sessions, used when defaultModelEnabled",
-  },
-  {
-    key: "defaultFxModel",
-    type: { kind: "model", harness: "fx" },
-    description: "fx model for new sessions, used when defaultModelEnabled",
+    key: "defaultModels.<harness>",
+    type: { kind: "model" },
+    description: "Model for new sessions of that harness (opencode, fx), used when defaultModelEnabled; spaces can override",
   },
   {
     key: "favoriteModels",
@@ -125,9 +120,7 @@ export function describeType(t: SettingType): string {
     case "space":
       return "space id | name:<name> | null"
     case "model":
-      return t.harness === "fx"
-        ? '"<model>[#<effort>]" | {providerID:"fx",id,variant?} | null'
-        : '"<provider>/<model>[#<variant>]" | {providerID,id,variant?} | null'
+      return '"<provider>/<model>[#<variant>]" (opencode) | "<model>[#<effort>]" (fx) | {providerID,id,variant?} | null'
     case "sound":
       return "system sound name | absolute path | null"
     case "accelerators":
@@ -138,12 +131,18 @@ export function describeType(t: SettingType): string {
 }
 
 /** "openrouter/anthropic/claude-x#high" → {providerID:"openrouter", id:"anthropic/claude-x", variant:"high"}; fx has no provider part. */
-export function parseModel(value: string, harness: "opencode" | "fx"): ModelRef | undefined {
+export function parseModel(value: string, harness: Harness): ModelRef | undefined {
   const [ref, variant] = value.split("#", 2)
   if (harness === "fx") return ref ? { providerID: "fx", id: ref, ...(variant ? { variant } : {}) } : undefined
   const slash = ref.indexOf("/")
   if (slash <= 0 || slash === ref.length - 1) return undefined
   return { providerID: ref.slice(0, slash), id: ref.slice(slash + 1), ...(variant ? { variant } : {}) }
+}
+
+/** Settings keys renamed since: still accepted by `settings get / set / reset`. */
+export const SETTING_ALIASES: Record<string, string> = {
+  defaultModel: "defaultModels.opencode",
+  defaultFxModel: "defaultModels.fx",
 }
 
 export function formatModel(model: ModelRef | null | undefined): string | null {

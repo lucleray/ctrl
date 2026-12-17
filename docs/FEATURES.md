@@ -8,8 +8,9 @@ where it lives.
 
 - Two harnesses, opencode and fx, side by side: both kinds of session in the sidebar, Recents and the same
   space. What each supports: [HARNESSES.md](HARNESSES.md)
-- Harness for new sessions in Settings → Sessions, overridable per space; the space ⋯ menu also offers a
-  new session with the other one (`src/main/main.ts`)
+- Harness for new sessions in Settings → Sessions, overridable per space: a menu listing `HARNESSES`, so a
+  new harness shows up without a new setting; the space ⋯ menu also offers a new session with the other one
+  (`src/main/main.ts`)
 - New sessions show in the sidebar right away ("New session"), whatever the harness, and stay there when you
   switch away or ctrl restarts, even before their first message. fx only writes a session at its first prompt:
   until then ctrl keeps it (`unstarted` in `state.json`) with its space, parent and draft, under fx's id.
@@ -47,8 +48,9 @@ where it lives.
 - Move sessions between spaces by drag and drop, onto Recents to unassign, or via right-click → Move to
 - ⋯ menu: new session in space, rename, space settings, archive all sessions, delete space (`src/main/main.ts`)
 - Space settings for new sessions started from ctrl in that space: folder (unset follows Settings → Sessions →
-  Folder), harness, model (toggle + variant,
-  one per harness), instructions attached as an invisible session instruction (fx: the new session's system
+  Folder), harness (Default or one from the list), model (toggle + variant,
+  one per harness, kept in one map keyed by harness: `models` in `state.json`, migrated from the older
+  `model` / `fxModel`), instructions attached as an invisible session instruction (fx: the new session's system
   prompt, `src/main/fx-instructions.ts`), ctrl instructions Default / On / Off
   (`src/renderer/SpaceSettings.tsx`)
 - Status rollup on a folded space or parent session: shows the loudest signal of its sessions, background work
@@ -393,8 +395,9 @@ where it lives.
 - Sessions: harness for new sessions, what's installed, default folder for new sessions whose space has none
   (unset = ~; e.g. one shared folder so opencode loads a single location instead of one per worktree), default space for
   new chats (⌘N, New chat, the palette, `ctrl session new` with no `--space` and no parent; a deleted space falls back to
-  none; the companion's opencode chats still start with no space, since nothing is created until you send), default model per harness (toggle, searchable
-  model menu with variants and favorites) (`src/renderer/ModelPicker.tsx`)
+  none; the companion's opencode chats still start with no space, since nothing is created until you send), default model per harness (toggle, then a row
+  per harness in `HARNESSES`, searchable model menu with variants and favorites; one `defaultModels` map keyed
+  by harness, migrated from the older `defaultModel` / `defaultFxModel`) (`src/renderer/ModelPicker.tsx`)
 - ctrl instructions (on by default, Show text): an invisible instruction entry (`ctrl.cli`) on opencode sessions
   telling the agent it runs in ctrl, how to look around with the `ctrl` CLI, and how to show you an image or
   video (`![alt](path-or-url)` in its reply). Added at creation and synced on
@@ -527,8 +530,10 @@ where it lives.
   focus, rename, move, archive / unarchive, send, wait for a status, stop, `ref`,
   reference one session in another, read a session's digest (`src/main/cli-handlers.ts`)
 - Spaces: list, get, create, rename, set folder / harness / model / instructions / ctrl instructions, reorder, fold, archive all,
-  delete
+  delete. `--model <harness>=<ref>` (repeatable, a bare ref is for the space's harness) and `models` in the
+  reply, one entry per harness
 - Settings: list (typed, with allowed values and defaults), get, set, reset, as dotted keys
+  (`defaultModels.<harness>`, one per harness; the older `defaultModel` / `defaultFxModel` still work)
 - UI: what's on screen, the new-session screen with a prefilled prompt, window show / hide / raise, resources
   panel, sidebar width, Recents / Archived folding, settings page, ⌘P palette with a query, toast
 - Skills: `skill list [--partial]` (every skill, the folders it's in and which harness loads it, from the last scan),

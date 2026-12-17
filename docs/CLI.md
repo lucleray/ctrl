@@ -263,7 +263,8 @@ ctrl worktree update
 
 # Settings
 ctrl settings set appearance dark
-ctrl settings set defaultModel "openrouter/anthropic/claude-haiku-4.5"
+ctrl settings set defaultModels.opencode "openrouter/anthropic/claude-haiku-4.5"
+ctrl space set name:front --model "fx=anthropic/claude-haiku-4.5#high"
 ```
 
 ## Open questions

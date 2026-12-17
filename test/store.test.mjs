@@ -59,6 +59,33 @@ describe("loading", () => {
     assert.equal(s.soundChoices.finished, "Hero", "missing sound choices keep their default")
     assert.equal(new Store(path).data.ui.recentsCollapsed, false, "missing ui fields keep their default")
   })
+
+  test("older state migrates: a model key per harness becomes one map, in settings and spaces", () => {
+    const path = file()
+    const a = { providerID: "a", id: "b" }
+    const f = { providerID: "fx", id: "c", variant: "high" }
+    writeFileSync(
+      path,
+      JSON.stringify({
+        viewedSince: 1,
+        settings: { defaultModel: a, defaultFxModel: null, defaultModelEnabled: true },
+        spaces: [
+          { id: "spc_a", name: "A", model: a, fxModel: f, modelEnabled: true },
+          { id: "spc_b", name: "B", fxModel: f },
+          { id: "spc_c", name: "C" },
+        ],
+      }),
+    )
+    const { settings, spaces } = new Store(path).data
+    assert.deepEqual(settings.defaultModels, { opencode: a })
+    assert.equal("defaultModel" in settings, false)
+    assert.equal("defaultFxModel" in settings, false)
+    assert.deepEqual(spaces, [
+      { id: "spc_a", name: "A", models: { opencode: a, fx: f }, modelEnabled: true },
+      { id: "spc_b", name: "B", models: { fx: f } },
+      { id: "spc_c", name: "C" },
+    ])
+  })
 })
 
 describe("spaces", () => {
@@ -83,6 +110,18 @@ describe("spaces", () => {
     assert.deepEqual(store.space(id), { id, name: "B", directory: "/x", instructions: "be nice" })
     store.patchSpace(id, { name: "", directory: null, instructions: "   " })
     assert.deepEqual(store.space(id), { id, name: "B" })
+  })
+
+  test("patchSpace merges models per harness; a null one clears only that harness", () => {
+    const store = fresh()
+    const id = store.createSpace("A")
+    const m = { providerID: "p", id: "m" }
+    store.patchSpace(id, { models: { opencode: m } })
+    store.patchSpace(id, { models: { fx: { providerID: "fx", id: "f" } } })
+    store.patchSpace(id, { models: { fx: null } })
+    assert.deepEqual(store.space(id).models, { opencode: m })
+    store.patchSpace(id, { models: { opencode: null } })
+    assert.equal("models" in store.space(id), false)
   })
 
   test("deleting a space unfiles its sessions; restoring puts both back", () => {

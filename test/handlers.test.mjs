@@ -78,10 +78,13 @@ describe("spaces", () => {
 
     assert.equal(run("space rename", { space: a.id, name: "Alpha" }).changed, false)
     assert.equal(run("space rename", { space: "name:alpha", name: "A" }).changed, true)
-    assert.equal(run("space set", { space: a.id, harness: "default", model: "openrouter/claude#high" }).model, "openrouter/claude#high")
+    assert.deepEqual(run("space set", { space: a.id, harness: "default", model: ["openrouter/claude#high"] }).models, { opencode: "openrouter/claude#high", fx: null })
     assert.equal(store.space(a.id).harness, undefined)
+    assert.deepEqual(run("space set", { space: a.id, model: ["fx=gpt#low", "opencode="] }).models, { opencode: null, fx: "gpt#low" })
+    assert.deepEqual(store.space(a.id).models, { fx: { providerID: "fx", id: "gpt", variant: "low" } })
     fails(() => run("space set", { space: a.id }), "USAGE")
-    fails(() => run("space set", { space: a.id, model: "nope" }), "USAGE")
+    fails(() => run("space set", { space: a.id, model: ["nope"] }), "USAGE")
+    fails(() => run("space set", { space: a.id, model: ["claude=x/y"] }), "USAGE")
     fails(() => run("space set", { space: a.id, directory: join(tmp, "missing") }), "NOT_FOUND")
 
     assert.equal(run("space fold", { space: a.id }).changed, true)
@@ -248,9 +251,14 @@ describe("settings", () => {
     fails(() => set("appearance", "purple"), "USAGE")
     assert.equal(set("sounds", "false").value, false)
     fails(() => set("sounds", "nope"), "USAGE")
-    assert.equal(set("defaultModel", "openrouter/claude#high").value, "openrouter/claude#high")
-    assert.deepEqual(store.data.settings.defaultModel, { providerID: "openrouter", id: "claude", variant: "high" })
-    assert.equal(set("defaultFxModel", "gpt#low").value, "gpt#low")
+    assert.equal(set("defaultModels.opencode", "openrouter/claude#high").value, "openrouter/claude#high")
+    assert.equal(set("defaultModels.fx", "gpt#low").value, "gpt#low")
+    assert.deepEqual(store.data.settings.defaultModels, {
+      opencode: { providerID: "openrouter", id: "claude", variant: "high" },
+      fx: { providerID: "fx", id: "gpt", variant: "low" },
+    })
+    assert.equal(set("defaultFxModel", null).key, "defaultModels.fx", "the old key still works")
+    assert.deepEqual(Object.keys(store.data.settings.defaultModels), ["opencode"])
     assert.equal(set("soundChoices.failed", "Ping").value, "Ping")
     fails(() => set("soundChoices.failed", "Nope"), "USAGE")
     assert.deepEqual(set("shortcuts.palette", "Cmd+J").value, ["Cmd+J"])
