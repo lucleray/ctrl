@@ -166,8 +166,7 @@ describe("tools.json", () => {
 })
 
 /** A ToolsService on a temp tools.json, with fake harnesses. */
-const service = ({ opencodeServers = [], fxActive = false, fxInstalled = false } = {}) => {
-  const file = join(mkdtempSync(join(tmp, "svc-")), "tools.json")
+const service = ({ opencodeServers = [], fxActive = false, fxInstalled = false, file = join(mkdtempSync(join(tmp, "svc-")), "tools.json") } = {}) => {
   const { ui, events } = fakeUi()
   const calls = []
   const host = {
@@ -213,6 +212,17 @@ describe("ToolsService", () => {
     assert.equal(svc.remove("mcp:notion"), true)
     assert.equal(svc.remove("mcp:notion"), false)
     svc.stop()
+  })
+
+  test("starts on an existing tools.json (the launch after a scan)", async () => {
+    const servers = [{ name: "linear", status: "connected" }]
+    const { svc, file } = service({ opencodeServers: servers })
+    await svc.scan()
+    svc.applyScan(["mcp:linear"])
+    svc.stop()
+    const { svc: again } = service({ opencodeServers: servers, file })
+    assert.equal(again.items().find((t) => t.id === "mcp:linear").state, "ok")
+    again.stop()
   })
 
   test("a server missing from a harness: one 'Set up' toast for the harness, which adds it", async () => {
