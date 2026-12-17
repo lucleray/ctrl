@@ -174,15 +174,15 @@ Wherever a command takes a session or a space, it also takes a selector:
 
 ```text
 install.sh ──► /Applications/ctrl.app/Contents/Resources/cli/ctrl ◄── ~/.local/bin/ctrl (symlink)
-first launch ──► toast "Let agents read your sessions and drive ctrl?" ──► read-session + ctrl skills
+first launch ──► toast "Let agents read your sessions and drive ctrl?" ──► ctrl skill
 ```
 
 - **The installer** (`install.sh`) links `~/.local/bin/ctrl` to the launcher inside the app. The link points
   into the bundle, so updates (which replace the bundle in place) keep it current. It relinks links to other
   copies of ctrl, leaves anything else named `ctrl` alone, and says when `~/.local/bin` isn't in `PATH` or
   another `ctrl` comes first.
-- **First launch:** after the welcome screen, one toast offers to set up agents: the read-session and ctrl
-  skills, plus the link if it's missing. Existing installs get the same offer once.
+- **First launch:** after the welcome screen, one toast offers to set up agents: the ctrl skill, plus the
+  link if it's missing. Existing installs get the same offer once.
 - **Inside ctrl's terminals:** works even without the link. ctrl puts its CLI first in `PATH` and sets
   `CTRL_SOCKET` in the TUI and fx terminals, and the installed app adds it to the `PATH` of the opencode
   service it starts.

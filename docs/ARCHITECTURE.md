@@ -290,7 +290,7 @@ ctrl (dist/cli/cli.cjs) ──JSON──► ctrl.sock ──► cli-server.ts �
 - **One registry** (`src/shared/cli/commands.ts`) drives argv parsing, `ctrl help`, the generated
   [CLI-REFERENCE.md](CLI-REFERENCE.md), and handler lookup.
 - **Cheap for main:** reads come from memory; waits subscribe to state pushes; `session read` runs
-  `digest.mjs` in a child process.
+  `digest/digest.mjs` in a child process, with ctrl's own runtime (no node needed).
 
 ## Worktrees
 

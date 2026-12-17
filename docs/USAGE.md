@@ -14,9 +14,9 @@ The one-liner in the [README](../README.md#-install) installs the latest release
   **Settings → About** has a manual check. The same one-liner also reinstalls.
 - **First launch:** a welcome screen shows which harnesses (fx, opencode) are installed, with install commands
   for the missing ones. With both, you pick the one new sessions start with. **Settings → About → Welcome
-  screen** shows it again. Then ctrl offers to install the `read-session` skill (also in **Settings → Agents**), so agents can read sessions you drag onto the terminal.
+  screen** shows it again. Then ctrl offers to install the `ctrl` skill and command line (also in **Settings → Agents**), so agents can drive ctrl and read sessions you drag onto the terminal.
 - **Uninstall:** delete `/Applications/ctrl.app` and `~/Library/Application Support/ctrl`, plus
-  `~/.config/opencode/skills/read-session` and `~/.config/opencode/skills/ctrl` if you installed the skills,
+  `~/.config/opencode/skills/ctrl` if you installed the skill,
   and `~/.local/bin/ctrl` if you installed the command line. Your opencode sessions aren't touched.
 
 ## Everyday use
@@ -44,11 +44,10 @@ The one-liner in the [README](../README.md#-install) installs the latest release
 - ⌘1–9 jumps to the Nth visible session; hold ⌘ to see the numbers
 - Drag a session onto the terminal to reference it: ctrl pastes `@session[Title](id)` (`session[…]` in
   fx, where `@` attaches a file) and
-  the `read-session` skill lets the agent read its context via `digest.sh <id>`. ctrl installs it
-  into `~/.config/opencode/skills` as a copy it manages (`src/main/skill.ts`), refreshed when ctrl's
-  version changes. Copies it didn't make (like a dev symlink of `skills/read-session` in
-  `~/.agents/skills`) are left alone. `digest.sh` runs with `node`, or with ctrl's own runtime when
-  node isn't installed
+  the agent reads its context with `ctrl session read <id>` (the ctrl skill and the ctrl instruction tell it
+  to). ctrl installs the skill into `~/.config/opencode/skills` as a copy it manages (`src/main/skill.ts`),
+  refreshed when ctrl's version changes. Copies it didn't make (like a dev symlink of `skills/ctrl` in
+  `~/.agents/skills`) are left alone. The digest runs with ctrl's own runtime, so node isn't needed
 - ⌘P search · ⌘N new chat · ⌘T new session in the current session's folder and space ·
   ⌘W archive the current session · ⌘, settings. All rebindable in **Settings → Shortcuts**
   (`src/shared/shortcuts.ts`)

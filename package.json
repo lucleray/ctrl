@@ -79,6 +79,10 @@
         "to": "skills"
       },
       {
+        "from": "digest",
+        "to": "digest"
+      },
+      {
         "from": "dist/cli",
         "to": "cli"
       },

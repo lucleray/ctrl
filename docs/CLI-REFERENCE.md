@@ -424,7 +424,7 @@ A digest of a session (turns, final replies, tools, files), to load its context
 ctrl session read <session> [--turn <n>]
 ```
 
-- The same digest the read-session skill prints.
+- Use it to read a session referenced in a prompt, like `@session[Title](ses_…)` (dropped onto the terminal).
 
 | Argument | Meaning |
 |---|---|
@@ -1172,7 +1172,7 @@ ctrl tools remove <id>
 
 ### skill status
 
-ctrl's agent skills (read-session, ctrl): installed, outdated, external or missing
+ctrl's agent skill (ctrl): installed, outdated, external or missing
 
 ```text
 ctrl skill status
@@ -1182,15 +1182,15 @@ ctrl skill status
 
 ### skill install
 
-Installs one of ctrl's agent skills into opencode's global skills folder (fx reads it too) *(changes state)*
+Installs ctrl's agent skill (ctrl) into opencode's global skills folder (fx reads it too) *(changes state)*
 
 ```text
-ctrl skill install read-session|ctrl
+ctrl skill install [ctrl]
 ```
 
 | Argument | Meaning |
 |---|---|
-| `read-session\|ctrl` | Skill · required |
+| `[ctrl]` | Skill: ctrl ships one, ctrl · default: "ctrl" |
 
 **Returns:** `{name, state, path?}`
 
@@ -1232,15 +1232,15 @@ ctrl skill scan [--partial]
 
 ### skill uninstall
 
-Removes ctrl's copy of one of its agent skills *(changes state)*
+Removes ctrl's copy of its agent skill (ctrl) *(changes state)*
 
 ```text
-ctrl skill uninstall read-session|ctrl
+ctrl skill uninstall [ctrl]
 ```
 
 | Argument | Meaning |
 |---|---|
-| `read-session\|ctrl` | Skill · required |
+| `[ctrl]` | Skill: ctrl ships one, ctrl · default: "ctrl" |
 
 **Returns:** `{name, state, path?}`
 

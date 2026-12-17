@@ -414,7 +414,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "session read",
     summary: "A digest of a session (turns, final replies, tools, files), to load its context",
-    details: ["The same digest the read-session skill prints."],
+    details: ["Use it to read a session referenced in a prompt, like `@session[Title](ses_…)` (dropped onto the terminal)."],
     args: [session(), { name: "turn", type: "int", description: "Everything said in this turn instead" }],
     returns: "{id, digest:string}",
     harness: ["fx: a turn still in progress shows with what it did so far. fx ≥ 0.0.17 logs each step as it happens; older fx kept the turn in progress in `recovery.json`."],
@@ -874,15 +874,15 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "skill status",
-    summary: "ctrl's agent skills (read-session, ctrl): installed, outdated, external or missing",
+    summary: "ctrl's agent skill (ctrl): installed, outdated, external or missing",
     args: [],
     returns: "{items:[{name, state, path?}]}",
   },
   {
     name: "skill install",
-    summary: "Installs one of ctrl's agent skills into opencode's global skills folder (fx reads it too)",
+    summary: "Installs ctrl's agent skill (ctrl) into opencode's global skills folder (fx reads it too)",
     args: [
-      { name: "name", type: "enum", values: ["read-session", "ctrl"], positional: true, required: true, placeholder: "read-session|ctrl", description: "Skill" },
+      { name: "name", type: "enum", values: ["ctrl"], positional: true, default: "ctrl", placeholder: "[ctrl]", description: "Skill: ctrl ships one, ctrl" },
     ],
     returns: "{name, state, path?}",
     mutates: true,
@@ -907,9 +907,9 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "skill uninstall",
-    summary: "Removes ctrl's copy of one of its agent skills",
+    summary: "Removes ctrl's copy of its agent skill (ctrl)",
     args: [
-      { name: "name", type: "enum", values: ["read-session", "ctrl"], positional: true, required: true, placeholder: "read-session|ctrl", description: "Skill" },
+      { name: "name", type: "enum", values: ["ctrl"], positional: true, default: "ctrl", placeholder: "[ctrl]", description: "Skill: ctrl ships one, ctrl" },
     ],
     returns: "{name, state, path?}",
     mutates: true,

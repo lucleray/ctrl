@@ -341,9 +341,9 @@ where it lives.
 - ⌘-click links to open them in the browser, including URLs wrapped across lines (`src/renderer/wrapped-links.ts`).
   opencode 2.0.26+ opens clicked links itself (plain or ⌘-click), so ctrl leaves its links to the TUI
 - Drag a session onto the terminal to paste `@session[Title](id)` (`session[…]` without the `@` in fx, which
-  reads `@` as a file); the `read-session` skill lets the agent read it, opencode or fx, from either harness,
-  with or without node installed (`src/renderer/ReferenceDrop.tsx`, `skills/read-session`). An fx turn still
-  in progress shows with what it did so far
+  reads `@` as a file); the agent reads it with `ctrl session read <id>`, opencode or fx, from either harness,
+  with or without node installed (`src/renderer/ReferenceDrop.tsx`, `digest/digest.mjs`; the ctrl skill and
+  instruction point agents to it). An fx turn still in progress shows with what it did so far
 - Drop files from Finder onto the terminal to paste their escaped paths (`src/renderer/ReferenceDrop.tsx`)
 - Drag a row from the resources panel onto the terminal to paste its link, or its session mention for a
   referenced session (`src/renderer/ResourcesPanel.tsx`, `src/renderer/ReferenceDrop.tsx`)
@@ -450,7 +450,7 @@ where it lives.
   Mute sounds above). One sound per burst (most urgent wins),
   played with `afplay` (`src/main/attention.ts`, `src/main/sound.ts`). fx's own sounds are
   always off (`FX_SOUND=off`), so they never double up with ctrl's
-- Agents: install / uninstall the read-session skill, and the `ctrl` command line with its skill, with status
+- Agents: install / uninstall the `ctrl` command line with its skill, with status
 - About: ctrl's version, update status, Check for updates / Update and restart
 - Resizable sidebar (200–520px, double-click edge to reset), width saved (`src/renderer/ResizeHandle.tsx`)
 
@@ -602,10 +602,11 @@ where it lives.
 - Updates from GitHub Releases through GitHub's public API, no login: checked at launch and every 6h, sticky toast with Update, which
   downloads, swaps the app bundle once ctrl quits and relaunches. Settings → About shows the version
   and a manual check (`src/main/updater.ts`)
-- read-session skill: offered in a toast once the welcome screen is done (with the ctrl skill and command) and when a session is referenced without it,
-  installed into `~/.config/opencode/skills` from Settings → Agents (install / uninstall). ctrl's copies of
-  both skills (read-session, ctrl) are refreshed at launch when the bundled one changed, so each update
-  brings its skills; copies ctrl didn't make are left alone (`src/main/skill.ts`, `refreshSkill`)
+- One skill, `ctrl`: offered in a toast once the welcome screen is done (with the ctrl command) and when a
+  session is referenced without it, installed into `~/.config/opencode/skills` from Settings → Agents
+  (install / uninstall). ctrl's copy is refreshed at launch when the bundled one changed, so each update
+  brings its skill; copies ctrl didn't make are left alone. The read-session skill it used to ship is part
+  of it now: ctrl removes its own old copy at launch (`src/main/skill.ts`, `refreshSkill`)
 - arm64 and x64 builds, published with `npm run release` (`scripts/package.mjs`, `scripts/release.mjs`)
 
 ## App & dev

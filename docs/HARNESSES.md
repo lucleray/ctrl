@@ -108,14 +108,14 @@ so ctrl keeps a process per open session and reads its files and terminal output
 | Sounds | ✅ | ⚠️ | Same as status: fx's "needs you" and "failed" only for open sessions. fx's own sounds are turned off (`FX_SOUND=off`) |
 | Sessions open in another terminal | ✅ | ⚠️ | fx allows one process per session: shown, but ctrl can't open or delete them until that fx quits |
 | Skills audit (Settings → Skills) | ✅ | ✅ | `skillFolders()`: opencode reads `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`; fx also `~/.fx/skills`, which opencode doesn't |
-| Reference a session (drag onto the terminal) | ✅ | ✅ | Works across harnesses, with the `read-session` skill |
+| Reference a session (drag onto the terminal) | ✅ | ✅ | Works across harnesses: the agent runs `ctrl session read` |
 | Drop files from Finder | ✅ | ✅ | |
 | Drag a resource onto the terminal | ✅ | ✅ | Pastes its link, or its session mention |
 | ⌘-click links, wrapped URLs | ✅ | ✅ | opencode 2.0.26+ opens clicked links itself (a plain click works too), ctrl only handles them for older versions |
 | Light / dark (Settings → Appearance) | ✅ | ✅ | opencode: the TUI's theme follows it · fx: told through a color scheme report (`CSI ?997`) |
 | Terminal theme | ⚠️ | ⚠️ | No ctrl setting yet: each keeps its own (opencode's `cli.json`, fx's `~/.fx/settings.json`) |
 | Text size (Settings → Appearance) | ✅ | ✅ | ctrl-side: the terminals' font size, and the chat view's scale |
-| ctrl's skills and command (Settings → Agents: `read-session`, `ctrl`) | ✅ | ✅ | Installed in `~/.config/opencode/skills`, which fx reads too |
+| ctrl's skill and command (Settings → Agents: `ctrl`) | ✅ | ✅ | Installed in `~/.config/opencode/skills`, which fx reads too |
 | MCP servers: scan, status, set up, sign in | ✅ | ✅ | opencode: its service pushes status, sign-in through `/mcps`. fx: `fx mcp list` / `show` polled only while an fx session is open, `fx mcp add` / `login` run by ctrl |
 | Fix a broken tool (toast or Settings → Tools) | ✅ | ⚠️ | ctrl runs the CLI checks for both · a fix always opens a new opencode session with its prompt typed in, even for an fx MCP server or when fx is the default harness |
 | `/new`, `/resume` inside the terminal followed by the sidebar | ✅ | ✅ | |

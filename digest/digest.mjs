@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prints a compact Markdown digest of an opencode or fx session, for referencing
-// it from another session. Usage:
+// it from another session. `ctrl session read` runs it with ctrl's runtime. Usage:
 //   node digest.mjs <sessionID>            digest (prompts, outcomes, activity)
 //   node digest.mjs <sessionID> --turn N   one full turn (user prompt + all replies)
 //
@@ -83,7 +83,7 @@ if (commands.length) {
   for (const c of commands.slice(-12)) out.push(`  - \`${clip(c, 140)}\``)
 }
 out.push("")
-out.push(`_Full detail for one turn: \`digest.sh ${id} --turn N\`_`)
+out.push(`_Full detail for one turn: \`ctrl session read ${id} --turn N\`_`)
 console.log(out.join("\n"))
 
 function readOpencode() {
@@ -97,7 +97,7 @@ function readOpencode() {
       "/usr/local/bin/opencode",
     ].find((p) => existsSync(p)) ?? "opencode"
 
-  const dir = mkdtempSync(join(tmpdir(), "read-session-"))
+  const dir = mkdtempSync(join(tmpdir(), "ctrl-digest-"))
   function api(path) {
     const file = join(dir, "out.json")
     // A file fd as stdout, not a pipe, so the output isn't truncated.

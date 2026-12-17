@@ -54,7 +54,7 @@ import { sessionsOf, type HarnessSource } from "./harness"
 import { isPlaceholder, placeholderID, withUnstarted } from "./unstarted"
 import { OpenCodeService } from "./opencode"
 import { checkOpencode, compareVersions } from "./opencode-bin"
-import { Skill } from "./skill"
+import { Skill, removeRetiredSkill } from "./skill"
 import { agentSkillFolders, auditSkills } from "./skills"
 import { Updater } from "./updater"
 import { Search } from "./search"
@@ -194,7 +194,6 @@ const state = (): AppState => ({
   opencode: opencodeCheck,
   opencodeServer: opencode.server,
   fx: fxCheck,
-  skill: skill.current,
   cli: cliInstall.current,
   cliSkill: cliSkill.current,
   update: updater.status,
@@ -686,7 +685,7 @@ const remote: RemoteServer = new RemoteServer({
   },
 })
 
-// ---------- opencode install, read-session skill, updates ----------
+// ---------- opencode install, ctrl skill, updates ----------
 
 let opencodeCheck: OpencodeCheck = { state: "checking" }
 let opencodeStarted = false
@@ -719,9 +718,6 @@ const recheckOpencode = async () => {
   push()
 }
 
-const skill = new Skill(
-  app.isPackaged ? join(process.resourcesPath, "skills", "read-session") : join(root, "skills", "read-session"),
-)
 let skillSuggested = false
 
 /** Where bin/ctrl lives: Contents/Resources/cli in the app, dist/cli in dev. */
@@ -756,16 +752,13 @@ const installCli = () => {
   push()
 }
 
-/** Nothing to set up: both skills there and the ctrl command linked (or something else owns its name). */
+/** Nothing to set up: the ctrl skill there and the ctrl command linked (or something else owns its name). */
 const agentsReady = () =>
-  skill.refresh().state !== "missing" &&
-  cliSkill.refresh().state !== "missing" &&
-  !["missing", "stale"].includes(cliInstall.refresh().state)
+  cliSkill.refresh().state !== "missing" && !["missing", "stale"].includes(cliInstall.refresh().state)
 
-/** Installs what agents need: the read-session and ctrl skills, and the ctrl command. */
+/** Installs what agents need: the ctrl skill and the ctrl command. */
 const setUpAgents = () => {
   try {
-    if (skill.refresh().state === "missing") skill.install()
     if (["missing", "outdated"].includes(cliSkill.refresh().state)) cliSkill.install()
     if (["missing", "stale"].includes(cliInstall.refresh().state)) cliInstall.install()
     const note = cliNote()
@@ -779,7 +772,7 @@ const setUpAgents = () => {
   push()
 }
 
-/** Once, after the welcome screen: offers the skills and the ctrl command in one go. */
+/** Once, after the welcome screen: offers the skill and the ctrl command in one go. */
 const suggestAgents = () => {
   store.setUi({ agentsPrompted: true, skillPrompted: true })
   if (agentsReady()) return
@@ -799,35 +792,27 @@ const uninstallCli = () => {
   push()
 }
 
-const installSkill = () => {
-  try {
-    skill.install()
-    toast({ icon: "check", message: "Installed the read-session skill. Sessions you drop on the terminal can now be read by the agent" })
-  } catch (err) {
-    report(err)
-  }
-  push()
-}
-
 /** Offers the skill once per launch: at the first launch, then whenever a session is referenced without it. */
 const suggestSkill = () => {
-  if (skillSuggested || skill.refresh().state !== "missing") return
+  if (skillSuggested || cliSkill.refresh().state !== "missing") return
   skillSuggested = true
   toast(
-    { icon: "link", message: "Install the read-session skill so agents can read the sessions you drop on the terminal?" },
-    { action: { label: "Install", run: installSkill } },
+    { icon: "link", message: "Install the ctrl skill so agents can read the sessions you drop on the terminal?" },
+    { action: { label: "Install", run: setUpAgents } },
   )
 }
 
-/** ctrl's copies of its skills follow ctrl's version. */
+/**
+ * ctrl's copy of its skill follows ctrl's version. The read-session skill it used to install too is now part
+ * of the ctrl skill: ctrl's copy of it goes away (copies ctrl didn't make stay).
+ */
 const refreshSkill = () => {
-  for (const s of [skill, cliSkill]) {
-    if (s.refresh().state !== "outdated") continue
-    try {
-      s.install()
-    } catch (err) {
-      console.error("[ctrl] couldn't refresh a skill", err)
-    }
+  removeRetiredSkill("read-session")
+  if (cliSkill.refresh().state !== "outdated") return
+  try {
+    cliSkill.install()
+  } catch (err) {
+    console.error("[ctrl] couldn't refresh the ctrl skill", err)
   }
 }
 
@@ -1914,7 +1899,6 @@ function registerIpc() {
   ipcMain.handle("adapter:retry", (_e, id: string) => adapters.retry(id))
   ipcMain.handle("adapters:check", () => {
     // Settings just opened: also pick up a skill or CLI link installed or removed by hand.
-    skill.refresh()
     scanSkills()
     cliSkill.refresh()
     cliInstall.refresh()
@@ -1932,11 +1916,6 @@ function registerIpc() {
   ipcMain.handle("gateway:enable", (_e, enabled: boolean) => gateway.setEnabled(enabled))
   ipcMain.handle("gateway:refresh", () => gateway.refresh())
   ipcMain.handle("gateway:models:refresh", () => gateway.refreshModels())
-  ipcMain.handle("skill:install", () => installSkill())
-  ipcMain.handle("skill:uninstall", () => {
-    skill.uninstall()
-    push()
-  })
   ipcMain.handle("skill:referenced", () => suggestSkill())
   ipcMain.handle("cli:install", () => installCli())
   ipcMain.handle("cli:uninstall", () => uninstallCli())
@@ -2193,12 +2172,11 @@ const cliHost: CliHost = {
   saveCliTool: (config) => tools.saveCli(config),
   removeTool: (id) => tools.remove(id),
   cliTools: () => tools.cliConfigs(),
-  skill: (name, action) => {
-    const target = name === "ctrl" ? cliSkill : skill
-    if (action === "install") target.install()
-    if (action === "uninstall") target.uninstall()
+  skill: (action) => {
+    if (action === "install") cliSkill.install()
+    if (action === "uninstall") cliSkill.uninstall()
     if (action) push()
-    return target.refresh()
+    return cliSkill.refresh()
   },
   skills: (rescan?: boolean) => (rescan || !skillAudit ? scanSkills() : skillAudit),
   gateway,
@@ -2208,7 +2186,7 @@ const cliHost: CliHost = {
     return updater.status
   },
   digestScript: () =>
-    join(app.isPackaged ? join(process.resourcesPath, "skills") : join(root, "skills"), "read-session", "digest.mjs"),
+    join(app.isPackaged ? join(process.resourcesPath, "digest") : join(root, "digest"), "digest.mjs"),
   // FX_ENV: the digest reads fx sessions from the same folder ctrl does (CTRL_FX_HOME).
   nodeRunner: () => ({ command: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1", ...FX_ENV } }),
   onChange: (cb) => {

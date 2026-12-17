@@ -1,6 +1,6 @@
 ---
 name: ctrl
-description: Know where you are and drive the ctrl app (the window running your opencode / fx sessions) with the `ctrl` CLI. Use when you run inside ctrl (CTRL_SOCKET is set) and need context about your surroundings - this session, the space it's in, the other sessions in that space, or the PRs, issues and links shared across it - or when the user mentions "this space", "my other sessions", "what I was working on" or work done in another session. Also use to create, find, file, rename, archive or open sessions or spaces, start parallel sessions and wait for them (or do something once a child session is done), reference or read another session, change ctrl settings, or switch what ctrl shows on screen. Also use to get a git worktree: when you need to change, build, test or review code in a repo and you're not already in a checkout meant for it, `ctrl worktree up <repo>` gives this session a ready one (latest base branch, dependencies installed), and you can hold several at once.
+description: Know where you are and drive the ctrl app (the window running your opencode / fx sessions) with the `ctrl` CLI. Use when you run inside ctrl (CTRL_SOCKET is set) and need context about your surroundings - this session, the space it's in, the other sessions in that space, or the PRs, issues and links shared across it - or when the user mentions "this space", "my other sessions", "what I was working on" or work done in another session. Also use to create, find, file, rename, archive or open sessions or spaces, start parallel sessions and wait for them (or do something once a child session is done), reference or read another session (including when the prompt mentions one as `@session[Title](ses_…)` or `session[Title](fx:…)`, or asks to look at, use or continue a session by id), change ctrl settings, or switch what ctrl shows on screen. Also use to get a git worktree: when you need to change, build, test or review code in a repo and you're not already in a checkout meant for it, `ctrl worktree up <repo>` gives this session a ready one (latest base branch, dependencies installed), and you can hold several at once.
 ---
 
 # ctrl CLI
@@ -29,6 +29,22 @@ ctrl session list --parent self --fields id,title,status # sessions started from
 ctrl resources list --space self                       # PRs, issues, links and referenced sessions in the space
 ctrl session read <id>                                 # digest of another session
 ```
+
+## Read a referenced session
+
+When the user drags a session onto the terminal, ctrl puts `@session[Title](id)` in the prompt
+(`session[Title](id)` in fx, which reads a leading `@` as a file). The id is `ses_…` (opencode) or `fx:…`
+(fx), kept as is. Load its context before answering:
+
+```bash
+ctrl session read <id> | jq -r .data.digest            # title, folder, each turn (prompt + final reply), tools, files, last commands
+ctrl session read <id> --turn 3 | jq -r .data.digest   # everything said in one turn
+```
+
+- Briefly say which session you read (its title) so the user knows the reference resolved. Don't paste the
+  digest back unless asked.
+- The session may live in another folder: its `directory` line says where its files are.
+- Reading is read-only: never send prompts to, change or archive a session you were only asked to read.
 
 ## Work on a repo: worktrees
 

@@ -1,6 +1,6 @@
 import type { ResourceAdapter, ResourceData, ResourceType } from "./adapter"
 
-/** Ids the read-session skill accepts: opencode's `ses_…` and fx's `fx:<id>`. */
+/** Ids `ctrl session read` accepts: opencode's `ses_…` and fx's `fx:<id>`. */
 export const SESSION_REF_ID = /^(?:ses_[A-Za-z0-9]+|fx:[A-Za-z0-9_-]+)$/
 
 /**

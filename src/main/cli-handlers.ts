@@ -131,7 +131,8 @@ export type CliHost = {
   gateway: Pick<GatewayService, "view" | "add" | "activate" | "setEnabled" | "settled" | "refreshModels">
   /** opencode: the session a subagent session belongs to (itself for a root session); null when there's no such session */
   rootSession(sessionID: string): Promise<string | null>
-  skill(name: "read-session" | "ctrl", action?: "install" | "uninstall"): SkillStatus
+  /** The ctrl skill: its status, after installing or uninstalling it when asked */
+  skill(action?: "install" | "uninstall"): SkillStatus
   /** The last skills scan (src/main/skills.ts); `rescan` (or no scan yet) scans now */
   skills(rescan?: boolean): SkillAudit
   update(action: "check" | "install"): Promise<UpdateStatus>
@@ -859,8 +860,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
         socket: host.socket,
         opencode: checks.opencode,
         fx: checks.fx,
-        skill: host.skill("read-session"),
-        cliSkill: host.skill("ctrl"),
+        cliSkill: host.skill(),
         cli: checks.cli,
         update: checks.update,
         window: host.window(),
@@ -1430,19 +1430,13 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       host.applyToolScan(found.map((f) => f.key).filter((k) => !skip.has(k)))
       return { items: found.map((f) => ({ ...f, watched: f.watched || !skip.has(f.key) })), applied: true }
     },
-    "skill status": () => ({
-      items: (["read-session", "ctrl"] as const).map((name) => ({ name, ...host.skill(name) })),
-    }),
-    "skill install": (args) => {
-      const name = args.name as "read-session" | "ctrl"
-      if (host.skill(name).state === "external")
-        throw new CliError("CONFLICT", `A ${name} skill ctrl doesn't manage is installed; leaving it alone`)
-      return { name, ...host.skill(name, "install") }
+    "skill status": () => ({ items: [{ name: "ctrl", ...host.skill() }] }),
+    "skill install": () => {
+      if (host.skill().state === "external")
+        throw new CliError("CONFLICT", "A ctrl skill ctrl doesn't manage is installed; leaving it alone")
+      return { name: "ctrl", ...host.skill("install") }
     },
-    "skill uninstall": (args) => {
-      const name = args.name as "read-session" | "ctrl"
-      return { name, ...host.skill(name, "uninstall") }
-    },
+    "skill uninstall": () => ({ name: "ctrl", ...host.skill("uninstall") }),
     "skill list": (args) => skillView(host.skills(), args),
     "skill scan": (args) => skillView(host.skills(true), args),
 

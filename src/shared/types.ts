@@ -162,9 +162,9 @@ export type UiState = {
   /** Right-hand resources sidebar: shown or not */
   resourcesOpen: boolean
   resourcesWidth: number
-  /** The "install the read-session skill" toast was shown at launch once already */
+  /** The "install the skill" toast was shown at launch once already */
   skillPrompted?: boolean
-  /** The "set up agents" toast (skills + ctrl command) was shown once already */
+  /** The "set up agents" toast (ctrl skill + ctrl command) was shown once already */
   agentsPrompted?: boolean
   /** Sessions whose children are folded in the sidebar */
   collapsedSessions?: string[]
@@ -279,7 +279,7 @@ export type OpencodeCheck =
   | { state: "outdated"; version: string; min: string; bin: string }
 
 /**
- * The read-session skill, which lets agents read a session dropped onto the terminal.
+ * The ctrl skill, which teaches agents the ctrl CLI (and to read a session dropped onto the terminal).
  * installed: ctrl's copy, current · outdated: ctrl's copy from another ctrl version (refreshed at launch) ·
  * external: a copy ctrl doesn't manage (e.g. a dev symlink), left alone · missing: not installed
  */
@@ -383,7 +383,6 @@ export type AppState = {
   opencode: OpencodeCheck
   opencodeServer: OpencodeServer
   fx: FxCheck
-  skill: SkillStatus
   /** The `ctrl` CLI: its PATH symlink and the ctrl skill that teaches agents about it */
   cli: CliStatus
   cliSkill: SkillStatus
@@ -781,12 +780,10 @@ export type CtrlApi = {
   refreshGateway(): Promise<void>
   /** Asks AI Gateway for every key's model list again */
   refreshGatewayModels(): Promise<void>
-  installSkill(): Promise<void>
-  uninstallSkill(): Promise<void>
   /** Puts `ctrl` on PATH (~/.local/bin) and installs the ctrl skill */
   installCli(): Promise<void>
   uninstallCli(): Promise<void>
-  /** A session was referenced: suggests installing the skill if it's missing (once per launch) */
+  /** A session was referenced: suggests installing the ctrl skill if it's missing (once per launch) */
   sessionReferenced(): Promise<void>
   checkForUpdates(): Promise<void>
   /** Downloads the latest release, replaces the app and relaunches */

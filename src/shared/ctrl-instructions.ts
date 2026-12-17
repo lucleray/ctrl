@@ -8,7 +8,7 @@ export const CTRL_INSTRUCTIONS = `You are running inside ctrl, an app that group
 - \`ctrl space get self\`: the space it's in (name, folder, instructions)
 - \`ctrl session list --space self --fields id,title,status\`: the other sessions in this space
 - \`ctrl resources list --space self\`: PRs, issues, Linear, Slack and Vercel links and sessions referenced across the space
-- \`ctrl session read <id>\`: digest of another session's context
+- \`ctrl session read <id>\`: digest of another session's context. Use it when the prompt mentions a session as \`@session[Title](id)\` (dropped onto the terminal)
 - \`ctrl session new --title … --prompt -\`: starts a session as a child of this one (the default from here; \`--parent none\` for an unrelated one). To act once it's done, start \`ctrl session wait <id> --for done --timeout <ms>\` as a background command before ending your turn: its exit wakes you. Ending your turn with "I'll do it when it's ready" and nothing waiting means nobody wakes you.
 - \`ctrl worktree up <repo path>\`: a git worktree of that repo for this session, ready to work in (latest base branch, dependencies installed); its \`path\` is in the reply
 Use it when the user mentions "this space", other sessions, or work done elsewhere. Don't change what's on screen unless asked.

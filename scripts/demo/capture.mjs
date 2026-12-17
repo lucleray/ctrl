@@ -35,7 +35,7 @@ if (!flag("--no-seed")) {
 }
 mkdirSync(RAW, { recursive: true })
 // The skill counts as installed (a copy ctrl didn't make), so no "install the skill" toast.
-cpSync("skills/read-session", join(DEMO, "skills/read-session"), { recursive: true })
+cpSync("skills/ctrl", join(DEMO, "skills/ctrl"), { recursive: true })
 execFileSync("npm", ["run", "build"], { stdio: "ignore" })
 const ids = JSON.parse(readFileSync(join(DEMO, "ids.json"), "utf8"))
 

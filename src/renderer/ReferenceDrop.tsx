@@ -21,7 +21,7 @@ function parseResourceDrag(raw: string): ResourceDrag | null {
 }
 
 /**
- * `@session[Title](id)`, resolved by the read-session skill on the agent side, for either kind of
+ * `@session[Title](id)`, which the agent reads with `ctrl session read <id>` (the ctrl skill and instruction), for either kind of
  * session (`ses_…` or `fx:…`). fx reads a leading "@" as a file attachment, so it gets `session[Title](id)`.
  */
 export function sessionMention(s: Pick<SessionItem, "id" | "title">, target: Harness) {

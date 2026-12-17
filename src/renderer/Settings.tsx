@@ -633,51 +633,6 @@ function AdapterRow({ adapter, modes }: { adapter: AdapterInfo; modes: SettingsD
   )
 }
 
-const SKILL_TEXT: Record<SkillStatus["state"], { dot: string; text: string }> = {
-  installed: { dot: "connected", text: "Installed in opencode's global skills folder, which fx reads too" },
-  outdated: { dot: "pending", text: "Installed, an older version (refreshed at the next launch)" },
-  external: { dot: "connected", text: "Installed outside ctrl, so ctrl leaves it alone" },
-  missing: { dot: "disabled", text: "Not installed" },
-}
-
-/** The read-session skill: lets agents read sessions dropped onto the terminal. */
-function SkillRow({ skill }: { skill: SkillStatus }) {
-  const [busy, setBusy] = useState(false)
-  const { dot, text } = SKILL_TEXT[skill.state]
-  const act = (fn: () => Promise<void>) => {
-    setBusy(true)
-    void fn().finally(() => setBusy(false))
-  }
-  return (
-    <div className="setting">
-      <div className="mcp-name">
-        <span className={`mcp-dot ${dot}`} />
-        <div>
-          <div className="setting-title">read-session</div>
-          <div className="setting-desc">
-            Drag a session onto the terminal to reference it. With this skill, the agent can read that session and
-            pick up its context.
-          </div>
-          <div className={`setting-desc adapter-status ${dot}`} title={skill.path}>
-            {text}
-            {skill.state === "external" && skill.path ? ` (${skill.path.replace(/^\/Users\/[^/]+/, "~")})` : ""}
-          </div>
-        </div>
-      </div>
-      {skill.state === "missing" && (
-        <button className="btn primary" disabled={busy} onClick={() => act(window.ctrl.installSkill)}>
-          Install
-        </button>
-      )}
-      {(skill.state === "installed" || skill.state === "outdated") && (
-        <button className="btn" disabled={busy} onClick={() => act(window.ctrl.uninstallSkill)}>
-          Uninstall
-        </button>
-      )}
-    </div>
-  )
-}
-
 const tilde = (path: string) => path.replace(/^\/Users\/[^/]+/, "~")
 
 /** The `ctrl` CLI on PATH, plus the ctrl skill that tells agents how to use it (docs/CLI.md). */
@@ -709,8 +664,8 @@ function CliRow({ cli, skill }: { cli: CliStatus; skill: SkillStatus }) {
         <div>
           <div className="setting-title">ctrl command line</div>
           <div className="setting-desc">
-            Lets agents create spaces and sessions, reference sessions, change settings and switch what's on screen.
-            Inside ctrl's terminals it works without installing.
+            Lets agents create spaces and sessions, read the sessions you drag onto the terminal, change settings and
+            switch what's on screen. Inside ctrl's terminals it works without installing.
           </div>
           <div className={`setting-desc adapter-status ${dot}`} title={cli.target}>
             {text}
@@ -1329,7 +1284,6 @@ export function Settings({
 
     agents: (
       <div className="settings-card">
-        <SkillRow skill={state.skill} />
         <CliRow cli={state.cli} skill={state.cliSkill} />
       </div>
     ),

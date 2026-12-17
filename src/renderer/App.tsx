@@ -21,7 +21,6 @@ const EMPTY: AppState = {
   opencode: { state: "checking" },
   opencodeServer: { state: "checking" },
   fx: { state: "checking" },
-  skill: { state: "missing" },
   cli: { state: "missing", link: "", target: "" },
   cliSkill: { state: "missing" },
   update: { state: "idle" },
