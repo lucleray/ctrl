@@ -9,8 +9,8 @@ where it lives.
 - Two harnesses, opencode and fx, side by side: both kinds of session in the sidebar, Recents and the same
   space. What each supports: [HARNESSES.md](HARNESSES.md)
 - Harness for new sessions in Settings → Sessions, overridable per space: a menu listing `HARNESSES`, so a
-  new harness shows up without a new setting; the space ⋯ menu also offers a new session with the other one
-  (`src/main/main.ts`)
+  new harness shows up without a new setting; the space ⋯ menu also has "New session with", listing every
+  installed harness when there's more than one (`creatable()` in `src/main/harness.ts`)
 - New sessions show in the sidebar right away ("New session"), whatever the harness, and stay there when you
   switch away or ctrl restarts, even before their first message. fx only writes a session at its first prompt:
   until then ctrl keeps it (`unstarted` in `state.json`) with its space, parent and draft, under fx's id.
@@ -586,7 +586,8 @@ where it lives.
   harness (fx, opencode) with a check when installed, or its install / upgrade command to copy. One installed:
   start with it. Both: pick the one new sessions start with. None: Check again (also when the window regains
   focus). Settings → About → Welcome screen shows it again (`src/renderer/Onboarding.tsx`, `src/main/opencode-bin.ts`)
-- New sessions fall back to the other harness when the chosen one isn't installed (`harnessFor()` in `src/main/main.ts`)
+- New sessions fall back to the first installed harness when the chosen one isn't installed (`pickHarness()` in
+  `src/main/harness.ts`); every new session goes through its harness's `create()` (`HarnessSource`)
 - opencode service health: once connected and every 5 min, ctrl runs a probe inside the running service. A service
   that outlived its macOS login session (no DNS, user lookups, TLS or keychain for anything it runs) shows red in
   Settings → Sessions with Restart, plus a sticky toast with Restart. Restart stops the registered service,

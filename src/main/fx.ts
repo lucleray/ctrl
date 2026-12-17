@@ -3,8 +3,11 @@ import { existsSync, watch, type FSWatcher } from "node:fs"
 import { readdir, readFile, rename, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import type { HarnessChat, HarnessSource } from "./harness"
-import { FX_PREFIX, type FxCheck, type SessionActivity, type SessionItem, type SessionStatus } from "../shared/types"
+import { CliError } from "../shared/cli/protocol"
+import type { CreateOptions, HarnessChat, HarnessSource } from "./harness"
+import type { NewChatOptions } from "./fx-chat"
+import { fxInstructionsText } from "./fx-instructions"
+import { FX_INSTALL, FX_PREFIX, type FxCheck, type SessionActivity, type SessionItem, type SessionStatus } from "../shared/types"
 import {
   FX_ENV,
   FX_HOME,
@@ -101,6 +104,8 @@ type Deps = {
   currentSessionID(): string | null
   /** Made in a terminal (src/main/fx-chat.ts): shown read-only */
   readOnly?(sessionID: string): boolean
+  /** A new chat session over `fx acp` (src/main/fx-chat.ts), listed until fx writes it at its first prompt */
+  createChat?(opts: NewChatOptions): Promise<string>
 }
 
 const alive = (pid: number) => {
@@ -158,12 +163,22 @@ export class FxSessions implements HarnessSource {
     private bin: () => string | undefined = findFx,
   ) {}
 
+  /** Space instructions and the ctrl instruction go in its system prompt, from creation (src/main/fx-instructions.ts). */
+  async create(cwd: string, opts: CreateOptions) {
+    if (!this.started || !this.deps.createChat) throw new CliError("HARNESS_MISSING", `fx isn't installed. Install it with: ${FX_INSTALL}`)
+    return this.deps.createChat({ cwd, model: opts.model, instructions: fxInstructionsText(opts) })
+  }
+
   /** By ctrl id ("fx:…"). */
   get(id: string) {
     return this.all.get(rawID(id))
   }
 
+  /** Found installed: start() ran. */
+  started = false
+
   async start() {
+    this.started = true
     try {
       const names = await readdir(SESSIONS_DIR)
       await Promise.all(names.filter(isV1Name).map((id) => this.readV1(id, false)))

@@ -5,7 +5,8 @@ Sessions of both kinds sit side by side in the sidebar, in Recents and inside th
 
 - **Pick the harness for new sessions** on the welcome screen at first launch, or later in
   **Settings → Sessions → Harness**. A space can override it in
-  its space settings. The space ⋯ menu also offers a new session with the other harness.
+  its space settings. The space ⋯ menu also has **New session with**, listing every installed harness. When the
+  chosen one isn't installed, new sessions go to the first one that is.
 - **fx 0.0.17 or newer** for everything below (`fx acp`). With older fx, sessions are listed and open
   read-only, and new ones can't be created.
 - **Only one needs to be installed.** ctrl shows the sessions of whichever harnesses it finds.
@@ -153,11 +154,18 @@ simply hidden for harnesses that don't implement it.
    fx's (`harnessOf()`), so its sessions don't collide with opencode's. Settings follow the list: the harness
    menus, a default model row in Settings → Sessions, `defaultModels.<harness>` and `space set --model
    <harness>=…` in the CLI. Its model ref format goes in `parseModel()` (`src/shared/cli/settings.ts`).
-2. **Sessions (required):** a class implementing `HarnessSource` (`sessions`, `problem`), listed in
-   `harnesses()` in `src/main/main.ts`. `src/main/fx.ts` is the smallest example.
-3. **Chat:** how a session shows on the right (`chat` below). Every session shows as a chat: ctrl runs no
+2. **Sessions (required):** a class implementing `HarnessSource` (`sessions`, `problem`, `started`), listed in
+   `harnesses()` in `src/main/main.ts`, its `start()` called once ctrl finds it installed.
+   `src/main/fx.ts` is the smallest example.
+3. **New sessions:** `create(cwd, { model, instructions, ctrl })` returns the new session's id, applying the
+   space's (or the app's) model, the space instructions and the ctrl instruction the harness's way; it throws a
+   `HARNESS_MISSING` CliError with the install command until `started`. Every way to start a session goes through
+   it (sidebar, menus, phone, `/new`, `ctrl session new`), and the harness joins the "New session with" menu
+   and the fallback when the chosen harness isn't installed (`creatable()`, `pickHarness()`). A harness that
+   writes a session only at its first prompt adds it to the unstarted list (`src/main/unstarted.ts`), like fx.
+4. **Chat:** how a session shows on the right (`chat` below). Every session shows as a chat: ctrl runs no
    terminals.
-4. **Optional capabilities**, any time later, one by one:
+5. **Optional capabilities**, any time later, one by one:
    - `activity()`: background shells and subagents per session (sidebar icon).
    - `work`: lists what `activity()` counts and stops one of them (the chat view's list under the composer).
    - `background()`: moves the shell or subagent that holds a session's turn to the background, so a message
@@ -169,6 +177,6 @@ simply hidden for harnesses that don't implement it.
      items from its updates (`src/main/acp/`, reusable for any agent that speaks ACP). `src/main/chat.ts`
      routes the chat views to them.
    - `skillFolders()`: the global folders it loads skills from, for its column in Settings → Skills.
-5. **Support table** above: add a column and fill in what works.
+6. **Support table** above: add a column and fill in what works.
 
 Next: every harness through the AI SDK's HarnessAgent, see [plans/harness-agent.md](plans/harness-agent.md).

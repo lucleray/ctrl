@@ -11,6 +11,7 @@ import {
   harnessOf,
   type AppState,
   type FxCheck,
+  HARNESSES,
   type Harness,
   type ModelChoices,
   type ModelOption,
@@ -39,7 +40,7 @@ import { playSound } from "./sound"
 import { watchChildProcesses, watchRenderer } from "./renderer-health"
 import { ADAPTERS } from "../shared/adapters"
 import { AdapterService } from "./adapters/service"
-import { fxInstructionsText, type FxInstructions } from "./fx-instructions"
+import { fxInstructionsText } from "./fx-instructions"
 import { FxChat, MAX_LIVE, READ_ONLY } from "./fx-chat"
 import { checkFx, FX_ENV, FX_HOME, FxSessions, fxEnv, rawID, SESSIONS_DIR, setFxSettingsEnv } from "./fx"
 import { aesCrypto, fileKeyStore, keychainKeyStore, safeStorageDecrypt } from "./gateway/crypto"
@@ -48,7 +49,7 @@ import { GatewayRelay } from "./gateway/relay"
 import { GatewayService, type OpencodeCredentials } from "./gateway/service"
 import { writeKeyProviders } from "./gateway/opencode-config"
 import { topFavorites } from "./favorites-seed"
-import { sessionsOf, type HarnessSource } from "./harness"
+import { creatable, pickHarness, sessionsOf, type CreateOptions, type HarnessSource } from "./harness"
 import { withUnstarted } from "./unstarted"
 import { OpenCodeService } from "./opencode"
 import { checkOpencode, compareVersions } from "./opencode-bin"
@@ -179,7 +180,7 @@ const state = (): AppState => ({
   dark: nativeTheme.shouldUseDarkColors,
   sessions: pendingDeletes.size ? sessions.filter((s) => !pendingDeletes.has(s.id)) : sessions,
   currentSessionID: currentSessionID(),
-  home: !fxCurrent && showOpencode && opencodeStarted && !opencodeRoute,
+  home: !fxCurrent && showOpencode && opencode.started && !opencodeRoute,
   tools: tools.items(),
   skills: skillAudit,
   toolsSetUp: tools.setUp,
@@ -200,16 +201,16 @@ const changeListeners = new Set<() => void>()
 const ctrlInstructionsOn = (spaceID: string | null | undefined) =>
   (spaceID ? store.space(spaceID)?.ctrlInstructions : undefined) ?? store.data.settings.ctrlInstructions
 
-/** What a new fx session in this space is told (src/main/fx-instructions.ts). */
-const fxInstructionsFor = (spaceID: string | null): FxInstructions => {
+/** What a new session in this space starts with (HarnessSource.create). */
+const createOptions = (spaceID: string | null, model?: ModelRef): CreateOptions => {
   const space = spaceID ? store.space(spaceID) : undefined
-  return { spaceID: space?.id ?? null, instructions: space?.instructions, ctrl: ctrlInstructionsOn(spaceID) }
+  return { model, instructions: space?.instructions, ctrl: ctrlInstructionsOn(spaceID) }
 }
 
 /** Every push: opening a session, moving it, or changing the setting all end here. Free unless it changed. */
 const syncCtrlInstructions = () => {
   const id = currentSessionID()
-  if (!id || !opencodeStarted || harnessOf(id) !== "opencode") return
+  if (!id || !opencode.started || harnessOf(id) !== "opencode") return
   void opencode.syncCtrlInstructions(id, ctrlInstructionsOn(store.data.assignments[id]))
 }
 
@@ -274,6 +275,14 @@ const fx: FxSessions = new FxSessions({
   titleOverride: (id) => store.data.titles[id],
   currentSessionID,
   readOnly: (id) => fxReadOnly(id),
+  createChat: async (opts) => {
+    if (!fxModern()) throw new CliError("HARNESS_MISSING", `ctrl needs fx 0.0.17 or newer. Update it with: ${FX_INSTALL}`)
+    // It has its id right away, but fx only writes it at its first prompt: listed as unstarted until then.
+    const id = await fxChat.create(opts)
+    store.setFxChat(id)
+    store.addUnstarted(id, { harness: "fx", directory: opts.cwd, created: Date.now(), ...(opts.model ? { model: opts.model } : {}) })
+    return id
+  },
 })
 
 /**
@@ -317,14 +326,12 @@ fx.chat = fxChat
 let fxCheck: FxCheck = { state: "checking" }
 /** fx 0.0.17 added agent profiles (`--profile`) and a first prompt as an argument (`fx "<prompt>"`). */
 const fxModern = () => fxCheck.state === "ok" && compareVersions(fxCheck.version, "0.0.17") >= 0
-let fxStarted = false
 
 /** fx is optional: its sessions show up once it's installed. */
 const recheckFx = async () => {
   fxCheck = await checkFx()
   console.log(`[ctrl] fx: ${JSON.stringify(fxCheck)}`)
-  if (fxCheck.state === "ok" && !fxStarted) {
-    fxStarted = true
+  if (fxCheck.state === "ok" && !fx.started) {
     await fx.start()
     // Renames that were waiting for an fx that has quit since.
     for (const id of Object.keys(store.data.titles)) void flushTitle(id)
@@ -564,7 +571,7 @@ const remote: RemoteServer = new RemoteServer({
   cantOpen: (sessionID) => {
     const session = sessionByID(sessionID)
     if (!session) return "This session doesn't exist anymore"
-    if (session.harness === "opencode" && !opencodeStarted) return "opencode isn't installed on this Mac"
+    if (session.harness === "opencode" && !opencode.started) return "opencode isn't installed on this Mac"
     if (session.elsewhere) return "This session is open in fx in another terminal"
     return null
   },
@@ -583,7 +590,6 @@ const remote: RemoteServer = new RemoteServer({
 // ---------- opencode install, ctrl skill, updates ----------
 
 let opencodeCheck: OpencodeCheck = { state: "checking" }
-let opencodeStarted = false
 
 /** Once, after the first sessions load: favorites from the models they use most, unless there are some already. */
 const seedFavorites = () => {
@@ -598,8 +604,7 @@ const seedFavorites = () => {
 const recheckOpencode = async () => {
   opencodeCheck = await checkOpencode()
   console.log(`[ctrl] opencode: ${JSON.stringify(opencodeCheck)}`)
-  if (opencodeCheck.state === "ok" && !opencodeStarted) {
-    opencodeStarted = true
+  if (opencodeCheck.state === "ok" && !opencode.started) {
     // An open Archived section shows sessions the recent sync leaves out.
     if (!store.data.ui.archivedCollapsed) void opencode.loadOlder()
     opencode.start().catch(report)
@@ -812,7 +817,7 @@ const showNothing = () => {
 
 const openSession = (sessionID: string) => {
   if (harnessOf(sessionID) === "fx") return openFxSession(sessionID)
-  if (!opencodeStarted) return report(new Error("opencode isn't installed, so its sessions can't be opened"))
+  if (!opencode.started) return report(new Error("opencode isn't installed, so its sessions can't be opened"))
   showOpencodePane()
   opencodeRoute = sessionID
   opencode.setCurrent(sessionID)
@@ -866,13 +871,8 @@ const defaultSpaceID = () => {
   return id && store.space(id) ? id : null
 }
 
-/** Space harness if it sets one, else the app default. Falls back to the other one when that isn't installed. */
-const harnessFor = (space?: Space): Harness => {
-  const wanted = space?.harness ?? store.data.settings.defaultHarness
-  const ready = (h: Harness) => (h === "fx" ? fxStarted : opencodeStarted)
-  const other: Harness = wanted === "fx" ? "opencode" : "fx"
-  return !ready(wanted) && ready(other) ? other : wanted
-}
+/** Space harness if it sets one, else the app default. Falls back to another one when that isn't installed. */
+const harnessFor = (space?: Space): Harness => pickHarness(space?.harness ?? store.data.settings.defaultHarness, harnesses())
 
 /** Space model for that harness if it sets one, else the app default if on, else none (the harness decides). */
 const modelFor = (harness: Harness, space?: Space) => {
@@ -901,29 +901,15 @@ const newSession = async (
 ): Promise<{ id: string }> => {
   const space = spaceID ? store.space(spaceID) : undefined
   harness ??= harnessFor(space)
+  const source = harnesses().find((h) => h.harness === harness)
+  if (!source?.create) throw new CliError("UNSUPPORTED_HARNESS", `ctrl can't start ${harness} sessions`)
   const cwd = directory || space?.directory || defaultDirectory()
-  const model = modelOverride ?? modelFor(harness, space)
-  if (harness === "fx") {
-    if (!fxStarted) throw new CliError("HARNESS_MISSING", `fx isn't installed. Install it with: ${FX_INSTALL}`)
-    if (!fxModern()) throw new CliError("HARNESS_MISSING", `ctrl needs fx 0.0.17 or newer. Update it with: ${FX_INSTALL}`)
-    // Over fx acp. It has its id right away, but fx only writes it at its first prompt: listed as unstarted until then.
-    const id = await fxChat.create({ cwd, model, instructions: fxInstructionsText(fxInstructionsFor(spaceID)) })
-    store.setFxChat(id)
-    store.addUnstarted(id, { harness: "fx", directory: cwd, created: Date.now(), ...(model ? { model } : {}) })
-    if (spaceID) store.assign(id, spaceID)
-    if (parentID) store.setParent(id, parentID)
-    sessionsChanged()
-    if (focus) openSession(id)
-    // A first prompt is the caller's to send, as for opencode (the CLI does, once the session is listed).
-    return { id }
-  }
-  if (!opencodeStarted)
-    throw new CliError("HARNESS_MISSING", "opencode isn't installed, so ctrl can't start an opencode session")
-  const id = await opencode.createSession(cwd, { model, instructions: space?.instructions, ctrl: ctrlInstructionsOn(spaceID) })
+  const id = await source.create(cwd, createOptions(spaceID, modelOverride ?? modelFor(harness, space)))
   if (spaceID) store.assign(id, spaceID)
   if (parentID) store.setParent(id, parentID)
+  sessionsChanged()
   if (focus) openSession(id)
-  else push()
+  // A first prompt is the caller's to send (the CLI does, once the session is listed).
   return { id }
 }
 
@@ -949,7 +935,7 @@ const restartFxChat = async (sessionID: string) => {
   const id = await fxChat.create({
     cwd: unstarted.directory,
     model: unstarted.model ?? modelFor("fx", space),
-    instructions: fxInstructionsText(fxInstructionsFor(spaceID)),
+    instructions: fxInstructionsText(createOptions(spaceID)),
   })
   store.setFxChat(id)
   rekeySession(sessionID, id)
@@ -977,7 +963,7 @@ const raiseWindow = () => {
  */
 const newSessionWith = async (text: string) => {
   const prompt = text ? `${text} ` : ""
-  if (harnessFor() === "opencode" && opencodeStarted) {
+  if (harnessFor() === "opencode" && opencode.started) {
     showOpencodeHome(prompt)
   } else {
     const created = await newSession(defaultSpaceID())
@@ -1013,7 +999,7 @@ const restoreOpen = () => {
   const reopenable = (id: string) => {
     if (store.data.archived[id]) return false
     // opencode's list may still be loading: the chat opens it (or says it's gone) either way.
-    if (harnessOf(id) === "opencode") return opencodeStarted
+    if (harnessOf(id) === "opencode") return opencode.started
     const s = fx.get(id)
     // A new session fx never wrote: brought back only when it was on screen (opening it starts it again).
     if (!s) return id === current && !!store.data.unstarted[id]
@@ -1323,7 +1309,7 @@ const TOOLS_FILE =
 
 const tools: ToolsService = new ToolsService(TOOLS_FILE, {
   opencode: {
-    active: () => opencodeStarted,
+    active: () => opencode.started,
     servers: () => opencode.mcp,
     configs: () => opencode.mcpConfigs(),
     add: (server) => opencode.addMcp(server),
@@ -1369,7 +1355,7 @@ const WORKTREE_ROOT =
 const worktreeSessionState = async (sessionID: string): Promise<SessionState> => {
   if (store.data.archived[sessionID]) return "archived"
   if (sessionByID(sessionID) || pendingDeletes.has(sessionID)) return "active"
-  if (harnessOf(sessionID) === "fx") return fxStarted ? (fx.get(sessionID) ? "active" : "gone") : "unknown"
+  if (harnessOf(sessionID) === "fx") return fx.started ? (fx.get(sessionID) ? "active" : "gone") : "unknown"
   return (await opencode.sessionState(sessionID)) ?? "unknown"
 }
 
@@ -1400,7 +1386,7 @@ const gateway: GatewayService = new GatewayService(join(app.getPath("userData"),
     ? aesCrypto(fileKeyStore(process.env.CTRL_SECRETS_FILE))
     : aesCrypto(keychainKeyStore(), safeStorageDecrypt(safeStorage)),
   fetch: (...args) => fetch(...args),
-  opencode: () => (opencodeStarted ? (opencode.credentials() as unknown as Promise<OpencodeCredentials>) : null),
+  opencode: () => (opencode.started ? (opencode.credentials() as unknown as Promise<OpencodeCredentials>) : null),
   relay: () => gatewayRelay.baseUrl(),
   opencodeProviders: (providers) => writeKeyProviders(providers),
   // opencode's service doesn't always see a config change on its own: ask it to load the config again.
@@ -1639,13 +1625,19 @@ function registerIpc() {
   ipcMain.handle("space:menu", (_e, id: string) => {
     const space = store.space(id)
     if (!space || !win) return
-    const harness = harnessFor(space)
-    const other: Harness = harness === "fx" ? "opencode" : "fx"
-    const otherReady = other === "fx" ? fxStarted : opencodeStarted
+    const ready = creatable(harnesses())
     Menu.buildFromTemplate([
       { label: "New session", click: () => void newSession(id).catch(report) },
-      ...(otherReady
-        ? [{ label: `New ${other} session`, click: () => void newSession(id, undefined, other).catch(report) }]
+      ...(ready.length > 1
+        ? [
+            {
+              label: "New session with",
+              submenu: HARNESSES.filter((h) => ready.includes(h.id)).map((h) => ({
+                label: h.name,
+                click: () => void newSession(id, undefined, h.id).catch(report),
+              })),
+            },
+          ]
         : []),
       { type: "separator" },
       { label: "Rename", click: () => send("space:rename", id) },
@@ -1970,7 +1962,7 @@ let harnessesChecked!: () => void
  * seconds. Bounded, so a stuck opencode doesn't hang every command.
  */
 const sessionsLoaded = Promise.race([
-  new Promise<void>((r) => (harnessesChecked = r)).then(() => (opencodeStarted ? opencode.ready : undefined)),
+  new Promise<void>((r) => (harnessesChecked = r)).then(() => (opencode.started ? opencode.ready : undefined)),
   sleep(10_000),
 ])
 
@@ -1982,7 +1974,7 @@ const withOlderSessions = (handlers: ReturnType<typeof createHandlers>) =>
       async (...args: Parameters<typeof handler>) => {
         // `app status` answers right away: it's how the CLI tells ctrl is up, and it reports a stuck opencode.
         if (!name.startsWith("app ")) await sessionsLoaded
-        if (opencodeStarted) await opencode.loadOlder()
+        if (opencode.started) await opencode.loadOlder()
         return handler(...args)
       },
     ]),
