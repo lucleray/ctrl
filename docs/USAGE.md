@@ -42,7 +42,7 @@ The one-liner in the [README](../README.md#-install) installs the latest release
   so older sessions or ones started in opencode itself get it (or lose it, when turned off) once you open them. Text
   in `src/shared/ctrl-instructions.ts`
 - ⌘1–9 jumps to the Nth visible session; hold ⌘ to see the numbers
-- Drag a session onto a chat (or an fx terminal) to reference it: ctrl pastes `@session[Title](id)` (`session[…]` in
+- Drag a session onto a chat to reference it: ctrl pastes `@session[Title](id)` (`session[…]` in
   fx, where `@` attaches a file) and
   the agent reads its context with `ctrl session read <id>` (the ctrl skill and the ctrl instruction tell it
   to). ctrl installs the skill into `~/.config/opencode/skills` as a copy it manages (`src/main/skill.ts`),

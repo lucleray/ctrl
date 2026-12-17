@@ -56,8 +56,8 @@ Drag a session onto another one. ctrl pastes a mention, and the agent reads that
 <table>
   <tr><th>fx</th><th>opencode</th></tr>
   <tr>
-    <td><img src="docs/media/reference-fx.gif" alt="Dragging a session from the sidebar onto the fx terminal pastes a session mention into the prompt" /></td>
-    <td><img src="docs/media/reference.gif" alt="Dragging a session from the sidebar onto the opencode terminal pastes an @session mention into the prompt" /></td>
+    <td><img src="docs/media/reference-fx.gif" alt="Dragging a session from the sidebar onto an fx chat pastes a session mention into the prompt" /></td>
+    <td><img src="docs/media/reference.gif" alt="Dragging a session from the sidebar onto an opencode chat pastes an @session mention into the prompt" /></td>
   </tr>
 </table>
 

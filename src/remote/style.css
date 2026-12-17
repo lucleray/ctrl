@@ -1452,8 +1452,23 @@ button {
 }
 
 .is-archived .composer,
-.is-archived .photo-tray {
+.is-archived .photo-tray,
+.is-readonly .composer,
+.is-readonly .photo-tray {
   display: none;
+}
+
+.readonly-bar {
+  display: none;
+  padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.is-readonly .readonly-bar {
+  display: block;
 }
 
 /* An ask is waiting: answer it first (updateChatChrome). */

@@ -55,8 +55,8 @@ export type RemoteSnapshot = {
     parentID?: string
     /** When it was archived (archived sessions only) */
     archived?: number
-    /** An fx session that runs as a chat, so the phone can open it (other fx sessions open on the Mac only) */
-    view?: "chat"
+    /** fx: made in a terminal, so its chat is read-only */
+    readOnly?: true
   }[]
 }
 

@@ -148,7 +148,7 @@ export class ToolsService {
     return this.setUp && this.host.fx.installed() && this.host.fx.active()
   }
 
-  /** Sessions or terminals changed (and every 30s): fx is checked as soon as you start using it. */
+  /** Sessions or fx processes changed (and every 30s): fx is checked as soon as you start using it. */
   harnessesChanged() {
     const active = this.fxActive()
     if (active && (!this.fxWasActive || Date.now() - this.fx.checked > FX_EVERY_MS)) void this.refreshFx()

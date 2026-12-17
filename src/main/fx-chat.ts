@@ -1,40 +1,51 @@
 import { spawn as spawnProcess, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { existsSync } from "node:fs"
+import { open as openFile, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { AcpClient, AcpError, type AcpTransport } from "./acp/client"
 import { Transcript, type SessionUpdate } from "./acp/transcript"
 import { fxID, rawID, type LiveStatus } from "./fx"
+import { parseLogLines, sessionLog } from "./fx-store"
 import type { HarnessChat } from "./harness"
 import type { ChatPending, FormAnswer } from "./remote"
-import type { ChatQueued } from "./remote-chat"
+import type { ChatItem, ChatPage, ChatQueued } from "./remote-chat"
 import type { ChatAttachment, ChatStats, ModelRef } from "../shared/types"
 
 /**
- * fx sessions as a chat (src/main/harness.ts → HarnessChat), over `fx acp`: one fx process per open chat
- * session, speaking the Agent Client Protocol on its stdio (src/main/acp/client.ts). The process loads the
- * session (`session/load` replays it into a Transcript), runs its turns (`session/prompt`), and answers its
- * permission requests from the chat. fx holds the session's lock while the process runs, like a terminal would,
- * so a session is a chat one or a terminal one, never both at once: ctrl decides when it creates the session
- * (`isChat`), and the choice sticks.
+ * fx sessions as a chat (src/main/harness.ts → HarnessChat), over `fx acp`: one fx process per open session,
+ * speaking the Agent Client Protocol on its stdio (src/main/acp/client.ts), up to MAX_LIVE at once. The
+ * process loads the session (`session/load` replays it into a Transcript), runs its turns (`session/prompt`),
+ * and answers its permission requests from the chat. fx holds the session's lock while the process runs.
  *
- * The process stands in for a pty in FxTerminals (`ChatProc`), so the screen, status and restore logic treat
- * chat sessions like terminal ones. Errors from fx are plain errors with fx's message.
+ * Sessions made in a terminal (before ctrl ran every fx session as a chat, or in fx itself) are read-only
+ * (`readOnly`): their transcript comes from their log, and no process starts for them.
+ *
+ * Errors from fx are plain errors with fx's message.
  */
 
-/** What FxTerminals keeps of the process (src/main/fx-terminals.ts). */
-export type ChatProc = { pid: number; kill(): void }
+/** fx processes kept alive at once; the least recently used idle ones are closed past this. */
+export const MAX_LIVE = 12
+
+/** A read-only session's log: only its end is read, so big sessions stay cheap. */
+const LOG_TAIL = 8 * 1024 * 1024
+/** Messages per page of a read-only session */
+const LOG_PAGE = 40
+
+export const READ_ONLY = "This session was made in a terminal: it's read-only"
 
 type Deps = {
   /** fx's binary, when found (src/main/fx.ts findFx). */
   bin(): string | undefined
-  /** Environment for the process (child-env + FX_ENV), like a terminal's. */
+  /** Environment for the process (child-env + FX_ENV). */
   env(): Record<string, string>
-  /** Whether this fx session is a chat one (decided when it was created). */
-  isChat(sessionID: string): boolean
+  /** Made in a terminal: read from its log, never continued. */
+  readOnly(sessionID: string): boolean
   /** A session's folder, for `session/load` (undefined: unknown session). */
   directory(sessionID: string): string | undefined
-  /** A process started for a session: FxTerminals registers it as the session's pane. */
-  onOpen(sessionID: string, proc: ChatProc, cwd: string, background: boolean): void
+  /** The session on screen, never closed to make room for another. */
+  current(): string | null
+  /** A process started for a session (fx holds its lock now). */
+  onOpen(sessionID: string): void
   /** Its status changed (working, blocked, done, error), for the sidebar. */
   onStatus(sessionID: string, status: LiveStatus | undefined): void
   /** The process is gone. */
@@ -69,9 +80,11 @@ type Open = {
   config: ConfigOption[]
   usage: { used: number; size: number } | null
   cwd: string
-  /** FxTerminals knows this process (onOpen), so it hears when it's gone (onExit) */
+  /** Main knows this process (onOpen), so it hears when it's gone (onExit) */
   registered: boolean
   gone: boolean
+  /** Last shown or started, to close the least recently used past MAX_LIVE */
+  lastUsed: number
 }
 
 export type NewChatOptions = {
@@ -83,7 +96,7 @@ export type NewChatOptions = {
 
 const STEER_MAX = 64 * 1024
 
-/** fx's error when another process holds the session (its lock): a terminal, or another ctrl. */
+/** fx's error when another process holds the session (its lock): fx in a terminal, or another ctrl. */
 const isBusy = (err: unknown) => err instanceof AcpError && /busy/i.test(err.message)
 
 export class FxChat implements HarnessChat {
@@ -103,15 +116,18 @@ export class FxChat implements HarnessChat {
     this.version = version
   }
 
-  handles(sessionID: string) {
-    return this.deps.isChat(sessionID)
-  }
-
   // ---------- processes ----------
 
-  /** The chat sessions with a process now. */
+  /** The sessions with a process now, most recently used first. */
   sessions() {
-    return [...this.open.keys()]
+    return [...this.open.values()]
+      .filter((o) => o.registered)
+      .sort((a, b) => b.lastUsed - a.lastUsed)
+      .map((o) => o.sessionID)
+  }
+
+  has(sessionID: string) {
+    return !!this.open.get(sessionID)?.registered
   }
 
   status(sessionID: string) {
@@ -122,20 +138,27 @@ export class FxChat implements HarnessChat {
     return [...this.open.values()].map((o) => o.proc.pid).filter((p): p is number => typeof p === "number")
   }
 
+  isOurPid(pid: number) {
+    return this.pids().includes(pid)
+  }
+
   /**
    * Starts the session's process when none runs (and loads the session into it), else returns the one that
-   * does. `background`: without putting it on screen (restoring at launch). Fails when fx holds the session
-   * elsewhere ("Session is busy"), or when fx isn't installed.
+   * does. `background`: not for the screen (restoring at launch), so it's the first to go past MAX_LIVE. Fails
+   * when fx holds the session elsewhere ("Session is busy"), when fx isn't installed, or for a read-only session.
    */
   async ensure(sessionID: string, background = false): Promise<Open> {
+    if (this.deps.readOnly(sessionID)) throw new Error(READ_ONLY)
     const existing = this.open.get(sessionID)
     if (existing) {
+      if (!background) existing.lastUsed = Date.now()
       await existing.ready
       return existing
     }
     const cwd = this.deps.directory(sessionID)
     if (cwd === undefined) throw new Error("This session doesn't exist anymore")
-    const session = this.start(sessionID, cwd, [], background)
+    const session = this.start(sessionID, cwd, [])
+    if (background) session.lastUsed -= 3_600_000
     session.ready = (async () => {
       await this.initialize(session)
       try {
@@ -168,7 +191,7 @@ export class FxChat implements HarnessChat {
     if (this.spare || !this.deps.bin()) return
     let session: Open
     try {
-      session = this.start(`spare_${++this.seq}`, homedir(), [], false, false)
+      session = this.start(`spare_${++this.seq}`, homedir(), [], false)
     } catch (err) {
       console.error("[ctrl] fx acp spare failed to start", err)
       return
@@ -230,7 +253,7 @@ export class FxChat implements HarnessChat {
       if (opts.model.variant) args.push("--effort", opts.model.variant)
     }
     const temp = `new_${++this.seq}`
-    const session = this.start(temp, opts.cwd, args, false, false)
+    const session = this.start(temp, opts.cwd, args, false)
     await this.initialize(session).catch((err) => {
       this.kill(session)
       throw err
@@ -253,6 +276,7 @@ export class FxChat implements HarnessChat {
       })
       if (!result?.sessionId) throw new Error("fx returned no session id")
       session.config = result.configOptions ?? []
+      session.lastUsed = Date.now()
       if (setModel && opts.model) {
         const set = async (configId: string, value: string) => {
           const r = await session.client.request<{ configOptions?: ConfigOption[] }>("session/set_config_option", {
@@ -267,11 +291,10 @@ export class FxChat implements HarnessChat {
       }
       const id = fxID(result.sessionId)
       session.sessionID = id
-      // The process now runs in the session's folder, as far as ctrl's pane is concerned.
       session.cwd = existsSync(opts.cwd) ? opts.cwd : session.cwd
       if (this.open.get(temp) === session) this.open.delete(temp)
       this.open.set(id, session)
-      this.register(session, false)
+      this.register(session)
       return id
     } catch (err) {
       this.kill(session)
@@ -291,7 +314,7 @@ export class FxChat implements HarnessChat {
     this.open.clear()
   }
 
-  private start(sessionID: string, cwd: string, args: string[], background: boolean, register = true): Open {
+  private start(sessionID: string, cwd: string, args: string[], register = true): Open {
     const bin = this.deps.bin()
     if (!bin) throw new Error("fx isn't installed")
     const dir = existsSync(cwd) ? cwd : homedir()
@@ -314,6 +337,7 @@ export class FxChat implements HarnessChat {
       cwd: dir,
       registered: false,
       gone: false,
+      lastUsed: Date.now(),
     }
     this.open.set(sessionID, session)
     client.onNotification = (method, params) => this.notification(session, method, params)
@@ -328,13 +352,24 @@ export class FxChat implements HarnessChat {
       this.setStatus(session, undefined)
       if (session.registered) this.deps.onExit(session.sessionID, code)
     }
-    if (register) this.register(session, background)
+    if (register) this.register(session)
     return session
   }
 
-  private register(session: Open, background: boolean) {
+  private register(session: Open) {
     session.registered = true
-    this.deps.onOpen(session.sessionID, { pid: session.proc.pid ?? 0, kill: () => this.kill(session) }, session.cwd, background)
+    this.deps.onOpen(session.sessionID)
+    this.trim()
+  }
+
+  /** Closes the least recently used idle processes past MAX_LIVE: never the one on screen, nor one in a turn or waiting on you. */
+  private trim() {
+    const current = this.deps.current()
+    const live = [...this.open.values()].filter((o) => o.registered)
+    const idle = live
+      .filter((o) => o.sessionID !== current && !o.turn && !o.pending.length)
+      .sort((a, b) => a.lastUsed - b.lastUsed)
+    for (let n = live.length - MAX_LIVE; n > 0 && idle.length; n--) this.kill(idle.shift()!)
   }
 
   private async initialize(session: Open) {
@@ -425,6 +460,7 @@ export class FxChat implements HarnessChat {
   // ---------- HarnessChat ----------
 
   async page(sessionID: string, cursor?: string, detail = false) {
+    if (this.deps.readOnly(sessionID)) return logPage(await logItems(sessionID), cursor)
     const session = await this.ensure(sessionID)
     return session.transcript.page(cursor, detail)
   }
@@ -526,6 +562,7 @@ export class FxChat implements HarnessChat {
 
   model = {
     get: async (sessionID: string): Promise<ModelRef | null> => {
+      if (this.deps.readOnly(sessionID)) return null
       const session = await this.ensure(sessionID).catch(() => undefined)
       if (!session) return null
       const model = session.config.find((c) => c.id === "model")?.currentValue
@@ -553,6 +590,42 @@ export class FxChat implements HarnessChat {
     const usage = this.open.get(sessionID)?.usage
     return { cost: 0, context: usage ? { used: usage.used, limit: usage.size || null } : null }
   }
+}
+
+/** A read-only session's prompts and replies, from the end of its log (tool calls aren't kept). */
+async function logItems(sessionID: string): Promise<ChatItem[]> {
+  const { layout, file } = sessionLog(rawID(sessionID))
+  const size = await stat(file).then((s) => s.size, () => 0)
+  if (!size) return []
+  const len = Math.min(size, LOG_TAIL)
+  const fh = await openFile(file, "r")
+  let text: string
+  try {
+    const buf = Buffer.alloc(len)
+    await fh.read(buf, 0, len, size - len)
+    text = buf.toString("utf8")
+  } finally {
+    await fh.close()
+  }
+  // Read from the middle: the first line may be cut.
+  if (len < size) text = text.slice(text.indexOf("\n") + 1)
+  return logToItems(parseLogLines(layout, text))
+}
+
+/** Log messages as chat items. */
+export function logToItems(docs: ReturnType<typeof parseLogLines>): ChatItem[] {
+  return docs.map((d): ChatItem =>
+    d.role === "user"
+      ? { id: `log_${d.seq}`, kind: "user", time: d.created, text: d.body }
+      : { id: `log_${d.seq}`, kind: "assistant", time: d.created, live: false, parts: [{ type: "text", text: d.body }] },
+  )
+}
+
+/** The newest page (no cursor), or the one before `cursor` (an index into `items`), oldest first. */
+export function logPage(items: ChatItem[], cursor?: string): ChatPage {
+  const end = cursor === undefined ? items.length : Math.max(0, Math.min(items.length, Number(cursor) || 0))
+  const start = Math.max(0, end - LOG_PAGE)
+  return { items: items.slice(start, end), cursor: start > 0 ? String(start) : null }
 }
 
 function dataURL(uri: string): { mime: string; data: string } | null {

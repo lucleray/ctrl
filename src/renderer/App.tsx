@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { shortcutLabel } from "../shared/shortcuts"
-import { DEFAULT_SOUND_CHOICES, FONT_SIZE, type AppState } from "../shared/types"
+import { DEFAULT_SOUND_CHOICES, FONT_SIZE, harnessOf, type AppState } from "../shared/types"
 import { ArchivedBanner } from "./ArchivedBanner"
 import { ChatHome, ChatView, type ChatHandle } from "./ChatView"
 import { forgetDraft, localDrafts } from "./drafts"
@@ -12,7 +12,6 @@ import { ResourcesPanel } from "./ResourcesPanel"
 import { openSettingsSection, Settings } from "./Settings"
 import { Sidebar } from "./Sidebar"
 import { SpaceSettings } from "./SpaceSettings"
-import { TerminalStack, type TerminalHandle } from "./TerminalStack"
 import { Toasts } from "./Toast"
 import { useTypeToFocus } from "./type-to-focus"
 
@@ -43,8 +42,7 @@ const EMPTY: AppState = {
   archivedResources: {},
   sessions: [],
   currentSessionID: null,
-  terms: [],
-  activeTermID: null,
+  home: false,
   tools: [],
   skills: null,
   toolsSetUp: true,
@@ -68,19 +66,16 @@ export function App() {
     const id = jumpTargets()[n - 1]
     if (id) open(id)
   })
-  const terminal = useRef<TerminalHandle>(null)
   const chat = useRef<ChatHandle>(null)
-  // The chat view while it's on screen, else the fx terminal.
-  const focusMain = useCallback((key?: KeyboardEvent) => (chat.current ? chat.current.focus(key) : terminal.current?.focus()), [])
+  const focusMain = useCallback((key?: KeyboardEvent) => chat.current?.focus(key), [])
   // Either harness is enough: without opencode, ctrl runs fx sessions only (and the other way round).
   const ready = state.opencode.state === "ok" || state.fx.state === "ok"
-  const activeTerm = state.terms.find((t) => t.id === state.activeTermID)
-  // Read-only (ChatView, TerminalStack) until it's unarchived.
-  const archivedOnScreen = activeTerm?.sessionID && state.archived[activeTerm.sessionID] ? activeTerm.sessionID : null
-  // opencode sessions, and fx sessions created as a chat: their pane is the chat.
-  const chatID = activeTerm?.view === "chat" ? activeTerm.sessionID : null
-  // The opencode pane with no session (e.g. after archiving): a centered composer that starts one.
-  const chatHome = activeTerm?.harness === "opencode" && !activeTerm.sessionID && state.opencode.state === "ok"
+  const chatID = state.currentSessionID
+  const chatSession = chatID ? state.sessions.find((s) => s.id === chatID) : undefined
+  // Read-only (ChatView) until it's unarchived.
+  const archivedOnScreen = chatID && state.archived[chatID] ? chatID : null
+  // No session on screen (e.g. after archiving): a centered composer that starts an opencode one.
+  const chatHome = state.home && state.opencode.state === "ok"
   const checked = state.opencode.state !== "checking" && state.fx.state !== "checking"
   // First launch, or nothing usable installed. Drawn over the panes, which keep running underneath.
   const onboarding = checked && (!state.ui.onboarded || !ready)
@@ -92,7 +87,7 @@ export function App() {
     return window.ctrl.onState(setState)
   }, [])
 
-  // Text size reaches the chat views as a scale, the terminals as their font size (TerminalStack).
+  // Text size reaches the chat views as a scale.
   useEffect(
     () => document.documentElement.style.setProperty("--text-zoom", String(state.settings.fontSize / FONT_SIZE.default)),
     [state.settings.fontSize],
@@ -252,20 +247,12 @@ export function App() {
         <div className="main-drag" />
         {ready && (
           <>
-            <TerminalStack
-              ref={terminal}
-              terms={state.terms}
-              activeID={state.activeTermID}
-              dark={state.dark}
-              fontSize={state.settings.fontSize}
-              archived={state.archived}
-              concealed={!!chatID || chatHome}
-            />
+            {!chatID && !chatHome && <EmptyState />}
             {chatID && (
               <ChatView
                 ref={chat}
                 sessionID={chatID}
-                session={state.sessions.find((s) => s.id === chatID)}
+                session={chatSession}
                 archived={!!state.archived[chatID]}
                 draft={state.drafts[chatID]}
                 mentions={{ state }}
@@ -288,14 +275,13 @@ export function App() {
                 }}
               />
             )}
-            {activeTerm && !archivedOnScreen && (
+            {(chatHome || (chatID && !chatSession?.readOnly)) && !archivedOnScreen && (
               <ReferenceDrop
                 sessions={state.sessions}
                 currentSessionID={state.currentSessionID}
-                target={activeTerm.harness}
+                target={chatID ? harnessOf(chatID) : "opencode"}
                 onReference={(text, kind) => {
-                  if (chat.current) chat.current.paste(`${text} `)
-                  else terminal.current?.paste(`${text} `)
+                  chat.current?.paste(`${text} `)
                   if (kind === "session") void window.ctrl.sessionReferenced()
                 }}
               />
@@ -346,6 +332,15 @@ export function App() {
           onRevealSpace={revealSpace}
         />
       )}
+    </div>
+  )
+}
+
+function EmptyState() {
+  return (
+    <div className="main-empty">
+      <div className="main-empty-logo">ctrl</div>
+      <div>Pick a session, or start a new one with ⌘N</div>
     </div>
   )
 }

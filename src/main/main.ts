@@ -21,7 +21,6 @@ import {
   type Space,
   type SoundEvent,
   type SpacePatch,
-  type TermInfo,
   type Toast,
   type CliToolConfig,
   type SkillAudit,
@@ -40,8 +39,8 @@ import { playSound } from "./sound"
 import { watchChildProcesses, watchRenderer } from "./renderer-health"
 import { ADAPTERS } from "../shared/adapters"
 import { AdapterService } from "./adapters/service"
-import { fxInstructionsText, fxProfile, syncFxProfiles, type FxInstructions } from "./fx-profiles"
-import { FxChat } from "./fx-chat"
+import { fxInstructionsText, type FxInstructions } from "./fx-instructions"
+import { FxChat, MAX_LIVE, READ_ONLY } from "./fx-chat"
 import { checkFx, FX_ENV, FX_HOME, FxSessions, fxEnv, rawID, SESSIONS_DIR, setFxSettingsEnv } from "./fx"
 import { aesCrypto, fileKeyStore, keychainKeyStore, safeStorageDecrypt } from "./gateway/crypto"
 import { gatewayChoices } from "./gateway/models"
@@ -49,9 +48,8 @@ import { GatewayRelay } from "./gateway/relay"
 import { GatewayService, type OpencodeCredentials } from "./gateway/service"
 import { writeKeyProviders } from "./gateway/opencode-config"
 import { topFavorites } from "./favorites-seed"
-import { FxTerminals, MAX_LIVE } from "./fx-terminals"
 import { sessionsOf, type HarnessSource } from "./harness"
-import { isPlaceholder, placeholderID, withUnstarted } from "./unstarted"
+import { withUnstarted } from "./unstarted"
 import { OpenCodeService } from "./opencode"
 import { checkOpencode, compareVersions } from "./opencode-bin"
 import { Skill, removeRetiredSkill } from "./skill"
@@ -70,7 +68,6 @@ import { WorktreeService, type SessionState } from "./worktrees/service"
 import { worktreeUrl } from "../shared/adapters/worktrees"
 import type { Worktree, WorktreeJobID } from "../shared/worktrees"
 
-import { WrappedLinks } from "./wrapped-links" // wrapped-links
 import { Companion } from "../companion/companion"
 
 const root = join(fileURLToPath(import.meta.url), "../..")
@@ -118,12 +115,12 @@ const headless =
 let win: BrowserWindow | undefined
 let quitting = false
 const store = new Store(join(app.getPath("userData"), "state.json"))
-/** The opencode chat pane, next to the fx ones: one, showing whichever opencode session is open. */
-const OPENCODE_PANE = "opencode"
-/** The opencode pane is on screen (and no fx pane is). */
+/** An opencode session (or the new-session screen) is on screen, and no fx session is. */
 let showOpencode = false
-/** Session the opencode pane shows; null = the new-session screen (a composer that creates one) */
+/** The opencode session on screen; null = the new-session screen (a composer that creates one) */
 let opencodeRoute: string | null = null
+/** The fx session on screen */
+let fxCurrent: string | null = null
 let error: string | undefined
 
 const send = (channel: string, ...args: unknown[]) => {
@@ -135,13 +132,8 @@ const send = (channel: string, ...args: unknown[]) => {
   }
 }
 
-const activeTermID = () => fxTerms.activeID ?? (showOpencode && opencodeStarted ? OPENCODE_PANE : null)
-
 /** Session on screen, whichever harness it belongs to. */
-const currentSessionID = (): string | null => {
-  if (fxTerms.activeID) return fxTerms.active()?.sessionID ?? null
-  return showOpencode ? opencodeRoute : null
-}
+const currentSessionID = (): string | null => fxCurrent ?? (showOpencode ? opencodeRoute : null)
 
 /** Every harness ctrl reads sessions from (src/main/harness.ts). */
 const harnesses = (): HarnessSource[] => [opencode, fx]
@@ -161,11 +153,6 @@ const rebuildSessions = () => {
 const sessionByID = (id: string) => sessions.find((s) => s.id === id)
 /** What ctrl reads from the harness a session belongs to (src/main/harness.ts). */
 const sourceOf = (sessionID: string) => harnesses().find((h) => h.harness === harnessOf(sessionID))
-
-const terms = (): TermInfo[] => [
-  ...(opencodeStarted ? [{ id: OPENCODE_PANE, harness: "opencode" as const, sessionID: opencodeRoute, view: "chat" as const }] : []),
-  ...fxTerms.list(),
-]
 
 /** Tells dev runs apart on screen (`npm run preview` sets it to the branch). */
 const LABEL = process.env.CTRL_LABEL || undefined
@@ -192,8 +179,7 @@ const state = (): AppState => ({
   dark: nativeTheme.shouldUseDarkColors,
   sessions: pendingDeletes.size ? sessions.filter((s) => !pendingDeletes.has(s.id)) : sessions,
   currentSessionID: currentSessionID(),
-  terms: terms(),
-  activeTermID: activeTermID(),
+  home: !fxCurrent && showOpencode && opencodeStarted && !opencodeRoute,
   tools: tools.items(),
   skills: skillAudit,
   toolsSetUp: tools.setUp,
@@ -214,21 +200,10 @@ const changeListeners = new Set<() => void>()
 const ctrlInstructionsOn = (spaceID: string | null | undefined) =>
   (spaceID ? store.space(spaceID)?.ctrlInstructions : undefined) ?? store.data.settings.ctrlInstructions
 
-/** What a new fx session in this space is told (src/main/fx-profiles.ts). */
+/** What a new fx session in this space is told (src/main/fx-instructions.ts). */
 const fxInstructionsFor = (spaceID: string | null): FxInstructions => {
   const space = spaceID ? store.space(spaceID) : undefined
-  return { spaceID: space?.id ?? null, spaceName: space?.name, instructions: space?.instructions, ctrl: ctrlInstructionsOn(spaceID) }
-}
-
-let fxProfilesKey = ""
-/** Every push: rewrites the fx profiles of spaces whose instructions changed. Free unless one did. */
-const syncFxSpaceProfiles = () => {
-  if (!fxStarted) return
-  const spaces = store.data.spaces.map((s) => fxInstructionsFor(s.id))
-  const key = JSON.stringify(spaces)
-  if (key === fxProfilesKey) return
-  fxProfilesKey = key
-  syncFxProfiles(spaces)
+  return { spaceID: space?.id ?? null, instructions: space?.instructions, ctrl: ctrlInstructionsOn(spaceID) }
 }
 
 /** Every push: opening a session, moving it, or changing the setting all end here. Free unless it changed. */
@@ -244,7 +219,6 @@ const push = () => {
   queueMicrotask(() => {
     pushQueued = false
     syncCtrlInstructions()
-    syncFxSpaceProfiles()
     send("state", state())
     companion.changed()
     remote.changed()
@@ -293,61 +267,48 @@ const fx: FxSessions = new FxSessions({
     markFxViewed(currentSessionID())
     sessionsChanged()
   },
-  liveStatus: (id) => fxTerms.status(id),
-  isOurPid: (pid) => fxTerms.isOurPid(pid),
-  ourPids: () => fxTerms.pids(),
-  onOwner: (sessionID, pid) => {
-    const claimed = fxTerms.claim(sessionID, pid)
-    if (!claimed) return
-    // A new session got its id: its space, parent and draft, kept under the placeholder, follow.
-    if (claimed.placeholder && claimed.previous) return rekeySession(claimed.previous, sessionID)
-    // /new or /resume inside a space's session keeps you in that space.
-    if (claimed.previous && store.data.assignments[claimed.previous] && !store.data.assignments[sessionID])
-      store.assign(sessionID, store.data.assignments[claimed.previous])
-    if (claimed.previous) fx.readSoon(rawID(claimed.previous))
-  },
+  liveStatus: (id) => fxChat.status(id),
+  isOurPid: (pid) => fxChat.isOurPid(pid),
+  ourPids: () => fxChat.pids(),
   viewedAt: (id) => Math.max(store.data.viewed[id] ?? 0, store.data.viewedSince),
   titleOverride: (id) => store.data.titles[id],
   currentSessionID,
-  isChat: (id) => store.isFxChat(id),
+  readOnly: (id) => fxReadOnly(id),
 })
 
-const fxTerms: FxTerminals = new FxTerminals({
-  onData: (termID, data, end) => {
-    send("pty:data", termID, data, end)
-  },
-  onChange: () => {
-    fx.rebuild()
-    saveOpen()
-    // Opening the first fx session is when fx's MCP servers get checked.
-    tools.harnessesChanged()
-  },
-  // A status report (turn done, waiting on you) means the session's files changed too.
-  onStatus: (sessionID) => fx.readSoon(rawID(sessionID)),
-  onExit: (_termID, sessionID) => {
-    if (!sessionID) return
-    // fx is gone: flush a rename that had to wait, and refresh the owner.
-    setTimeout(() => void flushTitle(sessionID), 300)
-    fx.readSoon(rawID(sessionID))
-    void fx.refreshLive()
-  },
-})
-if (store.data.termSize) fxTerms.size = store.data.termSize
+/**
+ * Made in a terminal, before every fx session was a chat (or in fx itself): read-only. A new session ctrl
+ * listed before fx wrote it is a chat one whatever ctrl recorded, so opening it starts it anew (restartFxChat).
+ */
+const fxReadOnly = (id: string) => !store.isFxChat(id) && !store.data.unstarted[id]
 
-/** fx sessions created as a chat run over `fx acp`, one process per open session, with a pane in fxTerms. */
+/** fx sessions run over `fx acp`, one process per open session (src/main/fx-chat.ts). */
 const fxChat = new FxChat(
   {
     bin: () => (fxCheck.state === "ok" ? fxCheck.bin : undefined),
     env: () => ({ ...childEnv(), ...fxEnv(), FX_AUTO_UPGRADE: "0", FX_SOUND: "off" }),
-    isChat: (id) => store.isFxChat(id),
+    readOnly: fxReadOnly,
     directory: (id) => fx.get(id)?.directory ?? store.data.unstarted[id]?.directory,
-    onOpen: (id, proc, cwd, background) => {
-      fxTerms.openChat(id, proc, cwd, background)
+    current: () => fxCurrent,
+    onOpen: () => {
+      fx.rebuild()
+      saveOpen()
+      // Opening the first fx session is when fx's MCP servers get checked.
+      tools.harnessesChanged()
       // fx holds the session's lock now: the owner shows as ours.
       void fx.refreshLive()
     },
-    onStatus: (id, status) => fxTerms.setStatus(id, status),
-    onExit: (id, code) => fxTerms.chatExited(id, code),
+    // A turn done or waiting on you means the session's files changed too.
+    onStatus: (id) => fx.readSoon(rawID(id)),
+    onExit: (id) => {
+      fx.rebuild()
+      saveOpen()
+      tools.harnessesChanged()
+      // fx is gone: flush a rename that had to wait, and refresh the owner.
+      setTimeout(() => void flushTitle(id), 300)
+      fx.readSoon(rawID(id))
+      void fx.refreshLive()
+    },
   },
   app.getVersion(),
 )
@@ -423,9 +384,6 @@ const companion = new Companion({
   disable: () => applySettings({ companion: false }),
 })
 
-// wrapped-links
-const wrappedLinks = new WrappedLinks((id) => sessionByID(id)?.updated)
-
 const attention = new Attention({
   window: () => win,
   settings: () => store.data.settings,
@@ -470,7 +428,7 @@ const remoteSnapshot = (): RemoteSnapshot => {
       directory: s.directory,
       ...(parents[s.id] ? { parentID: parents[s.id] } : {}),
       ...(archived[s.id] ? { archived: archived[s.id] } : {}),
-      ...(s.view ? { view: s.view } : {}),
+      ...(s.readOnly ? { readOnly: true as const } : {}),
     })),
   }
 }
@@ -506,29 +464,16 @@ const slash = createSlash({
     const from = sessionByID(sessionID)
     if (!from) throw new Error("This session doesn't exist anymore")
     const parentID = as === "child" ? from.id : (store.data.parents[from.id] ?? undefined)
-    const created = await newSession(store.data.assignments[from.id] ?? null, from.directory, from.harness, {
-      focus,
-      parentID,
-      prompt: prompt || undefined,
-    })
-    if ("pending" in created) {
-      if (prompt && !created.prompted) await cliHost.promptTerminal(created.terminal, prompt)
-      // Without a prompt, fx has no session until you type: it's on screen already, nothing to wait for.
-      return prompt || !focus ? listedSession(created) : null
-    }
+    const created = await newSession(store.data.assignments[from.id] ?? null, from.directory, from.harness, { focus, parentID })
     if (prompt) await cliHost.prompt(created.id, prompt)
     return created.id
   },
 })
 
-/** A new session's id once the sidebar lists it (fx reports its id once its process is up); null if it never shows up. */
-const listedSession = async (created: { id: string } | { pending: true; terminal: string }) => {
-  let id = "id" in created ? created.id : null
-  for (let i = 0; i < 150 && !(id && sessionByID(id)); i++) {
-    if (!id && "terminal" in created) id = fxTerms.sessionOf(created.terminal) ?? null
-    await sleep(100)
-  }
-  return id && sessionByID(id) ? id : null
+/** A new session's id once the sidebar lists it; null if it never shows up. */
+const listedSession = async (created: { id: string }) => {
+  for (let i = 0; i < 150 && !sessionByID(created.id); i++) await sleep(100)
+  return sessionByID(created.id) ? created.id : null
 }
 
 /** Local images and videos agent replies show, served to the chat view and the phone (src/main/media.ts). */
@@ -620,7 +565,6 @@ const remote: RemoteServer = new RemoteServer({
     const session = sessionByID(sessionID)
     if (!session) return "This session doesn't exist anymore"
     if (session.harness === "opencode" && !opencodeStarted) return "opencode isn't installed on this Mac"
-    if (session.harness === "fx" && !chat.can(session.id)) return "fx sessions open on your Mac"
     if (session.elsewhere) return "This session is open in fx in another terminal"
     return null
   },
@@ -662,7 +606,7 @@ const recheckOpencode = async () => {
     void opencode.ready.then(seedFavorites)
     void gateway.syncOpencode()
     // On screen at launch unless an fx session takes its place (restoreOpen).
-    if (!fxTerms.activeID) showOpencode = true
+    if (!fxCurrent) showOpencode = true
   }
   push()
 }
@@ -680,12 +624,12 @@ const cliSkill = new Skill(
   () => ({ ".ctrl-cli": `${join(CLI_DIR, "ctrl")}\n` }),
 )
 
-/** Where the ctrl command ended up, or why agents outside ctrl's terminals won't find it. */
+/** Where the ctrl command ended up, or why agents outside ctrl's sessions won't find it. */
 const cliNote = () => {
   const { shadowedBy, notOnPath, link } = cliInstall.current
   const tilde = (p: string) => p.replace(homedir(), "~")
   if (shadowedBy) return ` ${tilde(shadowedBy)} comes first in your PATH, so agents reach ctrl through the ctrl skill`
-  if (notOnPath) return ` Add ${tilde(join(link, ".."))} to your PATH to run ctrl outside ctrl's terminals`
+  if (notOnPath) return ` Add ${tilde(join(link, ".."))} to your PATH to run ctrl outside ctrl's sessions`
   return ""
 }
 
@@ -790,13 +734,11 @@ const updater = new Updater(app.getVersion(), {
 })
 
 
-/** Applies appearance to the app chrome and the fx terminals. */
+/** Applies appearance to the app chrome. */
 const applyTheme = () => {
   const { appearance } = store.data.settings
   nativeTheme.themeSource = appearance
-  const dark = nativeTheme.shouldUseDarkColors
-  win?.setBackgroundColor(dark ? DARK_BG : LIGHT_BG)
-  fxTerms.colorScheme(dark)
+  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? DARK_BG : LIGHT_BG)
   push()
 }
 
@@ -824,11 +766,19 @@ const setFontSize = (size: number) => {
   push()
 }
 
-/** Shows the opencode pane (and no fx one). */
+/** The fx session on screen changed: its status (unread shows only off screen) and what reopens at launch follow. */
+const setFxCurrent = (sessionID: string | null) => {
+  if (fxCurrent === sessionID) return
+  fxCurrent = sessionID
+  fx.rebuild()
+  saveOpen()
+}
+
+/** Shows opencode's chat (and no fx session). */
 const showOpencodePane = () => {
   markFxViewed(currentSessionID())
   showOpencode = true
-  fxTerms.deactivate()
+  setFxCurrent(null)
 }
 
 /** The new-session screen: a composer that creates an opencode session, with `prompt` typed in (not sent). */
@@ -844,11 +794,12 @@ const showOpencodeHome = (prompt?: string) => {
   if (prompt) send("shortcut", "companion-new-session")
 }
 
-/** Shows an fx pane: the opencode one goes to the back, and its session stops counting as on screen. */
-const showFxTerm = () => {
+/** Shows an fx session: the opencode one stops counting as on screen. */
+const showFx = (sessionID: string) => {
   markFxViewed(currentSessionID())
   showOpencode = false
   opencode.setCurrent(null)
+  setFxCurrent(sessionID)
 }
 
 /** Nothing on screen: the empty state. */
@@ -856,7 +807,7 @@ const showNothing = () => {
   markFxViewed(currentSessionID())
   showOpencode = false
   opencode.setCurrent(null)
-  fxTerms.deactivate()
+  setFxCurrent(null)
 }
 
 const openSession = (sessionID: string) => {
@@ -873,41 +824,34 @@ const openFxSession = (sessionID: string) => {
   const session = fx.get(sessionID)
   const unstarted = store.data.unstarted[sessionID]
   if (!session && !unstarted) return
-  if (session && !fxTerms.bySession(sessionID) && session.ownerPid !== undefined && !fxTerms.isOurPid(session.ownerPid)) {
+  if (session && !fxChat.has(sessionID) && session.ownerPid !== undefined && !fxChat.isOurPid(session.ownerPid)) {
     toast({
       icon: "alert",
       message: `“${sessionByID(sessionID)?.title ?? "This session"}” is open in another terminal (pid ${session.ownerPid}). Quit fx there to open it here.`,
     })
     return
   }
-  showFxTerm()
-  if (store.isFxChat(sessionID)) {
-    // Its process puts its pane on screen (fxTerms.openChat) once started; while it loads, the pane it has.
-    const pane = fxTerms.bySession(sessionID)
-    if (pane) fxTerms.activate(pane.id)
-    void fxChat
-      .ensure(sessionID)
-      // A new chat whose process is gone (ctrl restarted) and that fx never wrote: fx can't load it, so it starts anew.
-      .catch((err) => (store.data.unstarted[sessionID] ? restartFxChat(sessionID) : Promise.reject(err)))
-      .then(() => markFxViewed(sessionID), report)
-      .finally(push)
-    push()
-    return
-  }
-  if (!session) {
-    // A new terminal session fx hasn't given an id yet: its fx, or a fresh one under the same placeholder.
-    const pane = fxTerms.bySession(sessionID)
-    if (pane?.exited !== undefined) fxTerms.restart(pane.id)
-    if (pane) fxTerms.activate(pane.id)
-    else fxTerms.create({ cwd: unstarted!.directory, args: fxNewArgs(unstarted!.model, store.data.assignments[sessionID] ?? null), env: {} }, true, sessionID)
-    push()
-    return
-  }
-  void flushTitle(sessionID).finally(() => {
-    fxTerms.open(sessionID, { cwd: session.directory, env: {} })
+  // Read-only (made in a terminal): its transcript, read from its log, and no process.
+  if (fxReadOnly(sessionID)) {
+    showFx(sessionID)
     markFxViewed(sessionID)
     push()
-  })
+    return
+  }
+  // A new session whose process is gone (ctrl restarted) and that fx never wrote: fx can't load it, so it
+  // starts anew under a new id, then shows.
+  if (unstarted && !fxChat.has(sessionID)) {
+    void restartFxChat(sessionID)
+      .then((id) => showFx(id), report)
+      .finally(push)
+    return
+  }
+  showFx(sessionID)
+  void fxChat
+    .ensure(sessionID)
+    .then(() => markFxViewed(sessionID), report)
+    .finally(push)
+  push()
 }
 
 /** Settings → Sessions → Folder, or ~. A missing folder falls back to ~ rather than failing the session. */
@@ -946,47 +890,32 @@ type NewSessionOptions = {
   model?: ModelRef
   /** Makes it a child session of this one */
   parentID?: string | null
-  /** fx: start it with this first prompt, passed as an argument (see fxPromptArg) */
-  prompt?: string
 }
 
-/** Returns the new session's id, or for fx the terminal that will report it (onOwner). */
+/** Returns the new session's id. */
 const newSession = async (
   spaceID: string | null,
   directory?: string,
   harness?: Harness,
-  { focus = true, model: modelOverride, parentID, prompt }: NewSessionOptions = {},
-): Promise<{ id: string } | { pending: true; terminal: string; prompted?: boolean }> => {
+  { focus = true, model: modelOverride, parentID }: NewSessionOptions = {},
+): Promise<{ id: string }> => {
   const space = spaceID ? store.space(spaceID) : undefined
   harness ??= harnessFor(space)
   const cwd = directory || space?.directory || defaultDirectory()
   const model = modelOverride ?? modelFor(harness, space)
   if (harness === "fx") {
     if (!fxStarted) throw new CliError("HARNESS_MISSING", `fx isn't installed. Install it with: ${FX_INSTALL}`)
-    // fx ≥ 0.0.17 runs as a chat, over fx acp, for good. It has its id right away, but fx only writes it at its
-    // first prompt: listed as unstarted until then.
-    if (fxModern()) {
-      const id = await fxChat.create({ cwd, model, instructions: fxInstructionsText(fxInstructionsFor(spaceID)) })
-      store.setFxChat(id)
-      store.addUnstarted(id, { harness: "fx", directory: cwd, created: Date.now(), chat: true, ...(model ? { model } : {}) })
-      if (spaceID) store.assign(id, spaceID)
-      if (parentID) store.setParent(id, parentID)
-      sessionsChanged()
-      if (focus) openSession(id)
-      // `prompt` is the caller's to send, as for opencode (the CLI does, once the session is listed).
-      return { id }
-    }
-    const promptArg = fxPromptArg(prompt)
-    if (focus) showFxTerm()
-    // fx ≥ 0.0.17 creates the session at its first prompt: until it reports its id (onOwner), the session goes by
-    // a placeholder that holds its space and parent, and shows in the sidebar.
-    const placeholder = placeholderID("fx")
-    store.addUnstarted(placeholder, { harness: "fx", directory: cwd, created: Date.now(), ...(model ? { model } : {}) })
-    if (spaceID) store.assign(placeholder, spaceID)
-    if (parentID) store.setParent(placeholder, parentID)
-    const terminal = fxTerms.create({ cwd, args: [...fxNewArgs(model, spaceID), ...promptArg], env: {} }, focus, placeholder)
+    if (!fxModern()) throw new CliError("HARNESS_MISSING", `ctrl needs fx 0.0.17 or newer. Update it with: ${FX_INSTALL}`)
+    // Over fx acp. It has its id right away, but fx only writes it at its first prompt: listed as unstarted until then.
+    const id = await fxChat.create({ cwd, model, instructions: fxInstructionsText(fxInstructionsFor(spaceID)) })
+    store.setFxChat(id)
+    store.addUnstarted(id, { harness: "fx", directory: cwd, created: Date.now(), ...(model ? { model } : {}) })
+    if (spaceID) store.assign(id, spaceID)
+    if (parentID) store.setParent(id, parentID)
     sessionsChanged()
-    return { pending: true, terminal, prompted: promptArg.length > 0 }
+    if (focus) openSession(id)
+    // A first prompt is the caller's to send, as for opencode (the CLI does, once the session is listed).
+    return { id }
   }
   if (!opencodeStarted)
     throw new CliError("HARNESS_MISSING", "opencode isn't installed, so ctrl can't start an opencode session")
@@ -998,22 +927,11 @@ const newSession = async (
   return { id }
 }
 
-/** A new fx terminal session's arguments: its model, and its space's instructions through an agent profile (kept when fx resumes it). */
-const fxNewArgs = (model: ModelRef | undefined, spaceID: string | null) => {
-  const args = model ? ["--model", model.id, ...(model.variant ? ["--effort", model.variant] : [])] : []
-  const profile = fxModern() ? fxProfile(fxInstructionsFor(spaceID)) : undefined
-  if (profile) args.push("--profile", profile)
-  return args
-}
-
-/**
- * A new session got its harness's id (src/main/unstarted.ts): what ctrl keeps about it follows, and a pane left
- * under the old id (a chat process that exited) goes.
- */
+/** A new session got another id (restartFxChat): what ctrl keeps about it follows, and its old process goes. */
 const rekeySession = (from: string, to: string) => {
   store.rekey(from, to)
-  const stale = fxTerms.bySession(from)
-  if (stale) fxTerms.close(stale.id)
+  fxChat.close(from)
+  if (fxCurrent === from) setFxCurrent(to)
   sessionsChanged()
 }
 
@@ -1027,7 +945,7 @@ const restartFxChat = async (sessionID: string) => {
   if (!unstarted) throw new Error("This session doesn't exist anymore")
   const spaceID = store.data.assignments[sessionID] ?? null
   const space = spaceID ? store.space(spaceID) : undefined
-  fxTerms.closeSession(sessionID)
+  fxChat.close(sessionID)
   const id = await fxChat.create({
     cwd: unstarted.directory,
     model: unstarted.model ?? modelFor("fx", space),
@@ -1035,7 +953,7 @@ const restartFxChat = async (sessionID: string) => {
   })
   store.setFxChat(id)
   rekeySession(sessionID, id)
-  return fxChat.ensure(id)
+  return id
 }
 
 /** New session in the current session's folder, space and harness; a plain new chat when none is open. */
@@ -1055,7 +973,7 @@ const raiseWindow = () => {
 
 /**
  * A new chat (home folder, no space) with `text` typed in, not sent. opencode: the new-session screen,
- * so nothing is created until you send. fx: a new session, typed in once fx is ready.
+ * so nothing is created until you send. fx: a new session, with the text in its composer.
  */
 const newSessionWith = async (text: string) => {
   const prompt = text ? `${text} ` : ""
@@ -1063,10 +981,7 @@ const newSessionWith = async (text: string) => {
     showOpencodeHome(prompt)
   } else {
     const created = await newSession(defaultSpaceID())
-    if (prompt && "pending" in created) {
-      await fxTerms.ready(created.terminal)
-      await typeIntoFx(created.terminal, prompt, false)
-    } else if (prompt && "id" in created && store.isFxChat(created.id)) send("chat:draft", prompt, created.id)
+    if (prompt) send("chat:draft", prompt, created.id)
   }
   // Out of Settings or the palette, onto the prompt.
   send("shortcut", "companion-new-session")
@@ -1086,13 +1001,12 @@ let restored = false
 const RESTORE_STAGGER_MS = 300
 
 const saveOpen = () => {
-  if (restored) store.setOpen(fxTerms.openSessions().slice(0, MAX_LIVE), currentSessionID())
+  if (restored) store.setOpen(fxChat.sessions().slice(0, MAX_LIVE), currentSessionID())
 }
 
 /**
  * fx has no background service, so its processes die with ctrl. Bring back the fx sessions that
- * were open, in the background one at a time, and whichever session was on screen. `fx --resume`
- * reprints each conversation, and fx 0.0.17+ sends a request that quitting interrupted again on its own.
+ * were open, in the background one at a time, and whichever session was on screen.
  */
 const restoreOpen = () => {
   const { sessions: open, current } = store.data.open
@@ -1104,17 +1018,15 @@ const restoreOpen = () => {
     // A new session fx never wrote: brought back only when it was on screen (opening it starts it again).
     if (!s) return id === current && !!store.data.unstarted[id]
     // Opened in another terminal since: fx won't let two processes share it.
-    return s.ownerPid === undefined || fxTerms.isOurPid(s.ownerPid)
+    return s.ownerPid === undefined || fxChat.isOurPid(s.ownerPid)
   }
   const rest = open.filter((id) => id !== current && harnessOf(id) === "fx" && reopenable(id)).slice(0, MAX_LIVE - 1)
   if (current && reopenable(current)) openSession(current)
   // Least recent first, so the most recent ends up first in the next save.
   rest.reverse().forEach((id, i) =>
     setTimeout(() => {
-      const s = fx.get(id)
-      if (!s || fxTerms.bySession(id)) return
-      if (store.isFxChat(id)) void fxChat.ensure(id, true).catch((err) => console.error("[ctrl] couldn't reopen", id, err))
-      else fxTerms.open(id, { cwd: s.directory, env: {} }, true)
+      if (!fx.get(id) || fxChat.has(id) || fxReadOnly(id)) return
+      void fxChat.ensure(id, true).catch((err) => console.error("[ctrl] couldn't reopen", id, err))
     }, RESTORE_STAGGER_MS * (i + 1)),
   )
   restored = true
@@ -1140,7 +1052,7 @@ const flushTitle = async (sessionID: string) => {
   if (!title || !session) return
   // v2 sessions keep their title in fx's log: the rename stays ctrl's own.
   if (!fx.canWriteTitle(sessionID)) return
-  if (session.ownerPid !== undefined || fxTerms.bySession(sessionID)) return
+  if (session.ownerPid !== undefined || fxChat.has(sessionID)) return
   try {
     await fx.writeTitle(sessionID, title)
     store.setTitle(sessionID, null)
@@ -1270,8 +1182,8 @@ const archive = (sessionIDs: string[], { toast: withToast = true } = {}) => {
   // Archived fx sessions don't need a process, unless they're busy.
   for (const id of ids) {
     if (harnessOf(id) !== "fx") continue
-    const status = fxTerms.status(id)?.state
-    if (status !== "working" && status !== "blocked") fxTerms.closeSession(id)
+    const status = fxChat.status(id)?.state
+    if (status !== "working" && status !== "blocked") fxChat.close(id)
   }
   // Their worktrees go back to the pool once the undo window has passed.
   worktrees.sessionsArchived()
@@ -1312,7 +1224,7 @@ const pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>()
 const deleteSession = (sessionID: string) => {
   const title = sessionByID(sessionID)?.title
   const fxSession = fx.get(sessionID)
-  if (harnessOf(sessionID) === "fx" && fxSession?.ownerPid !== undefined && !fxTerms.isOurPid(fxSession.ownerPid)) {
+  if (harnessOf(sessionID) === "fx" && fxSession?.ownerPid !== undefined && !fxChat.isOurPid(fxSession.ownerPid)) {
     toast({ icon: "alert", message: `“${title}” is open in another terminal. Quit fx there to delete it.` })
     return false
   }
@@ -1340,9 +1252,8 @@ const commitDelete = async (sessionID: string) => {
   clearTimeout(pendingDeletes.get(sessionID))
   try {
     if (harnessOf(sessionID) === "fx") {
-      const term = fxTerms.bySession(sessionID)
-      if (term) {
-        fxTerms.close(term.id)
+      if (fxChat.has(sessionID)) {
+        fxChat.close(sessionID)
         // Let fx release its lock and finish writing before the folder moves.
         await new Promise((r) => setTimeout(r, 500))
       }
@@ -1420,7 +1331,7 @@ const tools: ToolsService = new ToolsService(TOOLS_FILE, {
   },
   fx: {
     installed: () => fxCheck.state === "ok",
-    active: () => fxTerms.list().length > 0,
+    active: () => fxChat.sessions().length > 0,
     bin: () => (fxCheck.state === "ok" ? fxCheck.bin : undefined),
     home: FX_HOME,
   },
@@ -1673,12 +1584,6 @@ function registerIpc() {
   })
   ipcMain.handle("session:new-here", () => newSessionHere())
   ipcMain.handle("open-external", (_e, url: string) => openExternal(url))
-  // wrapped-links
-  ipcMain.handle("links:resolve", (_e, url: string, next: string) => wrappedLinks.resolve(currentSessionID(), url, next))
-  ipcMain.handle("links:prefetch", () => {
-    const current = currentSessionID()
-    if (current) wrappedLinks.prefetch(current)
-  })
   ipcMain.handle("toast:undo", (_e, id: string) => runUndo(id))
   ipcMain.handle("toast:action", (_e, id: string) => runToastAction(id))
   ipcMain.handle("tool:fix", (_e, id: string) => tools.fix(id).catch((err) => (report(err), false)))
@@ -1757,7 +1662,7 @@ function registerIpc() {
   ipcMain.handle("session:menu", (_e, sessionID: string) => {
     if (!win) return
     const current = store.data.assignments[sessionID] ?? null
-    const fxTerm = harnessOf(sessionID) === "fx" ? fxTerms.bySession(sessionID) : undefined
+    const fxRunning = harnessOf(sessionID) === "fx" && fxChat.has(sessionID)
     const parentID = store.data.parents[sessionID]
     Menu.buildFromTemplate([
       { label: "Open", click: () => openSession(sessionID) },
@@ -1798,7 +1703,7 @@ function registerIpc() {
               label: "Reveal session folder",
               click: () => shell.showItemInFolder(fx.folders(sessionID)[0]),
             },
-            ...(fxTerm ? [{ label: "Quit fx process", click: () => fxTerms.close(fxTerm.id) }] : []),
+            ...(fxRunning ? [{ label: "Quit fx process", click: () => fxChat.close(sessionID) }] : []),
           ]
         : []),
       { type: "separator" },
@@ -1872,7 +1777,6 @@ function registerIpc() {
   // The chat view's empty state: a new opencode session in the default space, started with this message.
   ipcMain.handle("chat:new", async (_e, text: string, images: unknown) => {
     const created = await newSession(defaultSpaceID(), undefined, "opencode")
-    if (!("id" in created)) return
     await chat.send(created.id, String(text ?? ""), cleanImages(images))
   })
   ipcMain.handle("chat:stop", (_e, sessionID: string) => chat.stop(sessionID))
@@ -1906,12 +1810,6 @@ function registerIpc() {
     const found = await chat.image(sessionID, messageID, index).catch(() => null)
     return found ? `data:${found.mime};base64,${found.body.toString("base64")}` : null
   })
-  ipcMain.handle("pty:attach", (_e, termID: string) => fxTerms.backlog(termID))
-  ipcMain.on("pty:write", (_e, termID: string, data: string) => fxTerms.write(termID, data))
-  ipcMain.on("pty:resize", (_e, cols: number, rows: number) => {
-    fxTerms.resize(cols, rows)
-    store.setTermSize(cols, rows)
-  })
 }
 
 // ---------- CLI (docs/CLI.md) ----------
@@ -1926,60 +1824,13 @@ if (app.isPackaged && !(process.env.PATH ?? "").split(":").includes(CLI_DIR)) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** The fx terminal for a session, started in the background when it has none, and ready for input. */
-const fxTermFor = async (sessionID: string) => {
-  const session = fx.get(sessionID)
-  const unstarted = store.data.unstarted[sessionID]
-  if (!session && unstarted && isPlaceholder(sessionID)) {
-    // A new terminal session fx hasn't given an id yet: its fx, or a fresh one under the placeholder.
-    const pane = fxTerms.bySession(sessionID)
-    if (pane?.exited !== undefined) fxTerms.restart(pane.id)
-    const termID =
-      pane?.id ??
-      fxTerms.create({ cwd: unstarted.directory, args: fxNewArgs(unstarted.model, store.data.assignments[sessionID] ?? null), env: {} }, false, sessionID)
-    await fxTerms.ready(termID)
-    return termID
-  }
-  if (!session) throw new CliError("NOT_FOUND", `No fx session ${sessionID}`)
-  if (session.ownerPid !== undefined && !fxTerms.isOurPid(session.ownerPid))
-    throw new CliError("CONFLICT", `${sessionID} is open in fx in another terminal`, { hint: "Quit fx there first" })
-  const termID = fxTerms.bySession(sessionID)?.id ?? fxTerms.open(sessionID, { cwd: session.directory, env: {} }, true)
-  if (!termID) throw new CliError("INTERNAL", "Couldn't start fx")
-  await fxTerms.ready(termID)
-  return termID
-}
-
-/**
- * fx takes a first prompt as its last argument (`fx "<prompt>"`, `fx --resume <id> "<prompt>"`), so it's sent
- * without typing it in and waiting for fx to be ready. One that looks like a flag is typed in instead.
- */
-const fxPromptArg = (prompt?: string) => (fxModern() && prompt?.trim() && !prompt.startsWith("-") ? [prompt] : [])
-
-/** Sends a prompt to an fx session: typed into its running fx, or passed to a new one (fxPromptArg). */
+/** Sends a prompt to an fx session, through its chat. */
 const promptFx = async (sessionID: string, text: string) => {
   const session = fx.get(sessionID)
-  if (store.isFxChat(sessionID)) {
-    if (session?.ownerPid !== undefined && !fxTerms.isOurPid(session.ownerPid))
-      throw new CliError("CONFLICT", `${sessionID} is open in fx elsewhere`, { hint: "Quit fx there first" })
-    await chat.send(sessionID, text, [])
-    return
-  }
-  const arg = fxPromptArg(text)
-  if (session && !fxTerms.bySession(sessionID) && arg.length) {
-    if (session.ownerPid !== undefined && !fxTerms.isOurPid(session.ownerPid))
-      throw new CliError("CONFLICT", `${sessionID} is open in fx in another terminal`, { hint: "Quit fx there first" })
-    fxTerms.open(sessionID, { cwd: session.directory, env: {} }, true, arg)
-    return
-  }
-  return typeIntoFx(await fxTermFor(sessionID), text, true)
-}
-
-/** Typed into fx: bracketed paste (no @file search, newlines kept), then Enter to send. */
-const typeIntoFx = async (termID: string, text: string, submit: boolean) => {
-  fxTerms.write(termID, `\x1b[200~${text}\x1b[201~`)
-  if (!submit) return
-  await sleep(150)
-  fxTerms.write(termID, "\r")
+  if (fxReadOnly(sessionID)) throw new CliError("CONFLICT", READ_ONLY, { hint: "Start a new session: ctrl session new --harness fx" })
+  if (session?.ownerPid !== undefined && !fxChat.isOurPid(session.ownerPid))
+    throw new CliError("CONFLICT", `${sessionID} is open in fx elsewhere`, { hint: "Quit fx there first" })
+  await chat.send(sessionID, text, [])
 }
 
 const cliHost: CliHost = {
@@ -1988,9 +1839,7 @@ const cliHost: CliHost = {
   socket: SOCKET,
   sessions: () => (pendingDeletes.size ? sessions.filter((s) => !pendingDeletes.has(s.id)) : sessions),
   currentSessionID,
-  termSession: (termID) => fxTerms.sessionOf(termID),
-  isLive: (id) => !!fxTerms.bySession(id) && fxTerms.bySession(id)!.exited === undefined,
-  activeTermID,
+  isLive: (id) => fxChat.has(id),
   checks: () => ({
     opencode: opencodeCheck,
     fx: fxCheck,
@@ -1998,8 +1847,7 @@ const cliHost: CliHost = {
     cli: cliInstall.refresh(),
     problem: state().problem,
   }),
-  newSession: ({ spaceID, harness, directory, model, focus, parentID, prompt }) =>
-    newSession(spaceID, directory, harness, { focus, model, parentID, prompt }),
+  newSession: ({ spaceID, harness, directory, model, focus, parentID }) => newSession(spaceID, directory, harness, { focus, model, parentID }),
   openSession,
   renameSession,
   fxTitleWaits: (id) => fx.canWriteTitle(id),
@@ -2022,28 +1870,15 @@ const cliHost: CliHost = {
     if (!opencode.client) throw new CliError("HARNESS_MISSING", "The opencode service isn't connected")
     await opencode.client.session.prompt({ sessionID: id, text })
   },
-  promptTerminal: async (termID, text) => {
-    await fxTerms.ready(termID)
-    await typeIntoFx(termID, text, true)
-  },
   type: async (id, text) => {
-    if (harnessOf(id) === "fx") {
-      if (store.isFxChat(id)) throw new CliError("UNSUPPORTED_HARNESS", `${id} runs as a chat, which has nothing to type into: send the text instead`, { hint: "Drop --no-submit" })
-      return typeIntoFx(await fxTermFor(id), text, false)
-    }
+    if (harnessOf(id) === "fx" && fxReadOnly(id)) throw new CliError("CONFLICT", READ_ONLY, { hint: "Start a new session: ctrl session new --harness fx" })
     // Into the chat composer on screen (cli-handlers' typeable puts the session there first).
     send("chat:draft", text, id)
   },
   stop: async (id) => {
     if (harnessOf(id) === "fx") {
-      if (store.isFxChat(id)) {
-        if (sessionByID(id)?.status !== "running") return false
-        await chat.stop(id)
-        return true
-      }
-      const term = fxTerms.bySession(id)
-      if (!term) return false
-      fxTerms.write(term.id, "\x1b")
+      if (sessionByID(id)?.status !== "running" || !fxChat.has(id)) return false
+      await chat.stop(id)
       return true
     }
     if (!opencode.client) throw new CliError("HARNESS_MISSING", "The opencode service isn't connected")
@@ -2261,7 +2096,7 @@ function createWindow() {
       w.setFullScreen(false)
     } else w.hide()
   })
-  // Intercept app shortcuts before they reach the focused terminal (or the app
+  // Intercept app shortcuts before they reach the focused composer (or the app
   // menu, so ⌘W archives instead of closing). While a shortcut is being
   // recorded in settings, every key press goes to the recorder instead.
   win.webContents.on("before-input-event", (event, input) => {
@@ -2447,7 +2282,6 @@ app.on("window-all-closed", () => app.quit())
 app.on("will-quit", () => {
   cliServer.stop()
   remote.stop()
-  fxTerms.dispose()
   fxChat.dispose()
   fx.stop()
   search.stop()

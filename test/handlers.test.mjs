@@ -30,7 +30,6 @@ function setup({ sessions = [], current = null } = {}) {
     store,
     sessions: () => sessions,
     currentSessionID: () => current,
-    termSession: () => undefined,
     isLive: () => false,
     worktrees: { ofSession: () => [], name: () => "" },
     changed: () => listeners.forEach((cb) => cb()),
@@ -145,6 +144,9 @@ describe("sessions", () => {
   test("lookup by id, self, current and name:, with hints when it fails", () => {
     const { run } = setup({ sessions: list, current: "ses_a" })
     assert.equal(run("session get", { session: "self" }, { opencodeSessionID: "ses_b" }).id, "ses_b")
+    // fx gives its agent's commands FX_SESSION_ID (its own id, without ctrl's prefix).
+    const fx = setup({ sessions: [session("fx:abc", { harness: "fx" })] })
+    assert.equal(fx.run("session get", { session: "self" }, { fxSessionID: "abc" }).id, "fx:abc")
     assert.equal(run("session get", { session: "current" }).id, "ses_a")
     assert.equal(run("session get", { session: "name: fix the BUILD " }).id, "ses_a")
     assert.throws(() => run("session get", { session: "name:review pr" }), (err) => err.code === "AMBIGUOUS" && err.extra.candidates.length === 2)

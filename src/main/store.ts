@@ -62,7 +62,7 @@ type Persisted = {
   titles: Record<string, string>
   /** fx sessions open at quit, most recently used first, and the one on screen: reopened at launch */
   open: { sessions: string[]; current: string | null }
-  /** fx sessions created as a chat (src/main/fx-chat.ts): they open as one, never in a terminal */
+  /** fx sessions created as a chat (src/main/fx-chat.ts); the others were made in a terminal and are read-only */
   fxChat: Record<string, true>
   /** sessionID → the message typed in its chat composer and not sent (dropped on send, archive, delete) */
   drafts: Record<string, string>
@@ -70,8 +70,6 @@ type Persisted = {
   askedForms: Record<string, AskedForm[]>
   /** New sessions their harness hasn't written yet (src/main/unstarted.ts), listed until it does */
   unstarted: Record<string, Unstarted>
-  /** Terminal area size, so restored and new fx processes start at the right size */
-  termSize?: { cols: number; rows: number }
   /** Secret in the remote control URL (src/main/remote.ts), kept so the link saved on the phone keeps working */
   remoteToken?: string
 }
@@ -126,6 +124,8 @@ export class Store {
     delete (this.data.settings as { notifications?: unknown }).notifications
     // Sessions are always a chat now (the opencode TUI is gone).
     delete (this.data.settings as { sessionView?: unknown }).sessionView
+    // fx terminals are gone too.
+    delete (this.data as { termSize?: unknown }).termSize
     // The resources scope was one for every session before it became per session (spaceScopedSessions).
     delete (this.data.ui as { resourcesScope?: unknown }).resourcesScope
     if (!loaded.viewedSince) this.save()
@@ -277,12 +277,6 @@ export class Store {
     const next = { sessions, current }
     if (JSON.stringify(next) === JSON.stringify(this.data.open)) return
     this.data.open = next
-    this.saveSoon()
-  }
-
-  setTermSize(cols: number, rows: number) {
-    if (this.data.termSize?.cols === cols && this.data.termSize.rows === rows) return
-    this.data.termSize = { cols, rows }
     this.saveSoon()
   }
 

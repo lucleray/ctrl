@@ -233,14 +233,14 @@ const detectAgent = (env = process.env): string | undefined => {
   if (env.AI_AGENT) return env.AI_AGENT
   if (env.CLAUDECODE) return "claude-code"
   if (env.CURSOR_AGENT) return "cursor"
-  if (env.CTRL_TERM_ID) return "fx"
+  if (env.FX_SESSION_ID) return "fx"
   if (env.AGENT && env.AGENT !== "0" && env.AGENT !== "false") return "agent"
   return undefined
 }
 
 const caller = (): CallerContext => ({
   agent: detectAgent(),
-  termID: process.env.CTRL_TERM_ID || undefined,
+  fxSessionID: process.env.FX_SESSION_ID || undefined,
   opencodeSessionID: process.env.OPENCODE_SESSION_ID || undefined,
   sessionID: process.env.CTRL_SESSION_ID || undefined,
   cwd: process.cwd(),

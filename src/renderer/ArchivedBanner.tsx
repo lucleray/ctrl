@@ -1,8 +1,8 @@
 import { Icon } from "./icons"
 
 /**
- * Over the top of an archived session's terminal, which stays read-only (scrolling only) until
- * it's unarchived. A state of the session on screen, not a notification: it goes away with it.
+ * Over the bottom of an archived session's chat, which stays read-only (no composer) until it's
+ * unarchived. A state of the session on screen, not a notification: it goes away with it.
  */
 export function ArchivedBanner({ onUnarchive }: { onUnarchive(): void }) {
   return (

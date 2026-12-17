@@ -12,9 +12,8 @@ where it lives.
   new session with the other one (`src/main/main.ts`)
 - New sessions show in the sidebar right away ("New session"), whatever the harness, and stay there when you
   switch away or ctrl restarts, even before their first message. fx only writes a session at its first prompt:
-  until then ctrl keeps it (`unstarted` in `state.json`) with its space, parent and draft, under fx's id (chat)
-  or a placeholder (`fx:new-…`, terminal) that takes fx's id once fx reports it. Opening one whose process is
-  gone starts a fresh fx for it (`src/main/unstarted.ts`)
+  until then ctrl keeps it (`unstarted` in `state.json`) with its space, parent and draft, under fx's id.
+  Opening one whose process is gone starts a fresh fx for it (`src/main/unstarted.ts`)
 - Either harness is enough: ctrl shows the sessions of whichever it finds, and Settings → Sessions shows
   what's installed with the install command (`src/main/fx.ts`, `src/main/opencode-bin.ts`)
 - fx and opencode sessions look the same in the sidebar, the companion and the phone: no harness tag
@@ -24,21 +23,20 @@ where it lives.
 
 ## Shell
 
-- opencode sessions always show as a chat (see Chat view): one pane, switched between sessions in place. No
-  opencode terminal (its TUI) anymore
-- fx terminals stacked on the right, one xterm each, only the active one visible, all the same size so
-  switching never reflows (`src/renderer/TerminalStack.tsx`)
-- One fx process per open fx session (`fx --resume <id>`), kept alive so switching is instant and running
-  turns keep going; up to 12, the least recently used idle ones closed past that (`src/main/fx-terminals.ts`)
-- fx's `/new` and `/resume` are followed: the sidebar highlight and space move with the pty (the session whose
-  lock the process holds, or v1's `owner.live` → `claim()` in `src/main/fx-terminals.ts`)
+- Every session shows as a chat (see Chat view), whatever its harness: one view, switched between sessions in
+  place. No terminals anymore: neither opencode's TUI nor fx terminals (xterm and node-pty are gone)
+- One `fx acp` process per open fx session, kept alive so switching is instant and running turns keep going; up
+  to 12, the least recently used idle ones closed past that, never the one on screen nor one in a turn
+  (`src/main/fx-chat.ts`)
+- fx sessions made in a terminal (before ctrl ran every fx session as a chat, or in fx itself) are read-only:
+  they stay in the sidebar (rename, move, archive, delete), their chat shows their prompts and replies from
+  the end of their log (no tool calls) with a note in place of the composer, on the desktop and the phone
+  (`logPage()` in `src/main/fx-chat.ts`)
 - Both fx session layouts: fx 0.0.17's `~/.fx/sessions/v2/` (index + one log per session) and the older
   per-session folders it converts the first time it opens one (`src/main/fx-store.ts`)
-- When fx exits, its pane stays with an `[fx exited]` line; Enter or reopening the session restarts it
 - fx sessions open at quit come back at launch, in the background one at a time, and so does whichever
-  session was on screen. fx 0.0.17+ sends a request that quitting interrupted again on its own when it reopens
-  (`restoreOpen()` in `src/main/main.ts`)
-- Empty state when nothing is open (e.g. after archiving the fx session on screen)
+  session was on screen (`restoreOpen()` in `src/main/main.ts`)
+- Empty state when nothing is open (e.g. after archiving the fx session on screen) (`src/renderer/App.tsx`)
 - Closing the window hides the app instead of quitting (`src/main/main.ts`)
 
 ## Spaces
@@ -50,8 +48,8 @@ where it lives.
 - ⋯ menu: new session in space, rename, space settings, archive all sessions, delete space (`src/main/main.ts`)
 - Space settings for new sessions started from ctrl in that space: folder (unset follows Settings → Sessions →
   Folder), harness, model (toggle + variant,
-  one per harness), instructions attached as an invisible session instruction (fx: through an agent profile,
-  `src/main/fx-profiles.ts`), ctrl instructions Default / On / Off
+  one per harness), instructions attached as an invisible session instruction (fx: the new session's system
+  prompt, `src/main/fx-instructions.ts`), ctrl instructions Default / On / Off
   (`src/renderer/SpaceSettings.tsx`)
 - Status rollup on a folded space or parent session: shows the loudest signal of its sessions, background work
   included: needs input > running > failed > unread > subagent > shell (`signalRank()` in `src/renderer/StatusIcon.tsx`)
@@ -71,8 +69,7 @@ where it lives.
   ctrl's `state.json`, opencode is untouched (`src/main/store.ts`) apart from archiving marking the session
   read. Archived rows never show the unread / failed dot
 - Opening an archived session shows it read-only: a bar over the prompt says it's archived with an **Unarchive**
-  button, and its chat has no composer (an fx terminal only scrolls: keys, clicks, pastes and drops are dropped)
-  until it's unarchived (`src/renderer/ArchivedBanner.tsx`, `locked` in `src/renderer/TerminalStack.tsx`)
+  button, and its chat has no composer until it's unarchived (`src/renderer/ArchivedBanner.tsx`)
 - **Recents**: every non-archived session, newest first, 10 at a time with Show more, foldable (state saved)
 - **Created by an agent**: sessions an agent makes with `ctrl session new` show a small bot icon, and the
   tooltip names the agent and the session it ran in. Stored in `state.json` (`createdByAgent`), returned by the CLI
@@ -90,8 +87,8 @@ where it lives.
   a deleted session move up to its parent. Stored in `state.json` (`parents`), returned by the CLI
 - **Archived**: most recently archived first, 10 at a time with Show more, foldable (state saved)
 - Status per row, most urgent first: needs input (permission / question), running, failed (unread),
-  finished (unread), otherwise time since last update (`src/renderer/StatusIcon.tsx`). fx: from OSC 7501
-  reports of the processes ctrl runs, else the turn lines at the end of its log and whether an fx process has
+  finished (unread), otherwise time since last update (`src/renderer/StatusIcon.tsx`). fx: from the `fx acp`
+  processes ctrl runs (a turn, a permission waiting, a failed turn), else the turn lines at the end of its log and whether an fx process has
   it open (`fx sessions --live`, `lsof` on its lock); read state kept by ctrl
   (`src/main/fx.ts`)
 - Sidebar list patched from opencode events instead of re-listing (`src/main/opencode.ts`). The sync on launch and
@@ -175,14 +172,14 @@ where it lives.
 ## Remote control (experimental)
 
 - Settings → Remote control (off by default) serves a web app on this Mac's Tailscale address (port 7337,
-  7338 for dev runs), so your phone lists spaces and sessions, and chats in opencode ones and fx chat ones
+  7338 for dev runs), so your phone lists spaces and sessions, and chats in them
   (`src/main/remote.ts`, `src/remote/`)
 - Settings shows a QR code of the link to scan with the phone's camera ("Can't scan? Show the link" reveals
   it with a Copy button), the MagicDNS name when there is one
 - The link carries a secret token that becomes an HttpOnly cookie on first visit; without Tailscale it only
   listens on localhost, and it follows Tailscale connecting or changing address (rechecked every 15s)
-- Terminal fx sessions are listed (long press menu included) but open on the Mac only: tapping
-  one says so. fx sessions created as a chat open like opencode ones. There's no terminal view on the phone
+- fx sessions made in a terminal open read-only: their transcript, and "made in a terminal, so it's read-only" in
+  place of the composer
 - The top bar shows the connection dot (green when connected, red otherwise) right after "ctrl"; it stays
   pinned while the list scrolls.
 - Sessions mirrors the sidebar: search with a New chat button next to it, then Spaces (folders in the sidebar's order, child sessions nested
@@ -196,7 +193,7 @@ where it lives.
 - Long press a session (or ⋯ in its chat header) for its menu: open, new child
   session, rename, move to a space, open parent, detach from parent, archive (unarchive in Archived). Long press a space (or the ⋯ on an open one)
   for new session and fold. Right-click does the same in a desktop browser
-- opencode sessions, and fx sessions created as a chat, open as a chat: your messages as bubbles, the agent's replies as rendered markdown,
+- Sessions open as a chat: your messages as bubbles, the agent's replies as rendered markdown,
   tool calls as one-line summaries, updated live while a turn runs; Load earlier for older messages; a
   composer (Return = new line, ↑ sends, ■ stops the turn; opening the keyboard keeps the latest messages in
   view above it); permissions as Allow / Always / Deny; photos: + in the composer (camera or library) or
@@ -225,17 +222,16 @@ where it lives.
 
 - Sessions show as a chat, like remote control's phone view, with the same reads (`src/main/remote-chat.ts`):
   your messages, the assistant's markdown, what it thought and its tool calls (`src/renderer/ChatView.tsx`).
-  Every opencode session; fx sessions created as a chat. The Chat UI setting (Unified or Terminal) is gone:
-  a stored choice is dropped (`src/main/store.ts`)
-- fx sessions as a chat (fx ≥ 0.0.17): a new fx session (⌘N, ⌘T, the space menu, `ctrl session new`) is
-  created over `fx acp` and runs as a chat for good, on the desktop and on the phone; older fx gets a terminal.
-  Existing sessions keep what they were created with. Each open chat session has its own `fx acp` process, which ctrl starts when the session opens or gets
-  a message and stops like a terminal's (closing the pane, the cap of 12 live fx processes, quitting); the
-  session is restored at launch like terminal ones. Space instructions and the ctrl instruction go in as the
-  session's system prompt. A message sent mid-turn steers the turn (shown in the inbox until fx takes it);
+  Every session, whatever its harness. The Chat UI setting (Unified or Terminal) is gone: a stored choice is
+  dropped (`src/main/store.ts`)
+- fx sessions as a chat (fx ≥ 0.0.17; older fx can't create sessions): a new fx session (⌘N, ⌘T, the space
+  menu, `ctrl session new`) is created over `fx acp`, on the desktop and on the phone. Each open session has its
+  own `fx acp` process, which ctrl starts when the session opens or gets a message and stops past the cap of 12
+  live fx processes, on archive, Quit fx process or quitting; the open ones are restored at launch. Space
+  instructions and the ctrl instruction go in as the session's system prompt. A message sent mid-turn steers the turn (shown in the inbox until fx takes it);
   one with an image waits for the turn. Permissions are answered in the chat (Allow / Always / Deny); questions
-  come as plain text (fx has no forms over ACP yet). A session fx holds elsewhere (a terminal) can't open as
-  a chat. fx's startup notices are kept out of the reply (`src/main/fx-chat.ts`, `src/main/acp/`)
+  come as plain text (fx has no forms over ACP yet). A session fx holds elsewhere (a terminal) can't open
+  until that fx quits. fx's startup notices are kept out of the reply (`src/main/fx-chat.ts`, `src/main/acp/`)
 - Drafts: what you type in a session's composer stays with that session, like Slack: switching sessions never
   carries it over, and it's kept in `state.json` across restarts (attached images only while ctrl runs). The
   sidebar shows a pencil before the age of sessions with a draft (not the one on screen). Sending clears it;
@@ -272,7 +268,7 @@ where it lives.
   compacted" (or "Compaction failed" with why), whether `/compact` or a full context started it. The phone too
 - Type to focus: a key typed (or ⌘V) while focus is nowhere in particular (after clicking a message, the
   sidebar, a button) goes to the composer, without clicking it first. Coming back to the window puts the caret
-  back in it. Fields, an fx terminal and open pickers keep their keys, and nothing happens under the palette,
+  back in it. Fields and open pickers keep their keys, and nothing happens under the palette,
   or Settings (`src/renderer/type-to-focus.ts`)
 - Messages sent while a turn runs steer it (opencode's `delivery: "steer"`, the phone's too): they wait greyed out
   above the composer ("Steers the agent at its next step") until opencode hands them to the agent
@@ -333,20 +329,16 @@ where it lives.
   typed. ⌘ held with another key (a shortcut) doesn't show it; no quoting while the composer is locked
   (`src/renderer/pick.ts`, `usePicker` in `src/renderer/ChatView.tsx`). Desktop chat only
 
-## Terminal (fx sessions run in one)
+## Dropping onto the chat
 
-- Key fixes: ⇧↩ new line, ⌘← / ⌘→ line start / end, ⌘⌫ delete to line start (`translateKey()` in
-  `src/renderer/TerminalStack.tsx`)
-- ⌘-click links to open them in the browser, including URLs wrapped across lines (`src/renderer/wrapped-links.ts`)
-- Drag a session onto the terminal (or a chat) to paste `@session[Title](id)` (`session[…]` without the `@` in fx, which
+- Drag a session onto the chat to paste `@session[Title](id)` (`session[…]` without the `@` in fx, which
   reads `@` as a file); the agent reads it with `ctrl session read <id>`, opencode or fx, from either harness,
   with or without node installed (`src/renderer/ReferenceDrop.tsx`, `digest/digest.mjs`; the ctrl skill and
   instruction point agents to it). An fx turn still in progress shows with what it did so far
-- Drop files from Finder onto the terminal (or a chat) to paste their escaped paths (`src/renderer/ReferenceDrop.tsx`)
-- Drag a row from the resources panel onto the terminal (or a chat) to paste its link, or its session mention for a
+- Drop files from Finder onto the chat to paste their escaped paths (`src/renderer/ReferenceDrop.tsx`)
+- Drag a row from the resources panel onto the chat to paste its link, or its session mention for a
   referenced session (`src/renderer/ResourcesPanel.tsx`, `src/renderer/ReferenceDrop.tsx`)
 - Text size: stepper in settings, ⌘+ / ⌘− / ⌘0
-- Joined emoji (🏄‍♂️, 👩‍💻, flags) render as one glyph with the right width (`@xterm/addon-unicode-graphemes`)
 
 ## Settings (⌘,)
 
@@ -356,8 +348,8 @@ where it lives.
 - Search box above the list (focused on open, ⌘F): shows the matching rows of every section, matches highlighted,
   sections without matches dimmed in the list. Enter or a section title opens that section, Esc clears
   (`filterRows()` in `src/renderer/Settings.tsx`)
-- Appearance: dark mode (system / light / dark), text size for every session (the chat view's scale, fx
-  terminals' font size), and a live preview under them: a made-up chat drawn with the current settings and the
+- Appearance: dark mode (system / light / dark), text size for every session (the chat view's scale), and a
+  live preview under them: a made-up chat drawn with the current settings and the
   real chat components (`src/renderer/AppearancePreview.tsx`)
 - AI Gateway: Vercel AI Gateway API keys, pasted with a name (link to create one on vercel.com), checked with AI
   Gateway's `/v1/credits` before they're saved (and again when the page opens: a red dot and the reason when AI
@@ -392,7 +384,7 @@ where it lives.
   first) and "AI Gateway key". Typing on the favorites searches the whole list; ← or Backspace goes back
 - ⇧⌘/ switches the chat to the next favorite its key has (the model button flashes with the new name; the first
   favorite when the current model isn't one), ⌘/ opens the model menu. Both in Settings → Shortcuts; chat
-  view only (fx terminal sessions keep fx's own model list)
+  view only
 - Favorite models: ☆ on a variant (or on a model without variants) in the menu, or on the current model; the
   filled star on a favorite (or Backspace on it) removes it. Matched by model id, so they
   follow a session to another key. `favoriteModels` in Settings (`src/renderer/favorites.ts`). Filled
@@ -407,12 +399,11 @@ where it lives.
   telling the agent it runs in ctrl, how to look around with the `ctrl` CLI, and how to show you an image or
   video (`![alt](path-or-url)` in its reply). Added at creation and synced on
   the session on screen, so older sessions and ones started in opencode itself get it when opened; spaces can override
-  (`src/shared/ctrl-instructions.ts`, `syncCtrlInstructions()` in `src/main/opencode.ts`). fx (0.0.17+): new
-  sessions start in an agent profile (`fx --profile`) whose prompt holds the space's instructions and the ctrl
-  instruction (`~/.fx/agents/ctrl`, `~/.fx/agents/ctrl-<space id>`), rewritten when a space's instructions
-  change (`src/main/fx-profiles.ts`)
-- fx `session new --prompt` / `session send` to a session without a process pass the prompt to fx as an
-  argument (`fx "<prompt>"`, `fx --resume <id> "<prompt>"`) instead of typing it in once fx is ready
+  (`src/shared/ctrl-instructions.ts`, `syncCtrlInstructions()` in `src/main/opencode.ts`). fx: the space's
+  instructions and the ctrl instruction go in as a new session's system prompt (`src/main/fx-instructions.ts`)
+- fx `session send` (and `session new --prompt`) go through the session's `fx acp` process, started in the
+  background when it has none; `--no-submit` puts the text in the chat composer on screen, like opencode. Sessions
+  made in a terminal refuse both (read-only)
 - Tools: one list of the MCP servers and CLIs you watch, in `~/.config/ctrl/tools.json` (`src/main/tools/`).
   A broken one gets a sticky toast with its fix button, once per new problem, cleared when it recovers; a red dot
   on Settings → Tools
@@ -552,7 +543,7 @@ where it lives.
   `--cached` skips fetching. `resources refresh [<id|url>...]` refetches regardless of the cache, by id, URL or
   scope. Both report adapters that couldn't fetch in `errors` (rate limited with `retryAt`, CLI not set up with
   the fixing command)
-- Selectors: `self` (the calling session, via `OPENCODE_SESSION_ID` or ctrl's `CTRL_TERM_ID` in fx ptys, or
+- Selectors: `self` (the calling session, via `OPENCODE_SESSION_ID` or fx's `FX_SESSION_ID`, or
   its space for `--space`), `current`, `name:<title>`; ambiguous names list candidates
 - A CLI killed before it answers still replies: the launcher prints a JSON error naming the signal, and
   suggests stdin (`--prompt -`) when an argument was long (`bin/ctrl`)
@@ -568,14 +559,14 @@ where it lives.
   for a child they need to act on with a background `session wait`, whose exit wakes them
 - Sessions an agent creates are marked `createdByAgent: {agent, by, at}` (by = the agent's own session, via
   `self`). Agents are detected from the env their harness sets (`AI_AGENT`, `AGENT=1`, `CLAUDECODE`,
-  `CURSOR_AGENT`, ctrl's `CTRL_TERM_ID` for fx); ctrl strips those from the terminals it spawns
+  `CURSOR_AGENT`, `FX_SESSION_ID` for fx); ctrl strips those from the processes it spawns
 - No toasts for CLI actions: archive, archive-all and space delete reply with an `undo` command instead;
   only `ui toast` shows one
 - Agents can't delete sessions, only archive them (reversible, the reply's `undo` brings them back); nothing
   changes the screen without `--focus` / `focus`
 - Unix socket in the state folder (0600), one per ctrl (dev and test runs get their own); stale sockets
   cleaned at launch (`src/main/cli-server.ts`)
-- Works in ctrl's terminals without installing (PATH + `CTRL_SOCKET` set in fx's processes,
+- Works in ctrl's sessions without installing (PATH + `CTRL_SOCKET` set in fx's processes,
   `src/main/child-env.ts`); Settings → Agents installs `~/.local/bin/ctrl` and the ctrl skill, and warns when
   another `ctrl` comes first in PATH or its folder isn't in PATH (`src/main/cli-install.ts`, `skills/ctrl`)
 - `install.sh` links `~/.local/bin/ctrl` into the app bundle (relinks other ctrl copies, leaves foreign files
@@ -586,7 +577,7 @@ where it lives.
 - [Website](https://ctrl.lucleray.com): interactive equalizer logo, narrated demo with chapters, volume and
   English captions, copyable install command, six highlights and an expandable feature list (`site/`)
 - Install with one curl command: latest release → `/Applications`, not quarantined (`install.sh`)
-- Welcome screen over the terminal area at first launch, and whenever neither harness is usable: a card per
+- Welcome screen over the session area at first launch, and whenever neither harness is usable: a card per
   harness (fx, opencode) with a check when installed, or its install / upgrade command to copy. One installed:
   start with it. Both: pick the one new sessions start with. None: Check again (also when the window regains
   focus). Settings → About → Welcome screen shows it again (`src/renderer/Onboarding.tsx`, `src/main/opencode-bin.ts`)

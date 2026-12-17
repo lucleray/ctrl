@@ -6,7 +6,7 @@ How ctrl works inside. For what it does, see [FEATURES.md](FEATURES.md); for run
 ## Principles
 
 - **Fast.** Everything you touch responds instantly. Heavy work (fetching, parsing, indexing) stays off the main
-  process, which relays every keystroke and byte of fx terminal output. Trade completeness for speed when needed, and
+  process, which relays every keystroke and every chat update. Trade completeness for speed when needed, and
   write the compromise down next to the code.
 - **Scalable.** ctrl must not get slower as sessions pile up. Work is proportional to what changed, not to how
   much history exists, and queries touch a bounded number of rows. When adding a feature, ask how it behaves with
@@ -22,12 +22,11 @@ How ctrl works inside. For what it does, see [FEATURES.md](FEATURES.md); for run
 │ @opencode/client ──► background service (sessions, SSE) │
 │ state.json       ──► spaces + session→space assignments │
 │ ~/.fx/sessions   ──► fx sessions (scan + fs watcher)    │
-│ child processes  ──► `fx acp` (one per chat session)    │
-│ node-pty         ──► `fx --resume` (one per terminal)   │
+│ child processes  ──► `fx acp` (one per open fx session) │
 └─────────────────────────────────────────────────────────┘
         ▲ IPC
 ┌─ renderer ──────────────────────────┐
-│ React sidebar + chat view + xterms  │
+│ React sidebar + chat view           │
 └─────────────────────────────────────┘
 ```
 
@@ -39,11 +38,9 @@ supports: [HARNESSES.md](HARNESSES.md).
   `src/shared/types.ts`). Older `state.json` files keep working unchanged.
 - **One session list:** `src/main/opencode.ts` and `src/main/fx.ts` each keep theirs; main merges them by
   update time, and attention and the renderer only see the merged list.
-- **Panes:** `AppState.terms` lists the panes on the right, with only `activeTermID` on screen. The pane
-  `opencode` is the chat of the opencode session on screen (`view: "chat"`, sessionID null for the new-session
-  screen): switching opencode sessions only changes its sessionID, and the chat view reads it through the
-  opencode client. Each open fx session is `fx_N`: a chat over `fx acp`, or a pty with its own xterm, stacked
-  (`src/renderer/TerminalStack.tsx`). pty output goes through one `pty:data` channel tagged with the pane id.
+- **Chat only:** the right side is one chat view (`src/renderer/ChatView.tsx`) of `AppState.currentSessionID`,
+  whatever its harness, or the new-session screen (`AppState.home`), or the empty state. There are no
+  terminals: switching sessions only changes the id the chat view reads, through `src/main/chat.ts`.
 - The sidebar's session list (`src/main/opencode.ts`) does one full sync on launch and whenever the event stream
   reconnects, of the sessions updated in the last 30 days (300 per page). Older ones load once something can show
   or name them: the Archived section opening, a palette search, any CLI command. Pending permissions and questions
@@ -58,13 +55,14 @@ supports: [HARNESSES.md](HARNESSES.md).
 
 ## fx
 
-fx has no server and no plugin API, so ctrl works from its files, its CLI and its terminal output.
+fx has no server and no plugin API, so ctrl works from its files, its CLI and one `fx acp` process per open
+session.
 
 ```text
 ~/.fx/sessions/v2/index.jsonl ── session list (title, folder) ┐
 ~/.fx/sessions/v2/<id>/log.jsonl ── turn lines at its end     ├─► src/main/fx.ts ─► sidebar
 `fx sessions --live --json` + lsof on <id>/lock ── who has it ┘
-fx process in a pty ── OSC 7501 status reports ─────────────────► running / needs you / failed
+`fx acp` process ── turns, permissions ───────────────────────────► running / needs you / failed
 ```
 
 - **Two layouts** (`src/main/fx-store.ts`): fx 0.0.17 keeps sessions in `v2/` (an index with one line per
@@ -79,21 +77,21 @@ fx process in a pty ── OSC 7501 status reports ─────────�
 - **Who has a session open:** v2 has no pid file, only a flock on `<id>/lock`. `fx sessions --live --json`
   lists the open sessions and their subagents, and one `lsof` on those lock files says which process holds
   each. Both run off the main thread, only while something may be live (an fx ctrl runs, a session that was
-  open, or the index changed). That's how `/new` and `/resume` inside fx move the sidebar highlight
-  (`claim()`), how a new session joins the space it was started from, and how sessions open in another
-  terminal are marked.
-- **Status:** OSC 7501 (Program Status Protocol) reports from the processes ctrl runs give running, needs you
-  and failed. Otherwise a turn line with no end (`turn_started`, `item`) in a session some process has open is
+  open, or the index changed). That's how sessions open in another terminal are marked.
+- **Status:** the `fx acp` processes ctrl runs give running, needs you (a permission waiting) and failed
+  (`FxChat`). Otherwise a turn line with no end (`turn_started`, `item`) in a session some process has open is
   running. Read state is ctrl's own (`viewed` in `state.json`); turns that ended before ctrl first saw fx count
   as read.
-- **Processes:** `src/main/fx-terminals.ts` runs one `fx --resume <id>` per open session, up to 12, and
-  closes the least recently used idle ones past that. A first prompt goes in as an argument (`fx "<prompt>"`),
-  since fx creates a session only at its first prompt.
-- **Instructions:** fx takes none per session, so new sessions start in an agent profile (`fx --profile`)
-  that ctrl writes to `~/.fx/agents` with the space's instructions and the ctrl instruction
-  (`src/main/fx-profiles.ts`). fx keeps a session's profile when it resumes it and rereads the files each time.
+- **Processes:** `src/main/fx-chat.ts` runs one `fx acp` per open session, up to 12, and closes the least
+  recently used idle ones past that (never the one on screen, nor one in a turn or waiting on you). fx 0.0.17
+  or newer.
+- **Read-only sessions:** fx sessions ctrl didn't create as a chat (`store.fxChat`) were made in a terminal,
+  before ctrl ran every fx session over `fx acp`, or in fx itself. They open read-only: their prompts and
+  replies come from the end of their log (`parseLogLines`), with no process and no composer.
+- **Instructions:** `fx acp` takes the space's instructions and the ctrl instruction as a new session's system
+  prompt (`src/main/fx-instructions.ts`), kept with the session.
 - **Quit and relaunch:** fx processes die with ctrl. The open ones are saved (`open` in `state.json`) and
-  resumed at launch, one at a time in the background; fx sends an interrupted request again on its own.
+  reloaded at launch, one at a time in the background.
 - **Writes:** v1 renames go into `session.json` (kept `0600`, fx refuses files others can read) only once no
   fx process has the session. v2 keeps titles in its checksummed log, which only fx writes, so ctrl keeps the
   rename in `state.json`. Deletes move the session folder (and a v2 session's subagent folders) to the Trash;
@@ -237,8 +235,7 @@ phone ──http──► 100.x.y.z:7337 (src/main/remote.ts) ──► list: sn
 
 - **Listens only on the Tailscale interface** (100.64.0.0/10), or localhost without one, rechecked every 15s.
   The MagicDNS name comes from `tailscale status --json` when the CLI is around.
-- **Chat only, no terminal:** the phone never runs or mirrors a terminal. fx sessions created as a chat open
-  (`fx acp`, below); terminal fx sessions are listed but open on the Mac only.
+- **Chat only:** every session opens as a chat, like on the desktop; fx sessions made in a terminal read-only.
 - **Chat, per harness:** the phone and the desktop's chat view both call `src/main/chat.ts`, which sends each
   call to the session's harness (`HarnessSource.chat`, `src/main/harness.ts`) and keeps what's common: a
   message sent mid-turn that still waits after 3s moves what holds the turn to the background. Each harness
@@ -249,10 +246,8 @@ phone ──http──► 100.x.y.z:7337 (src/main/remote.ts) ──► list: sn
   `src/main/acp/transcript.ts` turns the session's updates (message chunks, thoughts, tool calls) into chat
   items, both free of anything fx-specific. `FxChat` loads the session (`session/load` replays it), runs
   turns (`session/prompt`; a steer mid-turn with `_meta.fx.steer`), answers `session/request_permission`
-  from the chat, and reports status and pids to `FxTerminals`, where the process stands in for a pty
-  (`openChat`): the pane, current session, restore and the live cap all work as for terminals. fx holds the
-  session's lock while the process runs, so a session is a chat one or a terminal one, never both
-  (`store.fxChat`, decided when it's created).
+  from the chat, and reports status to `FxSessions` (the sidebar). fx holds the session's lock while the
+  process runs.
 - **Chat view (opencode):** `src/main/remote-chat.ts` reads one page of `message.list` (newest 40, older ones
   by cursor) and flattens it (text, thinking markers, tool one-liners). Any event about a session someone is
   chatting in re-reads the newest page, at most every 300ms, and the phone patches messages by id. Sending is
@@ -411,8 +406,8 @@ alerts ─► ToolAlerts (alerts.ts) ─► one sticky toast per problem + fix b
   everything already there (with your edits) as it is. Stopping watching one is Remove. MCP servers are keyed by
   name, so one in both opencode and fx is one entry.
 - **Before tools.json exists** (no scan yet), opencode's MCP servers are watched as they are, like before.
-- **Lazy per harness:** opencode counts once it's installed; fx once an fx terminal is open (`harnessesChanged()`
-  from the fx terminals, plus a 30s tick), then every 10 minutes and on focus after 2. A harness you don't use
+- **Lazy per harness:** opencode counts once it's installed; fx once an fx session is open (`harnessesChanged()`
+  from its processes, plus a 30s tick), then every 10 minutes and on focus after 2. A harness you don't use
   shows `unused` and costs nothing. `fx mcp show` connects to the server, so at most 3 run at a time.
 - **Alerts** are computed from the items: a broken CLI; an MCP server failing or needing sign-in in one harness
   (`mcp:x@fx`); a harness missing servers from your list (`setup@fx`, one toast for all of them). Checking and

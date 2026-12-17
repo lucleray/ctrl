@@ -56,7 +56,7 @@ behavior, the launcher only for what needs a real process (argv, stdin, signals,
 promises (like a `window.ctrl.search` reply) settle. See `test/ui.test.mjs`.
 
 - Good for: what a component lists, filters and highlights, what keys and clicks call.
-- Not for: layout, CSS, xterm, drag and drop. happy-dom doesn't lay anything out. Check those in a preview
+- Not for: layout, CSS, drag and drop. happy-dom doesn't lay anything out. Check those in a preview
   (`npm run preview`) or with the debug hooks (`CTRL_EVAL`, `CTRL_SCREENSHOT`, [DEVELOPMENT.md](DEVELOPMENT.md)).
 - Keep components testable: they get state as props and reach main only through `window.ctrl`, so a fake
   covers everything.

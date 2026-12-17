@@ -10,7 +10,7 @@ import type { ChatCommand } from "../shared/types"
 
 /**
  * Remote control's web app, served by src/main/remote.ts. Screens are routed by the URL hash so the
- * phone's back gesture works: the session list (#/) and an opencode session as a chat (#/s/<id>). fx sessions are listed but open on the Mac only.
+ * phone's back gesture works: the session list (#/) and a session as a chat (#/s/<id>).
  */
 
 type Session = RemoteSnapshot["sessions"][number]
@@ -128,25 +128,13 @@ const routeChat = () => {
 }
 
 const isFx = (id: string) => id.startsWith("fx:")
-/** An fx session that opens on the Mac only (one created as a chat opens here like an opencode one). Unknown ones are tried: the Mac answers. */
-const macOnly = (id: string) => {
-  const s = snapshot.sessions.find((x) => x.id === id)
-  return isFx(id) && !!s && s.view !== "chat"
-}
-/** Where tapping a session goes: its chat (terminal fx ones bounce back to the list with a notice, see route()). */
+/** Where tapping a session goes: its chat. */
 const sessionHref = (id: string) => `#/s/${encodeURIComponent(id)}`
 
 window.addEventListener("hashchange", () => route())
 
 function route() {
   const chatID = routeChat()
-  if (chatID && macOnly(chatID)) {
-    const msg = "fx sessions open on your Mac"
-    notice = msg
-    setTimeout(() => notice === msg && ((notice = ""), render()), 3000)
-    location.replace("#/")
-    return
-  }
   if (chatID) showChat(chatID)
   else showList()
 }
@@ -334,7 +322,7 @@ function sessionMenu(s: Session, from?: "chat") {
   const parent = s.parentID ? snapshot.sessions.find((x) => x.id === s.parentID) : undefined
   const sub = [s.archived ? "Archived" : spaceLabel(s.spaceID), fx ? "fx" : "opencode"].join(" · ")
   openSheet(s.title || "Untitled", sub, [
-    ...(macOnly(s.id) || from ? [] : [sheetAction("Open", () => (location.hash = sessionHref(s.id)))]),
+    ...(from ? [] : [sheetAction("Open", () => (location.hash = sessionHref(s.id)))]),
     sheetAction("New child session", () => {
       creating = `child:${s.id}`
       notice = ""
@@ -1081,6 +1069,8 @@ function updateChatChrome() {
   for (const b of composer.querySelectorAll<HTMLButtonElement>(".attach-btn, .send-btn")) b.disabled = !!locked
   // Like the desktop's banner: no composer until it's unarchived.
   sessionEl.classList.toggle("is-archived", !!session?.archived)
+  // fx sessions made in a terminal: their transcript, never a composer.
+  sessionEl.classList.toggle("is-readonly", !session?.archived && !!session?.readOnly)
 }
 
 function permissionEl(p: Extract<ChatPending, { kind: "permission" }>) {
@@ -1575,6 +1565,7 @@ function renderChat(id: string) {
         "Unarchive",
       ),
     ),
+    h("div", { className: "readonly-bar", role: "status" }, "This session was made in a terminal, so it's read-only."),
   )
   sessionEl = el
   anchorBottom(el.querySelector<HTMLElement>(".chat-list")!)

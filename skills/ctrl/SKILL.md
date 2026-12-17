@@ -15,7 +15,7 @@ sh <skill base directory>/ctrl.sh <command> [args]
 ```
 
 `ctrl.sh` runs the CLI that ships with the app, even if another `ctrl` comes first in PATH. Inside
-terminals ctrl runs, plain `ctrl` works too.
+sessions ctrl runs, plain `ctrl` works too.
 
 ## Where am I?
 

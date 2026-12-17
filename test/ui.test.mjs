@@ -271,7 +271,7 @@ describe("type to focus", () => {
   // Compared by class: assert would print the whole happy-dom element graph on a mismatch.
   const focusedClass = () => document.activeElement?.className
 
-  /** A composer, a field and a terminal, with the hook focusing the composer while `enabled`. */
+  /** A composer, a field and an open menu, with the hook focusing the composer while `enabled`. */
   function screen(enabled = true) {
     const focused = []
     function Screen({ enabled }) {
@@ -281,7 +281,7 @@ describe("type to focus", () => {
         null,
         ui.h("textarea", { className: "composer" }),
         ui.h("input", { className: "field" }),
-        ui.h("div", { className: "xterm" }, ui.h("textarea", { className: "term" })),
+        ui.h("div", { role: "menu" }, ui.h("button", { className: "item" })),
       )
     }
     const r = ui.render(ui.h(Screen, { enabled }))
@@ -309,9 +309,9 @@ describe("type to focus", () => {
     s.r.unmount()
   })
 
-  test("fields and the terminal keep their keys, and nothing happens while disabled", () => {
+  test("fields and open menus keep their keys, and nothing happens while disabled", () => {
     const s = screen()
-    for (const sel of [".field", ".term"]) {
+    for (const sel of [".field", ".item"]) {
       s.$(sel).focus()
       key(ui.act, s.$(sel), "a")
       assert.equal(focusedClass(), sel.slice(1))

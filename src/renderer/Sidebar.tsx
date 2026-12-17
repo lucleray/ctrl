@@ -300,7 +300,7 @@ export function Sidebar({ state, hints, onOpen, onNew, onSearch, onSettings, onT
         onDragStart={(e) => {
           draggingSession.current = s.id
           e.dataTransfer.setData(SESSION_DRAG, s.id)
-          // move = into a space, copy = reference it in the terminal
+          // move = into a space, copy = reference it in the chat
           e.dataTransfer.effectAllowed = "copyMove"
         }}
         onDragEnd={clearDrag}

@@ -29,7 +29,7 @@ export function SpaceSettings({
   const [choices, setChoices] = useState<ModelChoices | null>(null)
   const [modelError, setModelError] = useState<string>()
 
-  // Take focus away from the terminal so keystrokes don't leak into the TUI.
+  // Take focus away from the chat so keystrokes don't land in its composer.
   useEffect(() => root.current?.focus(), [])
 
   useEffect(() => {

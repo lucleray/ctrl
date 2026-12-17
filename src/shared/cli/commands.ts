@@ -238,8 +238,7 @@ export const COMMANDS: CommandSpec[] = [
     ],
     returns: "Session",
     harness: [
-      "fx: fx only reports a new session's id once its process is up; `new` waits for it (within its 12s budget). If it doesn't come, `data` is {pending:true, terminal} and the session shows up in `session list` later.",
-      "fx: --prompt is typed into the fx prompt and submitted; the reply has `status: running` once the turn started. To know it's over, `ctrl session wait <id> --for done`. fx writes a turn to its log only when it ends, so until then `session read` shows it as `Turn N · running`.",
+      "fx: needs fx 0.0.17 or newer. --prompt is sent through its `fx acp` process; the reply has `status: running` once the turn started. To know it's over, `ctrl session wait <id> --for done`.",
     ],
     examples: [
       'ctrl session new --space name:reviews --title "Review #42" --prompt "Review PR #42"',
@@ -255,7 +254,7 @@ export const COMMANDS: CommandSpec[] = [
     summary: "Puts a session on screen",
     args: [session(), { name: "raise", type: "bool", description: "Also bring ctrl's window to the front" }],
     returns: "Session",
-    harness: ["fx: starts `fx --resume` if the session has no process yet (about 1s)."],
+    harness: ["fx: starts its `fx acp` process if it has none yet (about 1s). Sessions made in a terminal open read-only."],
     mutates: true,
   },
   {
@@ -345,7 +344,7 @@ export const COMMANDS: CommandSpec[] = [
     returns: "{id, submitted:boolean}",
     harness: [
       "opencode: sent through the opencode service, works in the background. --no-submit puts it in the chat composer on screen, so the session must be there (pass --focus).",
-      "fx: typed into the session's fx process (started in the background if needed). Fails with CONFLICT when fx has it open in another terminal. Taken: the session turns `running` within a second or two (`ctrl session wait <id> --for running`).",
+      "fx: sent through the session's `fx acp` process (started in the background if needed); --no-submit puts it in the chat composer on screen, like opencode. Fails with CONFLICT when fx has it open in another terminal, or for a session made in a terminal (read-only).",
     ],
     mutates: true,
   },
@@ -371,7 +370,7 @@ export const COMMANDS: CommandSpec[] = [
     returns: "Session",
     harness: [
       "fx: `running` while a turn is in progress, `done` once it ends.",
-      "fx: `needs-input` and `failed` only show for sessions open in ctrl (from fx's OSC 7501 status reports). A session open in another terminal that waits on a permission prompt stays `running`, so pass a --timeout.",
+      "fx: `needs-input` and `failed` only show for sessions ctrl runs (from their `fx acp` process). A session open in another terminal that waits on a permission prompt stays `running`, so pass a --timeout.",
     ],
     examples: ["ctrl session wait ses_x --for done --timeout 1800000"],
     resumes: true,
@@ -404,9 +403,8 @@ export const COMMANDS: CommandSpec[] = [
     ],
     returns: "{into, ref, submitted}",
     harness: [
-      "opencode target without --submit: put in the chat composer on screen, so the target must be there (pass --focus).",
-      "opencode target with --submit: sent through the service, works in the background.",
-      "fx target: typed into its fx process, in the background if needed.",
+      "Without --submit: put in the chat composer on screen, so the target must be there (pass --focus).",
+      "With --submit: sent through the harness, works in the background.",
     ],
     examples: ['ctrl session reference ses_abc --into self --text "continue this" --submit'],
     mutates: true,
@@ -425,7 +423,7 @@ export const COMMANDS: CommandSpec[] = [
     summary: "Stops the running turn",
     args: [session()],
     returns: "{id, stopped:boolean}",
-    harness: ["fx: sends Escape to its fx process; only for sessions open in ctrl."],
+    harness: ["fx: only for sessions ctrl runs (`live: true`)."],
     mutates: true,
   },
 
@@ -542,10 +540,10 @@ export const COMMANDS: CommandSpec[] = [
   // ---------- ui ----------
   {
     name: "ui get",
-    summary: "What's on screen: current session, pane, panels, window",
+    summary: "What's on screen: current session, panels, window",
     args: [],
     returns:
-      "{currentSessionID, activeTerminal, sidebarWidth, resources:{open,collapsed,docked,scope,width}, recentsCollapsed, archivedCollapsed, window:{visible,focused}}",
+      "{currentSessionID, sidebarWidth, resources:{open,collapsed,docked,scope,width}, recentsCollapsed, archivedCollapsed, window:{visible,focused}}",
   },
   {
     name: "ui home",

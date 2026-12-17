@@ -345,7 +345,9 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
   const running = session?.status === "running"
   // The agent is blocked on the ask: a message typed now would only wait behind it, so answer it first.
   const locked = lockedPlaceholder(pending)
-  quote.current = archived || locked ? null : (text) => composer.current?.quote?.(text)
+  // fx sessions made in a terminal: their transcript, no composer.
+  const readOnly = !!session?.readOnly
+  quote.current = archived || readOnly || locked ? null : (text) => composer.current?.quote?.(text)
 
   // Once the asks are answered, the caret goes back to the composer (unless it was moved somewhere else meanwhile).
   const wasLocked = useRef(!!locked)
@@ -388,7 +390,16 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
           ))}
         </div>
       </div>
-      {!archived && (
+      {!archived && readOnly && (
+        <div className="chat-bottom">
+          <div className="chat-column">
+            <div className="chat-readonly" role="status">
+              This session was made in a terminal, so it's read-only. Start a new session to go on.
+            </div>
+          </div>
+        </div>
+      )}
+      {!archived && !readOnly && (
         <div
           className="chat-bottom"
           onKeyDown={(e) => {

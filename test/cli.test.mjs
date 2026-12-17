@@ -237,7 +237,6 @@ function fakeHost(overrides = {}) {
     },
     sessions: () => sessions,
     currentSessionID: () => null,
-    termSession: () => undefined,
     isLive: () => false,
     worktrees: { ofSession: () => [], name: () => "" },
     window: () => ({}),

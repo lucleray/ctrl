@@ -80,7 +80,7 @@ export type FxSession = {
   recovery: boolean
 }
 
-/** Live status of a session open in ctrl, from OSC 7501 reports (see fx-terminals.ts). */
+/** Live status of a session ctrl runs, from its `fx acp` process (src/main/fx-chat.ts). */
 export type LiveStatus = { state: "idle" | "working" | "done" | "blocked" | "error"; msg?: string }
 
 /** A subagent as `fx sessions --live --json` lists it, with its own subagents. */
@@ -90,19 +90,17 @@ type LiveSession = { id: string; state: string; agents: LiveAgent[] }
 /** Session ids here are ctrl's ("fx:…"). */
 type Deps = {
   onChange(): void
-  /** OSC 7501 status for a session open in ctrl, if its fx reports one */
+  /** Status of a session ctrl runs, from its process */
   liveStatus(sessionID: string): LiveStatus | undefined
   /** ctrl has an fx process for this pid */
   isOurPid(pid: number): boolean
   /** pids of the fx processes ctrl runs */
   ourPids(): number[]
-  /** Session id now owned by one of our processes (after a new session or /new) */
-  onOwner(sessionID: string, pid: number): void
   viewedAt(sessionID: string): number | undefined
   titleOverride(sessionID: string): string | undefined
   currentSessionID(): string | null
-  /** The session was created as a chat (src/main/fx-chat.ts); unset: every session is a terminal one */
-  isChat?(sessionID: string): boolean
+  /** Made in a terminal (src/main/fx-chat.ts): shown read-only */
+  readOnly?(sessionID: string): boolean
 }
 
 const alive = (pid: number) => {
@@ -204,10 +202,7 @@ export class FxSessions implements HarnessSource {
     if (indexChanged || this.live.size || this.deps.ourPids().length) await this.refreshLive()
   }
 
-  /**
-   * Which v2 sessions are open, by which process. Shared while one runs. A new owner that is one of
-   * ctrl's processes is claimed (a brand-new session got its id, or /new, /resume switched it).
-   */
+  /** Which v2 sessions are open, by which process. Shared while one runs. */
   refreshLive() {
     this.liveRunning ??= this.readLive().finally(() => (this.liveRunning = undefined))
     return this.liveRunning
@@ -242,8 +237,6 @@ export class FxSessions implements HarnessSource {
     }
     // Sessions too new to be read yet get their owner once read.
     for (const id of owners.keys()) if (!this.all.has(id)) this.readSoon(id)
-    for (const s of this.all.values())
-      if (s.layout === "v2" && s.ownerPid !== undefined && this.deps.isOurPid(s.ownerPid)) this.deps.onOwner(fxID(s.id), s.ownerPid)
     if (changed) this.rebuild()
   }
 
@@ -364,7 +357,6 @@ export class FxSessions implements HarnessSource {
         recovery,
       }
       this.all.set(id, session)
-      if (ownerPid && this.deps.isOurPid(ownerPid)) this.deps.onOwner(fxID(id), ownerPid)
     } catch {
       // Deleted, converted to v2, or caught mid-write (the next change event re-reads it).
       if (this.all.get(id)?.layout !== "v1" || !this.all.delete(id)) return
@@ -396,7 +388,7 @@ export class FxSessions implements HarnessSource {
           directory: s.directory,
           updated: s.updated,
           elsewhere: s.ownerPid !== undefined && !ours,
-          ...(this.deps.isChat?.(id) ? { view: "chat" as const } : {}),
+          ...(this.deps.readOnly?.(id) ? { readOnly: true as const } : {}),
           ...this.statusOf(s, id, ours),
         }
       })
@@ -409,7 +401,7 @@ export class FxSessions implements HarnessSource {
     if (live?.state === "blocked") return { status: "needs-input", statusDetail: live.msg || "Waiting for you" }
     if (live?.state === "working") return { status: "running", statusDetail: "Running" }
     if (live?.state === "error" && !current) return { status: "failed", statusDetail: "Failed" }
-    // No OSC 7501 (another terminal, or an fx too old to send it): a turn in progress in a live process is running.
+    // No status from a process of ours (fx in another terminal): a turn in progress in a live process is running.
     if (!live && s.turn === "in-turn" && s.ownerPid !== undefined)
       return { status: "running", statusDetail: ours ? "Running" : "Running in another terminal" }
     const finished = s.turn === "completed" && s.turnEnded !== undefined

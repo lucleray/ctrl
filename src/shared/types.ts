@@ -57,7 +57,7 @@ export type Space = {
   fxModel?: ModelRef
   /** Off: the space doesn't set a model and the app default applies. Unset = on, for older state. */
   modelEnabled?: boolean
-  /** Extra instructions attached to every new session in this space (fx: through an agent profile, src/main/fx-profiles.ts) */
+  /** Extra instructions attached to every new session in this space (fx: its system prompt at creation, src/main/fx-instructions.ts) */
   instructions?: string
   /** ctrl instruction (CTRL_INSTRUCTIONS) on this space's opencode sessions; unset = the app setting */
   ctrlInstructions?: boolean
@@ -136,8 +136,8 @@ export type SessionItem = {
   statusDetail?: string
   /** fx: open in an fx outside ctrl (another terminal), so it can't be opened here */
   elsewhere?: boolean
-  /** An fx session created as a chat (src/main/fx-chat.ts): it opens as one, on the desktop and the phone */
-  view?: "chat"
+  /** fx: made in a terminal (before every fx session was a chat), so its transcript reads but it can't continue */
+  readOnly?: true
   /** Work still going on in the background. Unset when nothing runs, or the harness can't tell (src/main/harness.ts) */
   activity?: SessionActivity
 }
@@ -147,12 +147,6 @@ export type SessionActivity = { shells: number; subagents: number }
 
 /** One of the shells and subagents SessionActivity counts. title: the shell's command, the subagent's title */
 export type RunningWork = { id: string; kind: "shell" | "subagent"; title: string; started: number }
-
-/**
- * A pane on the right: an fx process in a pty, or a chat (`view`). "opencode" is the one opencode chat pane,
- * switched between sessions in place (sessionID null: its new-session screen); each open fx session gets its own.
- */
-export type TermInfo = { id: string; harness: Harness; sessionID: string | null; exited?: number; view?: "chat" }
 
 export type UiState = {
   recentsCollapsed: boolean
@@ -187,7 +181,7 @@ export type Settings = {
   soundsWhenFocused: boolean
   /** Per event: a macOS system sound name (SYSTEM_SOUNDS), an absolute file path, or null for silence */
   soundChoices: Record<SoundEvent, string | null>
-  /** Session text size in px: the terminals' font size, and the chat view's scale (13 = 100%) */
+  /** Session text size in px: the chat view's scale (13 = 100%) */
   fontSize: number
   /** Harness for new sessions; spaces can override */
   defaultHarness: Harness
@@ -398,11 +392,10 @@ export type AppState = {
   /** sessionID → its chat composer's unsent message (the sidebar's pencil). The renderer's own copy is fresher while typing */
   drafts: Record<string, string>
   sessions: SessionItem[]
+  /** The session on screen; null with `home` off: nothing open (empty state) */
   currentSessionID: string | null
-  /** Panes on the right: the opencode chat, and each open fx session (an xterm for those in a terminal) */
-  terms: TermInfo[]
-  /** The pane on screen; null = nothing open (empty state) */
-  activeTermID: string | null
+  /** The new-session screen is on screen: a composer that creates an opencode session */
+  home: boolean
   /** Watched tools: the MCP servers and CLIs in tools.json (before it exists: opencode's MCP servers) */
   tools: ToolItem[]
   /** The last skills scan (Settings → Skills); null until the first one, a few seconds after launch */
@@ -705,9 +698,6 @@ export type CtrlApi = {
   openExternal(url: string): Promise<void>
   /** Absolute path of a file dropped from Finder ("" if it has none). */
   pathForFile(file: File): string
-  /** wrapped-links: full URL for a link cut at the row's end */
-  resolveLink(url: string, next: string): Promise<string>
-  prefetchLinks(): Promise<void>
   archiveCurrent(): Promise<void>
   createSpace(name: string): Promise<string>
   renameSpace(id: string, name: string): Promise<void>
@@ -781,15 +771,6 @@ export type CtrlApi = {
   checkForUpdates(): Promise<void>
   /** Downloads the latest release, replaces the app and relaunches */
   installUpdate(): Promise<void>
-  /** Output the terminal produced so far (bounded), then live data arrives through onPtyData */
-  ptyAttach(termID: string): Promise<{ data: string; end: number }>
-  ptyWrite(termID: string, data: string): void
-  /** Size of the terminal area; every terminal gets it so switching never reflows */
-  ptyResize(cols: number, rows: number): void
-  /** `end`: characters the terminal has output so far, including `data` */
-  onPtyData(cb: (termID: string, data: string, end: number) => void): () => void
-  /** The terminal restarted: clear it */
-  onPtyReset(cb: (termID: string) => void): () => void
   /** Chat view: the newest page of a session, and watch it */
   chatOpen(sessionID: string): Promise<ChatOpened>
   /** Stop watching (the chat view went away) */

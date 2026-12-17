@@ -2,7 +2,7 @@ import type { ChatCommand } from "../shared/types"
 
 /**
  * ctrl's own `/` commands, whatever the harness: the chat composer (desktop and phone) lists them after the
- * harness's. Terminals keep their harness's own.
+ * harness's.
  */
 export const SLASH_COMMANDS: ChatCommand[] = [
   { name: "archive", description: "Archive this session" },
@@ -26,9 +26,9 @@ type Deps = {
   move(sessionID: string, spaceID: string): void
   /**
    * A new session in this one's space, folder and harness: its child, or its sibling (same parent). `focus`: put
-   * it on the Mac's screen. Resolves with its id, or null when it has none yet (an fx terminal before its first prompt).
+   * it on the Mac's screen. Resolves with its id.
    */
-  create(sessionID: string, opts: { as: "child" | "sibling"; prompt: string; focus: boolean }): Promise<string | null>
+  create(sessionID: string, opts: { as: "child" | "sibling"; prompt: string; focus: boolean }): Promise<string>
 }
 
 const norm = (s: string) => s.trim().toLowerCase()
@@ -74,8 +74,7 @@ export function createSlash(deps: Deps) {
           return {}
         case "child":
         case "new": {
-          const id = await deps.create(sessionID, { as: name === "child" ? "child" : "sibling", prompt: args, focus })
-          return id ? { open: id } : {}
+          return { open: await deps.create(sessionID, { as: name === "child" ? "child" : "sibling", prompt: args, focus }) }
         }
       }
       throw new Error(`Unknown command: /${name}`)

@@ -16,7 +16,7 @@ const SPACES = [
   { id: "spc_3", name: "Drains backlog" },
 ]
 
-function fakeSlash({ spaces = SPACES, created = "ses_new" } = {}) {
+function fakeSlash({ spaces = SPACES } = {}) {
   const calls = []
   const slash = createSlash({
     exists: (id) => id !== "ses_gone",
@@ -24,7 +24,7 @@ function fakeSlash({ spaces = SPACES, created = "ses_new" } = {}) {
     archive: (id) => calls.push(["archive", id]),
     rename: async (id, title) => void calls.push(["rename", id, title]),
     move: (id, spaceID) => calls.push(["move", id, spaceID]),
-    create: async (id, opts) => (calls.push(["create", id, opts]), created),
+    create: async (id, opts) => (calls.push(["create", id, opts]), "ses_new"),
   })
   return { slash, calls }
 }
@@ -77,8 +77,6 @@ describe("createSlash", () => {
       ["create", "ses_a", { as: "child", prompt: "fix the tests", focus: true }],
       ["create", "ses_a", { as: "sibling", prompt: "", focus: false }],
     ])
-    // No id yet (fx before its first prompt): it's on screen already, nothing to open.
-    assert.deepEqual(await fakeSlash({ created: null }).slash.run("ses_a", "new", "", { focus: true }), {})
   })
 
   test("a session that's gone, or a command it doesn't have", async () => {

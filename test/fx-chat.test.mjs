@@ -2,15 +2,19 @@
 // Run with `npm test`.
 import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { PassThrough } from "node:stream"
 import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-fx-chat-test-")
-let FxChat
+// Read-only sessions read their log from here (src/main/fx-store.ts), never from ~/.fx.
+process.env.CTRL_FX_HOME = join(tmp, "fxhome")
+let FxChat, MAX_LIVE
 
 before(async () => {
-  ;[{ FxChat }] = await load(tmp, "src/main/fx-chat.ts")
+  ;[{ FxChat, MAX_LIVE }] = await load(tmp, "src/main/fx-chat.ts")
 })
 
 const tick = () => new Promise((r) => setImmediate(r))
@@ -103,16 +107,17 @@ function fakeFx({ history = [], turn, busy = false, sessionId = "abc123", config
 
 const text = (sessionUpdate, t, extra = {}) => ({ sessionUpdate, content: { type: "text", text: t }, ...extra })
 
-function chatWith(fx, { chat = new Set(["fx:abc123"]), directory = tmp, now } = {}) {
+function chatWith(fx, { readOnly = new Set(), directory = tmp, now, current = () => null } = {}) {
   const events = { opened: [], status: [], exited: [], changes: [] }
   let clock = 1000
   const c = new FxChat(
     {
       bin: () => "/bin/fx",
       env: () => ({ FX_HOME: "/tmp/fxhome" }),
-      isChat: (id) => chat.has(id),
+      readOnly: (id) => readOnly.has(id),
       directory: (id) => (id === "fx:missing" ? undefined : directory),
-      onOpen: (id, proc, cwd, background) => events.opened.push([id, proc.pid, cwd, background]),
+      current,
+      onOpen: (id) => events.opened.push(id),
       onStatus: (id, status) => events.status.push([id, status?.state ?? null]),
       onExit: (id, code) => events.exited.push([id, code]),
       spawn: fx.spawn,
@@ -146,18 +151,52 @@ describe("FxChat processes", () => {
         ["assistant", [false, "hello"]],
       ],
     )
-    assert.deepEqual(events.opened, [["fx:abc123", 4000, tmp, false]])
+    assert.deepEqual(events.opened, ["fx:abc123"])
     assert.deepEqual(chat.sessions(), ["fx:abc123"])
+    assert.equal(chat.has("fx:abc123"), true)
+    assert.equal(chat.isOurPid(4000), true)
     assert.deepEqual(chat.pids(), [4000])
     // A second read reuses the process.
     await chat.page("fx:abc123")
     assert.equal(fx.procs.length, 1)
   })
 
-  test("handles says which fx sessions are chat ones", () => {
-    const { chat } = chatWith(fakeFx(), { chat: new Set(["fx:a"]) })
-    assert.equal(chat.handles("fx:a"), true)
-    assert.equal(chat.handles("fx:b"), false)
+  test("a session made in a terminal reads from its log, pages back, starts no process and can't be sent to", async () => {
+    const dir = join(process.env.CTRL_FX_HOME, "sessions", "v2", "old1")
+    mkdirSync(dir, { recursive: true })
+    const line = (seq, type, text) => JSON.stringify({ v: 1, seq, ts: 100 + seq, kind: "item", turn: 1, type, data: { text } })
+    const lines = []
+    for (let i = 0; i < 50; i++) lines.push(line(2 * i + 1, "user", `q${i}`), line(2 * i + 2, "assistant", `a${i}`))
+    lines.splice(1, 0, JSON.stringify({ v: 1, seq: 0, ts: 1, kind: "item", turn: 1, type: "tool_call", data: { name: "bash" } }))
+    writeFileSync(join(dir, "log.jsonl"), lines.join("\n") + "\n", { mode: 0o600 })
+    const fx = fakeFx()
+    const { chat } = chatWith(fx, { readOnly: new Set(["fx:old1"]) })
+    const page = await chat.page("fx:old1")
+    assert.equal(page.items.length, 40)
+    assert.deepEqual(page.items.at(-1), { id: "log_100", kind: "assistant", time: 200, live: false, parts: [{ type: "text", text: "a49" }] })
+    assert.deepEqual(page.items[0], { id: "log_61", kind: "user", time: 161, text: "q30" })
+    const older = await chat.page("fx:old1", page.cursor)
+    assert.equal(older.items.length, 40)
+    const oldest = await chat.page("fx:old1", older.cursor)
+    assert.deepEqual([oldest.items.length, oldest.cursor, oldest.items[0].text], [20, null, "q0"])
+    await assert.rejects(chat.send("fx:old1", "hi", []), /made in a terminal/)
+    assert.equal(await chat.model.get("fx:old1"), null)
+    assert.equal(fx.procs.length, 0)
+  })
+
+  test("past MAX_LIVE processes, the least recently used idle ones close: never the one on screen", async () => {
+    const fx = fakeFx()
+    let current = "fx:s0"
+    const { chat, events } = chatWith(fx, { current: () => current })
+    for (let i = 0; i < MAX_LIVE; i++) await chat.ensure(`fx:s${i}`)
+    // s0 is on screen; s1 is the least recently used one off screen.
+    await chat.ensure(`fx:s${MAX_LIVE}`)
+    await until(() => events.exited.length === 1, "exit")
+    assert.deepEqual(events.exited.map(([id]) => id), ["fx:s1"])
+    assert.equal(chat.has("fx:s0"), true)
+    assert.equal(chat.sessions().length, MAX_LIVE)
+    assert.ok(chat.sessions().includes(`fx:s${MAX_LIVE}`))
+    current = null
   })
 
   test("a session fx holds elsewhere fails to open and its process is stopped; an unknown one fails at once", async () => {
@@ -184,7 +223,7 @@ describe("FxChat processes", () => {
       method: "session/new",
       params: { cwd: tmp, mcpServers: [], systemPrompt: [{ type: "text", text: "Be brief." }] },
     })
-    assert.deepEqual(events.opened, [["fx:new1", 4000, tmp, false]])
+    assert.deepEqual(events.opened, ["fx:new1"])
     assert.deepEqual(chat.sessions(), ["fx:new1"])
     assert.deepEqual(await chat.model.get("fx:new1"), { providerID: "fx", id: "anthropic/claude-opus-5.5", variant: "high" })
 
@@ -216,7 +255,7 @@ describe("FxChat processes", () => {
       ],
     )
     assert.deepEqual(spare.received[1].params, { cwd: tmp, mcpServers: [], systemPrompt: [{ type: "text", text: "Be brief." }] })
-    assert.deepEqual(events.opened, [["fx:new1", 4000, tmp, false]])
+    assert.deepEqual(events.opened, ["fx:new1"])
     assert.deepEqual(await chat.model.get("fx:new1"), { providerID: "fx", id: "openai/gpt-6", variant: "low" })
     // The next spare is on its way.
     assert.equal(fx.procs.length, 2)

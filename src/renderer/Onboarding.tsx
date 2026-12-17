@@ -54,7 +54,7 @@ function cards(opencode: OpencodeCheck, fx: FxCheck): Card[] {
 }
 
 /**
- * First-launch screen over the terminal area: which harnesses are installed, the one new sessions
+ * First-launch screen over the session area: which harnesses are installed, the one new sessions
  * start with, and how to install them. Also shown whenever neither is usable. Checks again when you
  * come back to the window, so installing in a terminal is enough.
  */

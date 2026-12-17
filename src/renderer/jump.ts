@@ -34,7 +34,7 @@ export function useJumpHints(onJump: (n: number) => void) {
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
-        // Keep it away from the terminal.
+        // Keep it away from the composer.
         e.preventDefault()
         e.stopPropagation()
         jump.current(Number(e.key))
@@ -52,7 +52,7 @@ export function useJumpHints(onJump: (n: number) => void) {
     const onUp = (e: KeyboardEvent) => {
       if (e.key === "Meta") cancel()
     }
-    // Capture phase so the terminal can't swallow the events first.
+    // Capture phase so nothing on screen can swallow the events first.
     window.addEventListener("keydown", onDown, true)
     window.addEventListener("keyup", onUp, true)
     window.addEventListener("blur", cancel)
