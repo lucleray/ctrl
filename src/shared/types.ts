@@ -22,15 +22,100 @@ export type ChatCommand = { name: string; description: string; args?: { hint: st
 /** The coding agent behind a session. Sessions of both kinds live side by side, even in one space. */
 export type Harness = "opencode" | "fx"
 
-export const HARNESSES: { id: Harness; name: string }[] = [
-  { id: "opencode", name: "opencode" },
-  { id: "fx", name: "fx" },
+/**
+ * What ctrl knows about a harness without running it: shared by the main process, the renderer, the phone and
+ * the CLI. What ctrl reads from a running harness is its HarnessSource (src/main/harness.ts).
+ */
+export type HarnessInfo = {
+  id: Harness
+  name: string
+  /** One line on the welcome screen */
+  blurb: string
+  /** Shown first on the welcome screen */
+  featured?: boolean
+  /** Its website, linked from the welcome screen */
+  site: { label: string; url: string }
+  /** Shell command that installs it */
+  install: string
+  /** The command that updates a version too old for ctrl (HarnessCheck "outdated"); unset: `install` */
+  upgrade?(version: string): string
+  /**
+   * What its session ids start with in ctrl ("fx:"), so they can't collide with another harness's. Unset for
+   * one harness only, opencode, whose ids ("ses_…") ctrl has kept as they are since before there were others.
+   */
+  prefix?: string
+  /**
+   * Model refs in the CLI and settings: "provider" is `<provider>/<model>[#<variant>]`, "bare" is
+   * `<model>[#<effort>]` for a harness whose models have no provider part (stored with the harness id as providerID).
+   */
+  modelRef: "provider" | "bare"
+  /** Reads a leading "@" as a file attachment: session mentions go without it (sessionMention) */
+  noAtMentions?: boolean
+  /**
+   * Its sessions run only in processes ctrl starts (no background service): the CLI says whether ctrl runs
+   * one (`live`), and stops only those.
+   */
+  live?: boolean
+}
+
+/** Installs opencode V2 (https://opencode.ai/v2/docs/) */
+export const OPENCODE_INSTALL = "curl -fsSL https://opencode.ai/v2/install | bash"
+export const FX_INSTALL = "curl -fsSL https://fx.sh/setup.sh | bash"
+
+/** Every harness ctrl runs, in the order menus and settings list them. Adding a harness: docs/HARNESSES.md. */
+export const HARNESSES: HarnessInfo[] = [
+  {
+    id: "opencode",
+    name: "opencode",
+    blurb: "Open source agent with a background service, so turns keep going when ctrl quits.",
+    site: { label: "opencode.ai", url: "https://opencode.ai/v2/docs/" },
+    install: OPENCODE_INSTALL,
+    // `opencode upgrade` on V1 only reaches the latest V1: V2 is a separate install.
+    upgrade: (version) => (Number.parseInt(version, 10) < 2 ? OPENCODE_INSTALL : "opencode upgrade"),
+    modelRef: "provider",
+  },
+  {
+    id: "fx",
+    name: "fx",
+    blurb: "Fast, native coding agent from Vercel Labs.",
+    featured: true,
+    site: { label: "fx.sh", url: "https://fx.sh" },
+    install: FX_INSTALL,
+    prefix: "fx:",
+    modelRef: "bare",
+    noAtMentions: true,
+    live: true,
+  },
 ]
 
-/** fx session ids are prefixed in ctrl ("fx:KvHksYqL8l0C"); opencode ids ("ses_…") aren't, so older state still matches. */
-export const FX_PREFIX = "fx:"
+export const harnessInfo = (id: Harness): HarnessInfo => HARNESSES.find((h) => h.id === id)!
 
-export const harnessOf = (sessionID: string): Harness => (sessionID.startsWith(FX_PREFIX) ? "fx" : "opencode")
+/** fx session ids are prefixed in ctrl ("fx:KvHksYqL8l0C"); opencode ids ("ses_…") aren't, so older state still matches. */
+export const FX_PREFIX = harnessInfo("fx").prefix!
+
+/** The harness a session id belongs to: the one whose prefix it has, else the one without a prefix. */
+export const harnessOf = (sessionID: string): Harness =>
+  (HARNESSES.find((h) => h.prefix && sessionID.startsWith(h.prefix)) ?? HARNESSES.find((h) => !h.prefix)!).id
+
+/**
+ * `@session[Title](id)`, which the agent reads with `ctrl session read <id>` (the ctrl skill and instruction), for
+ * any kind of session. A harness that reads a leading "@" as a file attachment (fx) gets `session[Title](id)`.
+ */
+export function sessionMention(s: { id: string; title: string }, target: Harness) {
+  const title = s.title.replace(/[[\]()\n\r]/g, " ").replace(/\s+/g, " ").trim()
+  return `${harnessInfo(target).noAtMentions ? "" : "@"}session[${title}](${s.id})`
+}
+
+/** A model per harness (space and app default): each harness has its own model ids, so each gets its own pick. */
+export type HarnessModels = Partial<Record<Harness, ModelRef>>
+
+/** The map with that harness's model set, or removed for null. */
+export const withModel = (models: HarnessModels | undefined, harness: Harness, model: ModelRef | null): HarnessModels => {
+  const next = { ...models }
+  if (model) next[harness] = model
+  else delete next[harness]
+  return next
+}
 
 export type ResourcesScope = "session" | "space"
 
@@ -51,10 +136,8 @@ export type Space = {
   collapsed?: boolean
   /** Harness new sessions in this space start with; unset = the app default */
   harness?: Harness
-  /** opencode model new sessions in this space start with (when modelEnabled isn't false) */
-  model?: ModelRef
-  /** fx model, same rules */
-  fxModel?: ModelRef
+  /** Model new sessions in this space start with, per harness (when modelEnabled isn't false) */
+  models?: HarnessModels
   /** Off: the space doesn't set a model and the app default applies. Unset = on, for older state. */
   modelEnabled?: boolean
   /** Extra instructions attached to every new session in this space (fx: its system prompt at creation, src/main/fx-instructions.ts) */
@@ -97,8 +180,8 @@ export type SpacePatch = {
   name?: string
   directory?: string | null
   harness?: Harness | null
-  model?: ModelRef | null
-  fxModel?: ModelRef | null
+  /** Merged into the space's models: a null entry clears that harness's model */
+  models?: Partial<Record<Harness, ModelRef | null>>
   modelEnabled?: boolean
   instructions?: string | null
   ctrlInstructions?: boolean | null
@@ -189,10 +272,8 @@ export type Settings = {
   defaultDirectory: string | null
   /** Space new chats (⌘N, New chat) land in; null = no space. A deleted space falls back to none. */
   defaultSpace: string | null
-  /** opencode model for new sessions (spaces can override), used when defaultModelEnabled */
-  defaultModel: ModelRef | null
-  /** fx model for new sessions, same rules */
-  defaultFxModel: ModelRef | null
+  /** Model for new sessions per harness (spaces can override), used when defaultModelEnabled */
+  defaultModels: HarnessModels
   /** Off: ctrl passes no model and the harness's own default applies */
   defaultModelEnabled: boolean
   /** Starred model + variant pairs, first in the model menu (number keys 1–9 there) */
@@ -251,12 +332,8 @@ export const DEFAULT_SOUND_CHOICES: Record<SoundEvent, string | null> = {
   finished: "Hero",
 }
 
-/** Installs opencode V2 (https://opencode.ai/v2/docs/) */
-export const OPENCODE_INSTALL = "curl -fsSL https://opencode.ai/v2/install | bash"
-export const OPENCODE_UPGRADE = "opencode upgrade"
-
-/** Whether a usable opencode CLI is installed; ctrl only connects to its service once it's "ok". */
-export type OpencodeCheck =
+/** Whether a usable harness CLI is installed (opencode: ctrl only connects to its service once it's "ok"). */
+export type HarnessCheck =
   | { state: "checking" }
   | {
       state: "ok"
@@ -265,6 +342,8 @@ export type OpencodeCheck =
     }
   | { state: "missing"; detail?: string }
   | { state: "outdated"; version: string; min: string; bin: string }
+
+export type OpencodeCheck = HarnessCheck
 
 /**
  * The ctrl skill, which teaches agents the ctrl CLI (and to read a session dropped onto the terminal).
@@ -319,8 +398,6 @@ export type CliStatus = {
 /** Whether fx is installed. Only needed for fx sessions; ctrl works without it. */
 export type FxCheck = { state: "checking" } | { state: "ok"; version: string; bin: string } | { state: "missing" }
 
-export const FX_INSTALL = "curl -fsSL https://fx.sh/setup.sh | bash"
-
 /** ctrl updates from GitHub Releases (src/main/updater.ts). */
 export type UpdateStatus =
   | { state: "idle" | "checking" | "up-to-date" }
@@ -328,10 +405,10 @@ export type UpdateStatus =
   | { state: "error"; detail: string }
 
 /**
- * Whether the running opencode service still works. A service that outlived its macOS login
+ * Whether a harness's background service still works (opencode's). A service that outlived its macOS login
  * session keeps serving ctrl, but every command it runs loses DNS, user lookups, TLS and the keychain.
  */
-export type OpencodeServer =
+export type HarnessService =
   | { state: "checking" | "restarting" }
   | { state: "ok"; version: string; pid: number }
   | { state: "broken"; version: string; pid: number }
@@ -368,9 +445,10 @@ export type AppState = {
   version: string
   /** Shown next to the name to tell dev runs apart (CTRL_LABEL, set by `npm run preview`) */
   label?: string
-  opencode: OpencodeCheck
-  opencodeServer: OpencodeServer
-  fx: FxCheck
+  /** Whether each harness is installed */
+  checks: Record<Harness, HarnessCheck>
+  /** Harnesses with a background service (opencode): whether it still works (HarnessSource.service) */
+  services: Partial<Record<Harness, HarnessService>>
   /** The `ctrl` CLI: its PATH symlink and the ctrl skill that teaches agents about it */
   cli: CliStatus
   cliSkill: SkillStatus
@@ -748,10 +826,10 @@ export type CtrlApi = {
   retryAdapter(id: string): Promise<void>
   /** Checks every live adapter's CLI, e.g. when Settings opens */
   checkAdapters(): Promise<void>
-  /** Looks for opencode again (after installing or upgrading it) */
-  recheckOpencode(): Promise<void>
-  /** Replaces the running opencode service with a fresh one (stops runs in progress) */
-  restartOpencode(): Promise<void>
+  /** Looks for every harness again (after installing or upgrading one) */
+  recheckHarnesses(): Promise<void>
+  /** Replaces a harness's running service with a fresh one (stops runs in progress) */
+  restartService(harness: Harness): Promise<void>
   /** Checks an AI Gateway key and saves it encrypted; resolves to an error to show, or null once saved */
   addGatewayKey(label: string, key: string): Promise<string | null>
   removeGatewayKey(id: string): Promise<void>

@@ -1,4 +1,15 @@
-import type { ChatAttachment, ChatCommand, ChatStats, Harness, ModelRef, RunningWork, SessionActivity, SessionItem } from "../shared/types"
+import type {
+  ChatAttachment,
+  ChatCommand,
+  ChatStats,
+  Harness,
+  HarnessService,
+  ModelChoices,
+  ModelRef,
+  RunningWork,
+  SessionActivity,
+  SessionItem,
+} from "../shared/types"
 import type { ChatPending, FormAnswer } from "./remote"
 import type { ChatPage, ChatQueued } from "./remote-chat"
 
@@ -10,7 +21,8 @@ import type { ChatPage, ChatQueued } from "./remote-chat"
  * of UI, and a harness that doesn't implement it just doesn't get that piece: nothing breaks, nothing shows
  * empty. Add support one capability at a time, and update the support table in docs/HARNESSES.md.
  *
- * Adding a harness: docs/HARNESSES.md → Adding a harness.
+ * What ctrl knows about a harness without running it (name, install command, model ref format…) is its entry in
+ * HARNESSES (src/shared/types.ts). Adding a harness: docs/HARNESSES.md → Adding a harness.
  */
 export interface HarnessSource {
   readonly harness: Harness
@@ -21,8 +33,59 @@ export interface HarnessSource {
   readonly sessions: SessionItem[]
   /** Set while the harness's sessions can't be read; shown in the sidebar banner. */
   readonly problem: string | null
+  /** Found installed and started: its sessions are read, and new sessions can go to it. */
+  readonly started: boolean
 
   // ---- optional capabilities ----
+
+  /**
+   * Creates a session in `cwd` and returns its id: new sessions from the sidebar, the menus, the phone, `/new`
+   * and `ctrl session new` all end here. Throws a CliError("HARNESS_MISSING") saying how to fix it when it
+   * can't (too old). Without it, the harness's sessions are listed but ctrl starts none.
+   */
+  create?(cwd: string, opts: CreateOptions): Promise<string>
+
+  /** Renames a session (sidebar, `/rename`, `ctrl session rename`). Without it, titles are the harness's own. */
+  rename?(sessionID: string, title: string): Promise<void>
+
+  /** Deletes a session for good (after the undo window). Without it, deleting only drops what ctrl keeps about it. */
+  remove?(sessionID: string): Promise<void>
+
+  /**
+   * Whether it still has a session ctrl doesn't list (archived or deleted on its side, or ctrl hasn't loaded it):
+   * worktrees go back once their session is gone. undefined: can't tell right now.
+   */
+  sessionState?(sessionID: string): Promise<"active" | "archived" | "gone" | undefined>
+
+  /**
+   * For a session ctrl listed before the harness wrote it (src/main/unstarted.ts): whether it has a turn yet,
+   * so ctrl stops keeping it. Without it, a session the harness lists counts as started.
+   */
+  used?(sessionID: string): boolean
+
+  /**
+   * The models a new or open session can pick: the model menus, Settings, `ctrl models list --harness`. Without
+   * it, there's nothing to pick and the harness uses its own default.
+   */
+  models?(directory?: string): Promise<ModelChoices>
+
+  /**
+   * The root of a session it doesn't list (a subagent's), so a worktree or a `ctrl session read` of a subagent
+   * goes to the session you see. null when it isn't one of its sessions.
+   */
+  rootSession?(sessionID: string): Promise<string | null>
+
+  /**
+   * Turns the ctrl instruction on or off for a session that's open, when the setting can still reach it
+   * (opencode: its system prompt per message). Called on every push for the session on screen: must be free
+   * when nothing changed. Harnesses that set it once at creation (`create`'s `ctrl`) leave it out.
+   */
+  syncCtrlInstructions?(sessionID: string, on: boolean): Promise<void>
+
+  /** Its background service (opencode's), when it has one: Settings shows it, and offers a restart when broken. */
+  readonly server?: HarnessService
+  /** Replaces its service with a fresh one (stops runs in progress). */
+  restart?(): Promise<void>
 
   /**
    * Shells and subagents still running for a session, counted over its subagents too. Shown in the sidebar
@@ -112,6 +175,26 @@ export interface HarnessChat {
    * showing it re-read it. `modelChanged`: its model was picked elsewhere (the TUI), for the model picker.
    */
   onChange?: (sessionID: string, modelChanged: boolean) => void
+}
+
+/** What a new session starts with: its space's (or the app's) model and instructions. */
+export type CreateOptions = {
+  /** None: the harness picks */
+  model?: ModelRef
+  /** The space's instructions */
+  instructions?: string
+  /** Tell the agent it runs in ctrl (CTRL_INSTRUCTIONS) */
+  ctrl: boolean
+}
+
+/** The harnesses new sessions can go to, in list order. */
+export const creatable = (sources: HarnessSource[]): Harness[] =>
+  sources.filter((s) => s.started && s.create).map((s) => s.harness)
+
+/** `wanted` when it can take new sessions, else the first harness that can (else `wanted`, which then says what's missing). */
+export function pickHarness(wanted: Harness, sources: HarnessSource[]): Harness {
+  const ready = creatable(sources)
+  return ready.includes(wanted) ? wanted : (ready[0] ?? wanted)
 }
 
 /** The harness's sessions, with what its optional capabilities add. */

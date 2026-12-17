@@ -1,5 +1,6 @@
 import { homedir } from "node:os"
 import {
+  HARNESSES,
   TOOL_BROKEN,
   type CliToolConfig,
   type DetectedTool,
@@ -64,15 +65,18 @@ const oneLine = (text: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
 
-const fixPrompt = (name: string, harness: Harness, state: string, detail?: string) => {
-  const error = detail ? `, error: "${oneLine(detail, 300)}"` : ""
-  return harness === "fx"
-    ? `The "${name}" MCP server is broken in fx (status: ${state}${error}). Diagnose and fix it: ` +
-        `\`fx mcp show ${name}\` shows its status and ~/.fx/mcp.json its config. If it only needs sign-in, ` +
-        `tell me to run \`fx mcp login ${name}\` instead.`
-    : `The "${name}" MCP server is broken in opencode (status: ${state}${error}). ` +
-        `Diagnose and fix it: check its entry in my opencode config and \`opencode mcp list\`. ` +
-        `If it only needs sign-in, tell me to run \`opencode mcp auth ${name}\` in a terminal instead.`
+/** How one harness takes your MCP servers. */
+type McpHarness = {
+  /** Where the server stands in it; null hides the column (not installed) */
+  state(name: string): ToolHarness | null
+  /** Writes it into the harness's config */
+  add(server: McpServerConfig): Promise<void>
+  /** After servers were added */
+  added?(): Promise<void>
+  /** What a fix session is asked to do (`error`: `, error: "…"` or "") */
+  fixPrompt(name: string, state: string, error: string): string
+  /** Signs in to it without a session (needs-auth) */
+  login?(name: string): Promise<void>
 }
 
 const cliPrompt = (tool: ToolItem) => {
@@ -93,6 +97,8 @@ export class ToolsService {
   readonly file: ToolsFile
   private cli: CliTools
   private fx: FxMcp
+  /** Each harness's MCP side, in HARNESSES order */
+  private mcp: Record<Harness, McpHarness>
   private alerts: ToolAlerts
   private lastScan?: Detection
   private fxWasActive = false
@@ -113,6 +119,26 @@ export class ToolsService {
       (id) => void this.fix(id),
     )
     this.cli.configure(this.file.data?.cli ?? [])
+    this.mcp = {
+      opencode: {
+        state: (name) => this.opencodeIn(name),
+        add: (server) => host.opencode.add(server),
+        fixPrompt: (name, state, error) =>
+          `The "${name}" MCP server is broken in opencode (status: ${state}${error}). ` +
+          `Diagnose and fix it: check its entry in my opencode config and \`opencode mcp list\`. ` +
+          `If it only needs sign-in, tell me to run \`opencode mcp auth ${name}\` in a terminal instead.`,
+      },
+      fx: {
+        state: (name) => this.fxIn(name),
+        add: (server) => this.fx.add(server),
+        added: () => this.refreshFx(),
+        fixPrompt: (name, state, error) =>
+          `The "${name}" MCP server is broken in fx (status: ${state}${error}). Diagnose and fix it: ` +
+          `\`fx mcp show ${name}\` shows its status and ~/.fx/mcp.json its config. If it only needs sign-in, ` +
+          `tell me to run \`fx mcp login ${name}\` instead.`,
+        login: (name) => this.fxLogin(name),
+      },
+    }
   }
 
   get setUp() {
@@ -218,7 +244,7 @@ export class ToolsService {
   items(): ToolItem[] {
     const data = this.file.data
     const mcp = data
-      ? data.mcp.map((s) => this.mcpItem(s.name, [this.opencodeIn(s.name), this.fxIn(s.name)].filter((h): h is ToolHarness => !!h)))
+      ? data.mcp.map((s) => this.mcpItem(s.name, HARNESSES.map((h) => this.mcp[h.id].state(s.name)).filter((h): h is ToolHarness => !!h)))
       : this.host.opencode.servers().map((s) => this.mcpItem(s.name, [this.opencodeIn(s.name)]))
     const configs = new Map((data?.cli ?? []).map((c) => [`cli:${c.id}`, c]))
     return [
@@ -232,7 +258,7 @@ export class ToolsService {
 
   private alertList(): Alert[] {
     const out: Alert[] = []
-    const missing: Record<Harness, string[]> = { opencode: [], fx: [] }
+    const missing = Object.fromEntries(HARNESSES.map((h) => [h.id, [] as string[]])) as Record<Harness, string[]>
     const holdSetup = new Set<Harness>()
     for (const item of this.items()) {
       if (item.kind === "cli") {
@@ -265,7 +291,7 @@ export class ToolsService {
         }
       }
     }
-    for (const harness of ["opencode", "fx"] as const) {
+    for (const { id: harness } of HARNESSES) {
       const names = missing[harness]
       if (names.length)
         out.push({
@@ -301,8 +327,9 @@ export class ToolsService {
         : [...(item.harnesses ?? [])].sort((a, b) => RANK[b.state] - RANK[a.state]).find((x) => x.label)
     if (!h) return false
     if (h.state === "not-set-up") return (await this.addTo(h.harness, [item.name])), false
-    if (h.harness === "fx" && h.state === "needs-auth") return (await this.fxLogin(item.name)), false
-    this.host.prefill(fixPrompt(item.name, h.harness, h.state, h.detail))
+    const mcp = this.mcp[h.harness]
+    if (h.state === "needs-auth" && mcp.login) return (await mcp.login(item.name)), false
+    this.host.prefill(mcp.fixPrompt(item.name, h.state, h.detail ? `, error: "${oneLine(h.detail, 300)}"` : ""))
     return true
   }
 
@@ -314,15 +341,14 @@ export class ToolsService {
     const added: string[] = []
     try {
       for (const server of servers) {
-        if (harness === "opencode") await this.host.opencode.add(server)
-        else await this.fx.add(server)
+        await this.mcp[harness].add(server)
         added.push(server.name)
       }
     } catch (err) {
       const failed = servers[added.length]?.name
       this.host.toast({ icon: "alert", message: `Couldn't add “${failed}” to ${harness}: ${err instanceof Error ? err.message : err}` })
     }
-    if (harness === "fx") await this.refreshFx()
+    await this.mcp[harness].added?.()
     this.alerts.forget(`setup@${harness}`)
     if (added.length)
       this.host.toast({

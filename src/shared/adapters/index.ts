@@ -72,7 +72,7 @@ export function parseResourceUrl(raw: string): ParsedResource | null {
 // Stops at whitespace, quotes, brackets and markdown/backtick delimiters.
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`()[\]{}|\\^]+/gi
 
-// `@session[Title](id)` / `session[Title](id)`, see sessionMention() in src/renderer/ReferenceDrop.tsx.
+// `@session[Title](id)` / `session[Title](id)`, see sessionMention() in src/shared/types.ts.
 const SESSION_RE = /@?session\[([^\]\n]*)\]\((ses_[A-Za-z0-9]+|fx:[A-Za-z0-9_-]+)\)/g
 
 /** Every recognized resource in a text, once each (first occurrence wins). */

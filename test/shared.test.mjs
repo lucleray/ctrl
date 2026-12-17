@@ -5,15 +5,39 @@ import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-shared-test-")
-let shortcuts, settings, asks
+let shortcuts, settings, asks, types
 
 before(async () => {
-  ;[shortcuts, settings, asks] = await load(
+  ;[shortcuts, settings, asks, types] = await load(
     tmp,
     "src/shared/shortcuts.ts",
     "src/shared/cli/settings.ts",
     "src/shared/asks.ts",
+    "src/shared/types.ts",
   )
+})
+
+describe("harness list", () => {
+  test("session ids find their harness by prefix; exactly one harness has none", () => {
+    const { HARNESSES, harnessOf } = types
+    assert.equal(HARNESSES.filter((h) => !h.prefix).length, 1)
+    assert.equal(new Set(HARNESSES.map((h) => h.prefix)).size, HARNESSES.length)
+    assert.equal(harnessOf("ses_abc"), "opencode")
+    assert.equal(harnessOf("fx:abc"), "fx")
+    for (const h of HARNESSES) assert.ok(h.name && h.install && h.site.url, h.id)
+  })
+
+  test("session mentions follow the harness that reads them", () => {
+    const { sessionMention } = types
+    assert.equal(sessionMention({ id: "fx:a", title: "Fix [x]" }, "opencode"), "@session[Fix x](fx:a)")
+    assert.equal(sessionMention({ id: "ses_a", title: "Fix" }, "fx"), "session[Fix](ses_a)")
+  })
+
+  test("opencode V1 upgrades with the V2 installer", () => {
+    const opencode = types.HARNESSES.find((h) => h.id === "opencode")
+    assert.equal(opencode.upgrade("1.4.0"), opencode.install)
+    assert.equal(opencode.upgrade("2.0.1"), "opencode upgrade")
+  })
 })
 
 describe("shortcuts", () => {

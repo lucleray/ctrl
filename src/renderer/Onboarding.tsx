@@ -1,12 +1,5 @@
 import { useEffect, useState } from "react"
-import {
-  FX_INSTALL,
-  OPENCODE_INSTALL,
-  OPENCODE_UPGRADE,
-  type FxCheck,
-  type Harness,
-  type OpencodeCheck,
-} from "../shared/types"
+import { HARNESSES, type Harness, type HarnessCheck } from "../shared/types"
 import { Icon } from "./icons"
 import { ToolScan } from "./ToolScan"
 import logo from "../../build/icon.png"
@@ -15,42 +8,35 @@ type Card = {
   id: Harness
   name: string
   blurb: string
-  url: string
+  site: { label: string; url: string }
   ok: boolean
   status: string
   /** Shell command that installs (or upgrades) it, when it isn't usable */
   command?: string
 }
 
-function cards(opencode: OpencodeCheck, fx: FxCheck): Card[] {
-  const outdated = opencode.state === "outdated"
-  // `opencode upgrade` on V1 only reaches the latest V1: V2 is a separate install.
-  const v1 = outdated && Number.parseInt(opencode.version, 10) < 2
-  return [
-    {
-      id: "fx",
-      name: "fx",
-      blurb: "Fast, native coding agent from Vercel Labs.",
-      url: "https://fx.sh",
-      ok: fx.state === "ok",
-      status: fx.state === "ok" ? `v${fx.version}` : "Not installed",
-      command: fx.state === "ok" ? undefined : FX_INSTALL,
-    },
-    {
-      id: "opencode",
-      name: "opencode",
-      blurb: "Open source agent with a background service, so turns keep going when ctrl quits.",
-      url: "https://opencode.ai/v2/docs/",
-      ok: opencode.state === "ok",
-      status:
-        opencode.state === "ok"
-          ? `v${opencode.version}`
-          : outdated
-            ? `v${opencode.version}, needs ${opencode.min}`
-            : "Not installed",
-      command: opencode.state === "ok" ? undefined : outdated && !v1 ? OPENCODE_UPGRADE : OPENCODE_INSTALL,
-    },
-  ]
+/** One card per harness, the featured ones first. */
+function cards(checks: Record<Harness, HarnessCheck>): Card[] {
+  return [...HARNESSES]
+    .sort((a, b) => Number(!!b.featured) - Number(!!a.featured))
+    .map((h) => {
+      const check = checks[h.id]
+      return {
+        id: h.id,
+        name: h.name,
+        blurb: h.blurb,
+        site: h.site,
+        ok: check.state === "ok",
+        status:
+          check.state === "ok"
+            ? `v${check.version}`
+            : check.state === "outdated"
+              ? `v${check.version}, needs ${check.min}`
+              : "Not installed",
+        command:
+          check.state === "ok" ? undefined : check.state === "outdated" && h.upgrade ? h.upgrade(check.version) : h.install,
+      }
+    })
 }
 
 /**
@@ -59,17 +45,15 @@ function cards(opencode: OpencodeCheck, fx: FxCheck): Card[] {
  * come back to the window, so installing in a terminal is enough.
  */
 export function Onboarding({
-  opencode,
-  fx,
+  checks,
   defaultHarness,
   onDone,
 }: {
-  opencode: OpencodeCheck
-  fx: FxCheck
+  checks: Record<Harness, HarnessCheck>
   defaultHarness: Harness
   onDone(harness: Harness): void
 }) {
-  const list = cards(opencode, fx)
+  const list = cards(checks)
   const installed = list.filter((c) => c.ok)
   const [picked, setPicked] = useState<Harness>(defaultHarness)
   const [busy, setBusy] = useState(false)
@@ -80,7 +64,7 @@ export function Onboarding({
 
   const recheck = () => {
     setBusy(true)
-    void window.ctrl.recheckOpencode().finally(() => setBusy(false))
+    void window.ctrl.recheckHarnesses().finally(() => setBusy(false))
   }
 
   useEffect(() => {
@@ -90,10 +74,10 @@ export function Onboarding({
 
   const intro =
     installed.length === 0
-      ? "The workflow app for your coding agents. Install fx, opencode or both to get started."
+      ? `The workflow app for your coding agents. Install ${list.map((c) => c.name).join(", ")} or ${list.length > 2 ? "several" : "both"} to get started.`
       : installed.length === 1
         ? `The workflow app for your coding agents. ${installed[0].name} is installed, so you're all set.`
-        : "The workflow app for your coding agents. Both agents are installed: pick the one new sessions start with."
+        : `The workflow app for your coding agents. ${installed.length > 2 ? "Several" : "Both"} agents are installed: pick the one new sessions start with.`
   const note =
     installed.length === 0
       ? "Run a command in a terminal. ctrl notices as soon as you come back."
@@ -132,7 +116,7 @@ export function Onboarding({
         <p className="onboarding-intro">{intro}</p>
         <div className="harness-cards">
           {list.map((c) => {
-            const selectable = installed.length === 2
+            const selectable = installed.length > 1
             const selected = c.ok && c.id === choice
             return (
               <div
@@ -149,14 +133,14 @@ export function Onboarding({
                   <span className={`harness-card-status ${c.ok ? "ok" : ""}`}>{c.status}</span>
                   <a
                     className="harness-card-link"
-                    href={c.url}
+                    href={c.site.url}
                     onClick={(e) => {
                       e.preventDefault()
                       e.stopPropagation()
-                      void window.ctrl.openExternal(c.url)
+                      void window.ctrl.openExternal(c.site.url)
                     }}
                   >
-                    {c.id === "fx" ? "fx.sh" : "opencode.ai"} ↗
+                    {c.site.label} ↗
                   </a>
                   {c.ok && <span className={`harness-card-mark ${selected ? "on" : ""}`}>{selected && <Icon name="check" />}</span>}
                 </div>

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
-import { DEFAULT_SOUND_CHOICES, type AgentOrigin, FONT_SIZE, type Settings, type Space, type SpacePatch, type UiState } from "../shared/types"
+import { DEFAULT_SOUND_CHOICES, type AgentOrigin, FONT_SIZE, type Harness, type ModelRef, type Settings, type Space, type SpacePatch, type UiState, withModel } from "../shared/types"
 import type { AskAddress } from "./ask"
 import { keepAsked, type AskedForm, type AskedForms } from "./questions"
 import type { Unstarted } from "./unstarted"
@@ -25,8 +25,7 @@ const DEFAULT_SETTINGS: Settings = {
   defaultHarness: "opencode",
   defaultDirectory: null,
   defaultSpace: null,
-  defaultModel: null,
-  defaultFxModel: null,
+  defaultModels: {},
   defaultModelEnabled: false,
   favoriteModels: [],
   ctrlInstructions: true,
@@ -106,7 +105,7 @@ export class Store {
       settings: {
         ...DEFAULT_SETTINGS,
         // State from before the toggle: a saved default model meant "on".
-        defaultModelEnabled: !!loaded.settings?.defaultModel,
+        defaultModelEnabled: !!(loaded.settings as { defaultModel?: unknown } | undefined)?.defaultModel,
         ...loaded.settings,
         soundChoices: { ...DEFAULT_SOUND_CHOICES, ...loaded.settings?.soundChoices },
         // State from before modes: a disabled adapter still showed its links.
@@ -119,6 +118,27 @@ export class Store {
       },
     }
     delete (this.data.settings as { disabledAdapters?: unknown }).disabledAdapters
+    // A key per harness before models became one map per harness.
+    const old = this.data.settings as { defaultModel?: ModelRef | null; defaultFxModel?: ModelRef | null }
+    if ("defaultModel" in old || "defaultFxModel" in old) {
+      this.data.settings.defaultModels = {
+        ...(old.defaultModel ? { opencode: old.defaultModel } : {}),
+        ...(old.defaultFxModel ? { fx: old.defaultFxModel } : {}),
+        ...this.data.settings.defaultModels,
+      }
+      delete old.defaultModel
+      delete old.defaultFxModel
+    }
+    for (const space of this.data.spaces as (Space & { model?: ModelRef; fxModel?: ModelRef })[]) {
+      if (!space.model && !space.fxModel) continue
+      space.models = {
+        ...(space.model ? { opencode: space.model } : {}),
+        ...(space.fxModel ? { fx: space.fxModel } : {}),
+        ...space.models,
+      }
+      delete space.model
+      delete space.fxModel
+    }
     // CLI checks live in tools.json now (src/main/tools/config.ts).
     delete (this.data.settings as { cliTools?: unknown }).cliTools
     // The opencode-only theme picker is gone.
@@ -381,6 +401,14 @@ export class Store {
     if (!space) return
     for (const [key, value] of Object.entries(patch) as [keyof SpacePatch, SpacePatch[keyof SpacePatch]][]) {
       if (value === undefined) continue
+      if (key === "models") {
+        let models = space.models
+        for (const [harness, model] of Object.entries(value as NonNullable<SpacePatch["models"]>) as [Harness, ModelRef | null][])
+          models = withModel(models, harness, model)
+        if (models && Object.keys(models).length) space.models = models
+        else delete space.models
+        continue
+      }
       if (value === null || (typeof value === "string" && !value.trim())) {
         if (key !== "name") delete space[key]
       } else Object.assign(space, { [key]: key === "name" ? String(value).trim() : value })

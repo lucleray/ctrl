@@ -1,7 +1,6 @@
 import { resourceType } from "../shared/adapters"
-import type { AppState, Harness, ResourceItem, SessionItem } from "../shared/types"
+import { sessionMention, type AppState, type Harness, type ResourceItem, type SessionItem } from "../shared/types"
 import { shortPath } from "./format"
-import { sessionMention } from "./ReferenceDrop"
 
 /** What the composer's `@` menu picks from: the app's sessions and spaces, and the session the composer is in. */
 export type MentionSource = {

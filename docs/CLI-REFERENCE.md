@@ -483,7 +483,7 @@ ctrl space get <space> [--sessions]
 Creates a space (at the top unless --index) *(changes state)*
 
 ```text
-ctrl space create <name> [--index <n>] [--directory <directory>] [--harness opencode|fx|default] [--model <model>] [--fx-model <fx-model>] [--model-enabled] [--instructions <instructions>] [--ctrl-instructions on|off|default]
+ctrl space create <name> [--index <n>] [--directory <directory>] [--harness opencode|fx|default] [--model <model>...] [--model-enabled] [--instructions <instructions>] [--ctrl-instructions on|off|default]
 ```
 
 | Argument | Meaning |
@@ -492,8 +492,7 @@ ctrl space create <name> [--index <n>] [--directory <directory>] [--harness open
 | `--index <n>` | Position, 0 = top |
 | `--directory <directory>` | Folder new sessions start in; "" clears it (back to the defaultDirectory setting, else ~) |
 | `--harness opencode\|fx\|default` | Harness for new sessions; `default` follows the app setting |
-| `--model <model>` | opencode model for new sessions, `<provider>/<model>[#<variant>]`; "" clears it |
-| `--fx-model <fx-model>` | fx model for new sessions, `<model>[#<effort>]`; "" clears it |
+| `--model <model>` | Model for new sessions, per harness: `<harness>=<ref>` (`opencode=<provider>/<model>[#<variant>]`, `fx=<model>[#<effort>]`), or a bare `<ref>` for the harness the space uses; an empty ref clears it · repeatable |
 | `--model-enabled / --no-model-enabled` | Whether the space's model applies (off: the app default applies) |
 | `--instructions <instructions>` | Instructions attached to new opencode sessions; "" clears them. `-` reads stdin |
 | `--ctrl-instructions on\|off\|default` | ctrl instruction on this space's opencode sessions; `default` follows the app setting (ctrlInstructions) |
@@ -520,7 +519,7 @@ ctrl space rename <space> <name>
 Space settings for new sessions started in it *(changes state)*
 
 ```text
-ctrl space set <space> [--directory <directory>] [--harness opencode|fx|default] [--model <model>] [--fx-model <fx-model>] [--model-enabled] [--instructions <instructions>] [--ctrl-instructions on|off|default]
+ctrl space set <space> [--directory <directory>] [--harness opencode|fx|default] [--model <model>...] [--model-enabled] [--instructions <instructions>] [--ctrl-instructions on|off|default]
 ```
 
 | Argument | Meaning |
@@ -528,8 +527,7 @@ ctrl space set <space> [--directory <directory>] [--harness opencode|fx|default]
 | `<space>` | Space: id, `name:<name>`, `self` (the space of the session you run in) or `current` (the space of the session on screen) · required |
 | `--directory <directory>` | Folder new sessions start in; "" clears it (back to the defaultDirectory setting, else ~) |
 | `--harness opencode\|fx\|default` | Harness for new sessions; `default` follows the app setting |
-| `--model <model>` | opencode model for new sessions, `<provider>/<model>[#<variant>]`; "" clears it |
-| `--fx-model <fx-model>` | fx model for new sessions, `<model>[#<effort>]`; "" clears it |
+| `--model <model>` | Model for new sessions, per harness: `<harness>=<ref>` (`opencode=<provider>/<model>[#<variant>]`, `fx=<model>[#<effort>]`), or a bare `<ref>` for the harness the space uses; an empty ref clears it · repeatable |
 | `--model-enabled / --no-model-enabled` | Whether the space's model applies (off: the app default applies) |
 | `--instructions <instructions>` | Instructions attached to new opencode sessions; "" clears them. `-` reads stdin |
 | `--ctrl-instructions on\|off\|default` | ctrl instruction on this space's opencode sessions; `default` follows the app setting (ctrlInstructions) |
@@ -539,7 +537,7 @@ ctrl space set <space> [--directory <directory>] [--harness opencode|fx|default]
 - **Harness:** Instructions apply to opencode sessions only.
 
 ```bash
-ctrl space set name:front --directory ~/code/acme-app --harness fx --fx-model "anthropic/claude-x#high"
+ctrl space set name:front --directory ~/code/acme-app --harness fx --model "fx=anthropic/claude-x#high"
 ```
 
 ### space move
@@ -658,7 +656,7 @@ ctrl settings set <key> <value>
 
 ```bash
 ctrl settings set appearance dark
-ctrl settings set defaultModel "openrouter/anthropic/claude-x#high"
+ctrl settings set defaultModels.opencode "openrouter/anthropic/claude-x#high"
 ```
 
 ### settings reset
@@ -1549,8 +1547,7 @@ ctrl events [--type <type>...] [--session <session>...]
   collapsed: boolean
   directory: string | null   // folder new sessions start in; null = defaultDirectory setting, else ~
   harness: "opencode" | "fx" | null   // null = app default
-  model: string | null       // opencode model ref, "<provider>/<model>[#<variant>]"
-  fxModel: string | null     // fx model ref, "<model>[#<effort>]"
+  models: {opencode: string | null, fx: string | null}   // model ref per harness: opencode "<provider>/<model>[#<variant>]", fx "<model>[#<effort>]"
   modelEnabled: boolean
   instructions: string | null
   ctrlInstructions: boolean | null   // ctrl instruction on its opencode sessions; null = app setting
@@ -1599,8 +1596,7 @@ ctrl events [--type <type>...] [--session <session>...]
 | `defaultDirectory` | folder path \| null | Folder new sessions start in when their space doesn't set one; null = ~ |
 | `defaultSpace` | space id \| name:<name> \| null | Space new chats land in (⌘N, New chat, `session new` with no --space and no parent); null = no space |
 | `defaultModelEnabled` | boolean | Off: ctrl passes no model and the harness picks its own |
-| `defaultModel` | "<provider>/<model>[#<variant>]" \| {providerID,id,variant?} \| null | opencode model for new sessions, used when defaultModelEnabled |
-| `defaultFxModel` | "<model>[#<effort>]" \| {providerID:"fx",id,variant?} \| null | fx model for new sessions, used when defaultModelEnabled |
+| `defaultModels.<harness>` | "<provider>/<model>[#<variant>]" (opencode) \| "<model>[#<effort>]" (fx) \| {providerID,id,variant?} \| null | Model for new sessions of that harness (opencode, fx), used when defaultModelEnabled; spaces can override |
 | `favoriteModels` | "<model>[#<variant>],…" \| {id,variant?}[] \| null (model ids without a provider, e.g. anthropic/claude-opus-5.5#high) | Starred model + variant pairs, first in the model menu (number keys 1–9 there), whichever key or provider serves them |
 | `ctrlInstructions` | boolean | Invisible instruction on opencode sessions: tells the agent it runs in ctrl, how to look around with the ctrl CLI and how to take a git worktree; spaces can override |
 | `sounds` | boolean | Sounds when a session needs you, fails or finishes |
