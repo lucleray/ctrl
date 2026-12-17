@@ -220,6 +220,34 @@ describe("AskServer", () => {
     }
   })
 
+  test("a harness that takes a stream gets progress while it waits, then the answer", async () => {
+    const { q } = questions()
+    const s = new A.AskServer({ questions: q, session: async (_r, meta) => meta["ai.opencode/sessionID"] ?? null }, 5)
+    await s.start()
+    try {
+      const body = call(4, "ses_a")
+      body.params._meta.progressToken = 4
+      const res = await fetch(s.url("opencode"), {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify(body),
+      })
+      assert.match(res.headers.get("content-type"), /text\/event-stream/)
+      const reader = res.body.getReader()
+      let text = ""
+      while (!text.includes("notifications/progress")) text += new TextDecoder().decode((await reader.read()).value)
+      q.answer(q.pending("ses_a")[0].id, { q0: "Red" })
+      for (let r = await reader.read(); !r.done; r = await reader.read()) text += new TextDecoder().decode(r.value)
+      const events = text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)))
+      assert.equal(events[0].params.progressToken, 4)
+      const last = events.at(-1)
+      assert.equal(last.id, 4)
+      assert.match(last.result.content[0].text, /Red/)
+    } finally {
+      s.stop()
+    }
+  })
+
   test("listens where it did last time when it can", async () => {
     const { s, address } = await server()
     s.stop()

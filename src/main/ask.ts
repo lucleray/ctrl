@@ -19,7 +19,8 @@ type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; par
  * ctrl's question tool (`ask_user`, src/main/questions.ts) as a small MCP server (Streamable HTTP, JSON replies),
  * which every harness connects to: opencode through its config (`withAskServer`), fx per session over ACP
  * (`session/new` and `session/load`'s `mcpServers`). A call shows the form in the session and answers once you
- * do: the HTTP request stays open until then (opencode allows 12 hours per tool call).
+ * do: the HTTP request stays open until then, as a server-sent stream with progress every 30s when the harness
+ * takes one (fx stops waiting for a silent server after 5 minutes; opencode allows 12 hours per tool call).
  *
  * Only listens on 127.0.0.1, and only answers paths under a secret. The path after it says who asks: `opencode`
  * (the session comes in the call's `_meta`) or `fx/<token>` (one token per fx process, src/main/fx-chat.ts).
@@ -36,6 +37,8 @@ export class AskServer {
       /** The session a call is for: `route` is the path after the secret, `meta` the call's `_meta`. */
       session(route: string, meta: Record<string, unknown>): Promise<string | null>
     },
+    /** How often a waiting call sends progress */
+    private heartbeatMs = 30_000,
   ) {}
 
   /** Listens on `saved` when it's free, else anywhere; resolves with where. */
@@ -101,8 +104,27 @@ export class AskServer {
         return reply({})
       case "tools/list":
         return reply({ tools: [ASK_TOOL] })
-      case "tools/call":
-        return reply(await this.call(route, msg, res))
+      case "tools/call": {
+        // A server-sent stream when the harness takes one: progress every so often keeps it waiting (fx gives
+        // up on a silent server after 5 minutes).
+        const token = msg.params?._meta?.progressToken
+        if (!String(req.headers.accept ?? "").includes("text/event-stream") || token === undefined)
+          return reply(await this.call(route, msg, res))
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
+        const event = (value: unknown) => res.write(`event: message\ndata: ${JSON.stringify(value)}\n\n`)
+        let progress = 0
+        const timer = setInterval(
+          () => event({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ++progress, message: "Waiting for the user" } }),
+          this.heartbeatMs,
+        )
+        try {
+          const result = await this.call(route, msg, res)
+          if (!res.destroyed) res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result })}\n\n`)
+        } finally {
+          clearInterval(timer)
+        }
+        return
+      }
       default:
         return fail(-32601, `Method not found: ${msg.method}`)
     }

@@ -260,7 +260,7 @@ phone ──http──► 100.x.y.z:7337 (src/main/remote.ts) ──► list: sn
   list, opencode's `question` tool denied), and names the calling session in `_meta["ai.opencode/sessionID"]`
   (a subagent's goes to its root); fx gets it in `session/new` / `session/load`'s `mcpServers`, at a URL with a
   token per `fx acp` process. A call holds its HTTP request open until the form is answered or dismissed
-  (`Questions`), so a chat closing changes nothing; ctrl quitting fails the call. `chat.ts` adds the waiting
+  (`Questions`), as a server-sent stream with progress every 30s (fx gives up on a silent server after 5 minutes), so a chat closing changes nothing; ctrl quitting fails the call. `chat.ts` adds the waiting
   questions to the harness's pending list, routes their answers, and replaces each tool call with its card
   (`Questions.place`). Markdown renders
   on the phone with markdown-it, raw HTML off and unsafe link schemes refused.
