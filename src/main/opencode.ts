@@ -19,7 +19,7 @@ import type {
   SessionItem,
 } from "../shared/types"
 import { OPENCODE_INSTALL } from "../shared/types"
-import { memoryAskedForms, type AskedForms } from "./questions"
+import { ASK_SERVER, memoryAskedForms, type AskedForms } from "./questions"
 import type { GatewayModelInfo } from "./gateway/prices"
 import type { ChatPending, FormAnswer, FormField } from "./remote"
 
@@ -385,7 +385,8 @@ export class OpenCodeService implements HarnessSource {
   private async refreshMcp() {
     try {
       const res = await this.client!.mcp.list({ location: { directory: MCP_DIR } })
-      this.mcp = res.data.map((s) => ({
+      // ctrl's own server (src/main/ask.ts) isn't one of yours to watch.
+      this.mcp = res.data.filter((s) => s.name !== ASK_SERVER).map((s) => ({
         name: s.name,
         status: s.status.status,
         error: "error" in s.status ? s.status.error : undefined,
@@ -404,6 +405,7 @@ export class OpenCodeService implements HarnessSource {
     for (const entry of entries) {
       if (entry.type !== "document") continue
       for (const [name, s] of Object.entries(entry.info.mcp?.servers ?? {})) {
+        if (name === ASK_SERVER) continue
         if (s.disabled) servers.set(name, null)
         else if (s.type === "remote") servers.set(name, { name, type: "remote", url: s.url, ...(s.headers ? { headers: s.headers } : {}) })
         else servers.set(name, { name, type: "local", command: s.command, ...(s.environment ? { env: s.environment } : {}) })
@@ -876,11 +878,11 @@ export class OpenCodeService implements HarnessSource {
     )
   }
 
-  /** Makes the service load its config files again (after ctrl edits opencode.json), then gives it a moment. */
-  async reloadConfig() {
+  /** Makes the service load its config files again (after ctrl edits opencode.json), then gives it a moment (`settle`). */
+  async reloadConfig(settle = true) {
     const client = this.client
     if (client) await client.location.reload().catch((err) => console.error("[ctrl] opencode config reload", message(err)))
-    await new Promise((r) => setTimeout(r, 1500))
+    if (settle) await new Promise((r) => setTimeout(r, 1500))
   }
 
   /**

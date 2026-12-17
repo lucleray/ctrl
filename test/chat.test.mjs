@@ -420,7 +420,7 @@ describe("createChat", () => {
     for (const id of ["tx:1", "unknown"]) {
       assert.equal(chat.can(id), false)
       assert.deepEqual(chat.pending(id), [])
-      assert.throws(() => chat.page(id), /can't open as a chat/)
+      await assert.rejects(chat.page(id), /can't open as a chat/)
       await assert.rejects(chat.send(id, "hi", []), /can't open as a chat/)
       await assert.rejects(chat.inbox(id), /can't open as a chat/)
       await assert.rejects(chat.stats(id), /can't open as a chat/)

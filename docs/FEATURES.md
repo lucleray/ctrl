@@ -211,6 +211,13 @@ where it lives.
   (`src/main/remote-chat.ts`)
 - An archived session's chat shows "This session is archived" with an Unarchive button in place of the
   composer, like the desktop's banner
+- Agents ask their questions with ctrl's own `ask_user` tool, the same in every harness: ctrl runs a small MCP
+  server on 127.0.0.1 (`src/main/ask.ts`, its port and secret kept across launches) that opencode gets through
+  its global config (written at launch, taken out at quit, along with a rule that turns opencode's own
+  `question` tool off) and fx gets per session over ACP. The call waits until you answer or dismiss the form,
+  on the desktop or the phone, closing and reopening the chat included; stopping the turn withdraws it. A
+  session with a question waiting shows "needs input" (with its sound). ctrl's server doesn't show in
+  Settings → Tools (`src/main/questions.ts`)
 - Questions the agent asks are answered in the chat, one at a time like opencode's TUI, in a card with the form's
   title and step dots (answered ones filled, tap one to go back to it): tap an option (radio dot; it slides on
   to the next question), tick several for multi-select (checkboxes), or type your own answer in a box that
@@ -220,10 +227,11 @@ where it lives.
   survives live updates (`src/shared/form.ts`)
 - Once answered (or dismissed), the question stays in the conversation where it was asked, as a frozen card:
   each question with its answer, "Answered" or "Dismissed", on the phone and the desktop. The same card
-  whichever way it was asked: the agent's `question` tool (read back from its tool call), or a form posted on
-  its own (`orch ask`, `POST /api/session/<id>/form`), which opencode forgets once settled, so ctrl keeps it
-  (the newest 50 per session, in state.json) and puts it back at the time it was asked. Both go through
-  `frozenQuestion` in `src/main/questions.ts`
+  whichever way it was asked: ctrl's `ask_user` tool (kept by ctrl, the newest 50 per session in state.json,
+  and drawn in place of its tool call, matched by its arguments), opencode's `question` tool in older sessions
+  (read back from its tool call), or a form posted on its own (`orch ask`, `POST /api/session/<id>/form`),
+  which opencode forgets once settled, so ctrl keeps it too and puts it back at the time it was asked. All go
+  through `frozenQuestion` in `src/main/questions.ts`
 - While a permission or question waits, the composer is locked ("Answer the question above"): the agent is
   blocked on it, so a message would only wait behind it
 
@@ -239,7 +247,7 @@ where it lives.
   live fx processes, on archive, Quit fx process or quitting; the open ones are restored at launch. Space
   instructions and the ctrl instruction go in as the session's system prompt. A message sent mid-turn steers the turn (shown in the inbox until fx takes it);
   one with an image waits for the turn. Permissions are answered in the chat (Allow / Always / Deny); questions
-  come as plain text (fx has no forms over ACP yet). A session fx holds elsewhere (a terminal) can't open
+  come as forms, through ctrl's `ask_user` tool. A session fx holds elsewhere (a terminal) can't open
   until that fx quits. fx's startup notices are kept out of the reply (`src/main/fx-chat.ts`, `src/main/acp/`)
 - Drafts: what you type in a session's composer stays with that session, like Slack: switching sessions never
   carries it over, and it's kept in `state.json` across restarts (attached images only while ctrl runs). The

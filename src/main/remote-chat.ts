@@ -1,6 +1,6 @@
 import type { OpenCode } from "@opencode/client"
 import type { MediaInfo } from "../shared/media"
-import { askedItems, frozenQuestion, toolQuestion, type AskedForm } from "./questions"
+import { ASK_SERVER, ASK_TOOL, askedItems, frozenQuestion, toolQuestion, type AskedForm } from "./questions"
 
 type Client = ReturnType<typeof OpenCode.make>
 
@@ -46,6 +46,8 @@ export type ChatPart =
       /** Desktop only (`detail`): the full shell command, else the summary's input in full when it was cut */
       command?: string
       detail?: string
+      /** ctrl's `ask_user` tool: its arguments. chat.ts puts the question in its place before any view sees it (Questions.place) */
+      ask?: unknown
     }
   /** A question the agent asked, once answered or dismissed: drawn frozen, like the form's review (src/main/questions.ts) */
   | { type: "question"; status: "answered" | "dismissed"; title: string; rows: { question: string; answer: string | null }[] }
@@ -57,6 +59,8 @@ export type ChatQueued = { id: string; text: string; images: number }
 
 /** Messages per page: the newest on open, then older ones on "Load earlier". */
 const PAGE = 40
+/** ctrl's question tool as opencode names it (`<server>_<tool>`) */
+const ASK_TOOL_OPENCODE = `${ASK_SERVER}_${ASK_TOOL.name}`
 const SUMMARY_MAX = 140
 /** Inputs that say what a tool call is about, most telling first (bash's description before its command). */
 const SUMMARY_KEYS = ["description", "command", "filePath", "path", "pattern", "url", "query", "prompt", "id", "name", "message", "open", "run", "search"]
@@ -137,7 +141,8 @@ function toItem(m: Message, detail: boolean): ChatItem | null {
       const input = inputOf(c.state?.input)
       const { summary, full } = summarize(input)
       const part: ChatPart = { type: "tool", name: c.name, summary, status }
-      if (detail) {
+      if (c.name === ASK_TOOL_OPENCODE) part.ask = input
+      else if (detail) {
         if (typeof input.command === "string" && input.command.trim()) part.command = input.command.trim()
         else if (full && full !== summary) part.detail = full
       }

@@ -107,7 +107,7 @@ function fakeFx({ history = [], turn, busy = false, sessionId = "abc123", config
 
 const text = (sessionUpdate, t, extra = {}) => ({ sessionUpdate, content: { type: "text", text: t }, ...extra })
 
-function chatWith(fx, { readOnly = new Set(), directory = tmp, now, current = () => null, model } = {}) {
+function chatWith(fx, { readOnly = new Set(), directory = tmp, now, current = () => null, askUrl, model } = {}) {
   const events = { opened: [], status: [], exited: [], changes: [] }
   let clock = 1000
   const c = new FxChat(
@@ -123,6 +123,7 @@ function chatWith(fx, { readOnly = new Set(), directory = tmp, now, current = ()
       spawn: fx.spawn,
       model,
       now: now ?? (() => clock++),
+      ...(askUrl ? { askUrl } : {}),
     },
     "0.37.0",
   )
@@ -131,6 +132,18 @@ function chatWith(fx, { readOnly = new Set(), directory = tmp, now, current = ()
 }
 
 describe("FxChat processes", () => {
+  test("each session gets ctrl's question server over ACP, at a URL that says which session asks", async () => {
+    const fx = fakeFx()
+    const { chat } = chatWith(fx, { askUrl: (route) => `http://127.0.0.1:1/s/${route}` })
+    assert.equal(chat.sessionFor("nope"), undefined)
+    await chat.page("fx:abc123")
+    const [server] = fx.procs[0].received[1].params.mcpServers
+    assert.equal(server.type, "http")
+    assert.equal(server.name, "ctrl")
+    const token = server.url.match(/\/s\/fx\/(.+)$/)[1]
+    assert.equal(chat.sessionFor(token), "fx:abc123")
+  })
+
   test("opening a session starts `fx acp`, initializes as ctrl, loads the session and replays it", async () => {
     const fx = fakeFx({ history: [text("user_message_chunk", "hi", { messageId: "m1" }), text("agent_message_chunk", "hello", { messageId: "m2" })] })
     const { chat, events } = chatWith(fx)
