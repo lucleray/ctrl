@@ -17,14 +17,14 @@ const more = {
   ],
   Context: [
     'Drop files into a prompt', 'Drag links into chat', 'Archive old links', 'Slack threads',
-    'Linear issues', 'Notion pages', 'Session mentions', 'Wrapped terminal links',
+    'Linear issues', 'Notion pages', 'Session mentions', 'Images in replies',
   ],
   Tools: [
     'MCP health checks', 'CLI login alerts', 'Searchable settings', 'Installed skills list',
     'Custom sounds', 'Light and dark modes', 'Adjustable text size', 'Automatic updates',
   ],
   Agents: [
-    'Terminal and chat views', 'Model favorites', 'API keys per session', 'Background shells',
+    'One chat for every agent', 'Model favorites', 'API keys per session', 'Background shells',
     'Parallel agent tasks', 'Automatic pool sizing', 'Worktree cleanup',
   ],
   Experimental: [

@@ -39,8 +39,6 @@ const api: CtrlApi = {
   newSessionHere: () => ipcRenderer.invoke("session:new-here"),
   openExternal: (url) => ipcRenderer.invoke("open-external", url),
   pathForFile: (file) => webUtils.getPathForFile(file),
-  resolveLink: (url, next) => ipcRenderer.invoke("links:resolve", url, next), // wrapped-links
-  prefetchLinks: () => ipcRenderer.invoke("links:prefetch"), // wrapped-links
   archiveCurrent: () => ipcRenderer.invoke("session:archive-current"),
   createSpace: (name) => ipcRenderer.invoke("space:create", name),
   renameSpace: (id, name) => ipcRenderer.invoke("space:rename", id, name),
@@ -89,11 +87,6 @@ const api: CtrlApi = {
   sessionReferenced: () => ipcRenderer.invoke("skill:referenced"),
   checkForUpdates: () => ipcRenderer.invoke("update:check"),
   installUpdate: () => ipcRenderer.invoke("update:install"),
-  ptyAttach: (termID) => ipcRenderer.invoke("pty:attach", termID),
-  ptyWrite: (termID, data) => ipcRenderer.send("pty:write", termID, data),
-  ptyResize: (cols, rows) => ipcRenderer.send("pty:resize", cols, rows),
-  onPtyData: on("pty:data"),
-  onPtyReset: on("pty:reset"),
   chatOpen: (sessionID) => ipcRenderer.invoke("chat:open", sessionID),
   chatClose: () => ipcRenderer.invoke("chat:close"),
   chatMore: (sessionID, cursor) => ipcRenderer.invoke("chat:more", sessionID, cursor),

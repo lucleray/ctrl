@@ -2,12 +2,12 @@ import { useEffect, useRef } from "react"
 
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "isComposing" | "defaultPrevented">
 
-/** Something that takes keys itself: a field, the terminal, an open picker or menu. */
+/** Something that takes keys itself: a field, an open picker or menu. */
 function takesKeys(el: Element | null): boolean {
   if (!el || el === document.body || el === document.documentElement) return false
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true
   if ((el as HTMLElement).isContentEditable) return true
-  return !!el.closest(".xterm, [role='menu'], [role='listbox'], [role='dialog']")
+  return !!el.closest("[role='menu'], [role='listbox'], [role='dialog']")
 }
 
 /** A key that should land in the composer: a printable character, or ⌘V, typed with nothing else taking keys. */

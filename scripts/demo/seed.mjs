@@ -484,7 +484,9 @@ function seedFx() {
     // fx has no read state: ctrl keeps it. Failed turns only show for open fx sessions, so those stay unread.
     if (s.status === "idle") viewed[ids[s.key]] = end
   }
-  writeState(ids, { viewed, viewedSince: now - 10_000 * min, settings: { ...settings, defaultHarness: "fx" } })
+  // Created by ctrl as chats: sessions it didn't create were made in a terminal and open read-only.
+  const fxChat = Object.fromEntries(Object.values(ids).map((id) => [id, true]))
+  writeState(ids, { viewed, viewedSince: now - 10_000 * min, fxChat, settings: { ...settings, defaultHarness: "fx" } })
 }
 
 // A real session in each folder gives a valid projectID for the imports, then goes away.

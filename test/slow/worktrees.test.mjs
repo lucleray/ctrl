@@ -423,7 +423,6 @@ describe("worktree handlers", () => {
       store: { data },
       sessions: () => list,
       currentSessionID: () => null,
-      termSession: () => undefined,
       isLive: () => false,
       worktrees: service,
       // ses_sub is a subagent of ses_a: ctrl doesn't list it.

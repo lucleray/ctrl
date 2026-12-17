@@ -113,7 +113,6 @@ function setup() {
     store: { data },
     sessions: () => sessions,
     currentSessionID: () => null,
-    termSession: () => undefined,
     isLive: () => false,
     worktrees: pool,
     // ses_sub is a subagent of ses_a: ctrl doesn't list it.

@@ -186,8 +186,7 @@ ctrl session new [--space <space>] [--parent <parent>] [--harness opencode|fx] [
 
 **Returns:** `Session`
 
-- **Harness:** fx: fx only reports a new session's id once its process is up; `new` waits for it (within its 12s budget). If it doesn't come, `data` is {pending:true, terminal} and the session shows up in `session list` later.
-- **Harness:** fx: --prompt is typed into the fx prompt and submitted; the reply has `status: running` once the turn started. To know it's over, `ctrl session wait <id> --for done`. fx writes a turn to its log only when it ends, so until then `session read` shows it as `Turn N · running`.
+- **Harness:** fx: needs fx 0.0.17 or newer. --prompt is sent through its `fx acp` process; the reply has `status: running` once the turn started. To know it's over, `ctrl session wait <id> --for done`.
 
 ```bash
 ctrl session new --space name:reviews --title "Review #42" --prompt "Review PR #42"
@@ -212,7 +211,7 @@ ctrl session focus <session> [--raise]
 
 **Returns:** `Session`
 
-- **Harness:** fx: starts `fx --resume` if the session has no process yet (about 1s).
+- **Harness:** fx: starts its `fx acp` process if it has none yet (about 1s). Sessions made in a terminal open read-only.
 
 ### session rename
 
@@ -342,7 +341,7 @@ ctrl session send <session> --text <text> [--submit] [--focus]
 **Returns:** `{id, submitted:boolean}`
 
 - **Harness:** opencode: sent through the opencode service, works in the background. --no-submit puts it in the chat composer on screen, so the session must be there (pass --focus).
-- **Harness:** fx: typed into the session's fx process (started in the background if needed). Fails with CONFLICT when fx has it open in another terminal. Taken: the session turns `running` within a second or two (`ctrl session wait <id> --for running`).
+- **Harness:** fx: sent through the session's `fx acp` process (started in the background if needed); --no-submit puts it in the chat composer on screen, like opencode. Fails with CONFLICT when fx has it open in another terminal, or for a session made in a terminal (read-only).
 
 ### session wait
 
@@ -365,7 +364,7 @@ ctrl session wait <session> [--for done|idle|needs-input|running|failed] [--time
 **Returns:** `Session`
 
 - **Harness:** fx: `running` while a turn is in progress, `done` once it ends.
-- **Harness:** fx: `needs-input` and `failed` only show for sessions open in ctrl (from fx's OSC 7501 status reports). A session open in another terminal that waits on a permission prompt stays `running`, so pass a --timeout.
+- **Harness:** fx: `needs-input` and `failed` only show for sessions ctrl runs (from their `fx acp` process). A session open in another terminal that waits on a permission prompt stays `running`, so pass a --timeout.
 
 ```bash
 ctrl session wait ses_x --for done --timeout 1800000
@@ -408,9 +407,8 @@ ctrl session reference <source> [--into <into>] [--text <text>] [--submit] [--fo
 
 **Returns:** `{into, ref, submitted}`
 
-- **Harness:** opencode target without --submit: put in the chat composer on screen, so the target must be there (pass --focus).
-- **Harness:** opencode target with --submit: sent through the service, works in the background.
-- **Harness:** fx target: typed into its fx process, in the background if needed.
+- **Harness:** Without --submit: put in the chat composer on screen, so the target must be there (pass --focus).
+- **Harness:** With --submit: sent through the harness, works in the background.
 
 ```bash
 ctrl session reference ses_abc --into self --text "continue this" --submit
@@ -453,7 +451,7 @@ ctrl session stop <session>
 
 **Returns:** `{id, stopped:boolean}`
 
-- **Harness:** fx: sends Escape to its fx process; only for sessions open in ctrl.
+- **Harness:** fx: only for sessions ctrl runs (`live: true`).
 
 ### space list
 
@@ -679,13 +677,13 @@ ctrl settings reset <key>
 
 ### ui get
 
-What's on screen: current session, pane, panels, window
+What's on screen: current session, panels, window
 
 ```text
 ctrl ui get
 ```
 
-**Returns:** `{currentSessionID, activeTerminal, sidebarWidth, resources:{open,collapsed,docked,scope,width}, recentsCollapsed, archivedCollapsed, window:{visible,focused}}`
+**Returns:** `{currentSessionID, sidebarWidth, resources:{open,collapsed,docked,scope,width}, recentsCollapsed, archivedCollapsed, window:{visible,focused}}`
 
 ### ui home
 

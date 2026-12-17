@@ -8,6 +8,7 @@ import { describeType, formatModel, parseModel, SETTING_KEYS, type SettingType }
 import { COMMANDS as APP_COMMANDS } from "../shared/shortcuts"
 import {
   FONT_SIZE,
+  FX_PREFIX,
   STATUS_RANK,
   SYSTEM_SOUNDS,
   type AdapterInfo,
@@ -53,13 +54,10 @@ export type CliHost = {
   socket: string
   sessions(): SessionItem[]
   currentSessionID(): string | null
-  /** Session an fx pty has right now */
-  termSession(termID: string): string | null | undefined
   /** fx: ctrl runs a process for it */
   isLive(sessionID: string): boolean
-  activeTermID(): string | null
   checks(): { opencode: OpencodeCheck; fx: FxCheck; update: UpdateStatus; cli: CliStatus; problem?: string }
-  /** Creates a session. Returns its id, or for fx the terminal still waiting for one. */
+  /** Creates a session. Returns its id. */
   newSession(opts: {
     spaceID: string | null
     harness?: Harness
@@ -67,9 +65,7 @@ export type CliHost = {
     model?: ModelRef
     focus: boolean
     parentID?: string | null
-    /** fx: started with this first prompt (`prompted` in the reply); others ignore it */
-    prompt?: string
-  }): Promise<{ id: string } | { pending: true; terminal: string; prompted?: boolean }>
+  }): Promise<{ id: string }>
   openSession(sessionID: string): void
   renameSession(sessionID: string, title: string): Promise<void>
   /** fx: a rename waits to be written into the session's own files (fx ≤ 0.0.16); false when ctrl keeps it */
@@ -83,11 +79,9 @@ export type CliHost = {
   deleteSpace(spaceID: string): void
   createSpace(name: string): string
   changed(): void
-  /** opencode: through the service. fx: typed into its pty. */
+  /** opencode: through the service. fx: through its chat. */
   prompt(sessionID: string, text: string): Promise<void>
-  /** fx: types text into a terminal whose session id isn't known yet, and submits it */
-  promptTerminal(termID: string, text: string): Promise<void>
-  /** Types text into a session's prompt without sending it. opencode: only the session on screen. */
+  /** Types text into the chat composer of the session on screen, without sending it. */
   type(sessionID: string, text: string): Promise<void>
   stop(sessionID: string): Promise<boolean>
   setSettings(patch: Partial<Settings>): void
@@ -243,8 +237,8 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
   }
 
   const selfID = (caller: CallerContext) => {
-    const fromTerm = caller.termID ? host.termSession(caller.termID) : undefined
-    const id = fromTerm ?? caller.sessionID ?? caller.opencodeSessionID
+    const fromFx = caller.fxSessionID ? `${FX_PREFIX}${caller.fxSessionID}` : undefined
+    const id = caller.sessionID ?? fromFx ?? caller.opencodeSessionID
     if (!id) {
       throw new CliError("NO_SELF", "`self` only works inside a session ctrl runs", {
         hint: "Pass a session id instead (ctrl session list)",
@@ -629,16 +623,11 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     return DEFAULTS[key] ?? null
   }
 
-  // ---------- typing into terminals ----------
+  // ---------- typing into the composer ----------
 
-  /** opencode: text that isn't sent goes into the chat composer on screen, so the session must be there. */
+  /** Text that isn't sent goes into the chat composer on screen, so the session must be there. */
   const typeable = async (s: SessionItem, focus: boolean) => {
-    if (s.harness === "fx") {
-      if (s.elsewhere)
-        throw new CliError("CONFLICT", `${s.id} is open in fx in another terminal`, { hint: "Quit fx there first" })
-      if (focus) host.openSession(s.id)
-      return
-    }
+    if (s.elsewhere) throw new CliError("CONFLICT", `${s.id} is open in fx in another terminal`, { hint: "Quit fx there first" })
     if (host.currentSessionID() === s.id) return
     if (!focus) {
       throw new CliError("CONFLICT", `${s.id} isn't on screen, and text that isn't sent goes into the chat on screen`, {
@@ -913,7 +902,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       const directory = args.directory ? folder(args.directory, req.caller) : fromParent?.directory
       const model = args.model ? parseModelArg(args.model, harness ?? space?.harness ?? store.data.settings.defaultHarness) : undefined
       const created = await bounded(
-        host.newSession({ spaceID, harness, directory, model, focus: !!args.focus, parentID: parent?.id ?? null, prompt: args.prompt }),
+        host.newSession({ spaceID, harness, directory, model, focus: !!args.focus, parentID: parent?.id ?? null }),
         left(),
         "the harness to create the session",
         "Check the harness: ctrl app status. The session may still show up: ctrl session list --limit 5",
@@ -921,23 +910,6 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       if (args.focus && args.raise) host.window("raise")
       const unsent = (id: string) =>
         args.prompt ? `${id} was created, the prompt may not have been sent: ctrl session read ${id}, then ctrl session send ${id} --text -` : undefined
-      if ("pending" in created) {
-        const sentAt = Date.now()
-        if (args.prompt && !created.prompted) {
-          await bounded(host.promptTerminal(created.terminal, args.prompt), left(), "fx to take the prompt", "ctrl session list --harness fx --limit 5")
-        }
-        // fx reports the id once its process is up (fx ≥ 0.0.17: once the first prompt starts).
-        const id = await waitFor(() => host.termSession(created.terminal) ?? undefined, left(), "fx to report the new session's id").catch(
-          () => undefined,
-        )
-        if (!id) return created
-        markCreatedByAgent(id, req.caller)
-        if (args.mute) mute([id])
-        if (args.title) await bounded(host.renameSession(id, args.title), left(), "the rename", `ctrl session rename ${id} <title>`)
-        const s = await waitFor(() => byID(id), left(), "the session to show up").catch(() => undefined)
-        if (s && args.prompt) await started(id, sentAt, Math.min(5000, left()))
-        return s ? sessionView(byID(id) ?? s) : { id, pending: true }
-      }
       markCreatedByAgent(created.id, req.caller)
       if (args.mute) mute([created.id])
       if (args.title) {
@@ -1085,8 +1057,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     },
     "session stop": async (args, req) => {
       const s = resolveSession(args.session, req.caller)
-      if (s.harness === "fx" && !host.isLive(s.id))
-        throw new CliError("UNSUPPORTED_HARNESS", "fx sessions can only be stopped while open in ctrl")
+      if (s.harness === "fx" && !host.isLive(s.id)) throw new CliError("UNSUPPORTED_HARNESS", "fx sessions can only be stopped while ctrl runs them")
       return { id: s.id, stopped: await host.stop(s.id) }
     },
 
@@ -1219,7 +1190,6 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
       const ui = store.data.ui
       return {
         currentSessionID: host.currentSessionID(),
-        activeTerminal: host.activeTermID(),
         sidebarWidth: ui.sidebarWidth,
         resources: { open: ui.resourcesOpen, scope: resourcesScopeOf(ui, host.currentSessionID()), width: ui.resourcesWidth },
         recentsCollapsed: ui.recentsCollapsed,

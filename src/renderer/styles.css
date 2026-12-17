@@ -508,28 +508,7 @@ button {
   z-index: 4;
 }
 
-.terminal-stack {
-  flex: 1;
-  min-height: 0;
-  position: relative;
-}
-
-/* Hidden panes stay laid out (visibility, not display) so they keep the same size as the visible one. */
-.terminal-pane {
-  position: absolute;
-  inset: 0;
-  padding: 14px 4px 4px 10px;
-  display: flex;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.terminal-pane.active {
-  visibility: visible;
-  pointer-events: auto;
-}
-
-.terminal-empty {
+.main-empty {
   position: absolute;
   inset: 0;
   display: flex;
@@ -541,18 +520,12 @@ button {
   user-select: none;
 }
 
-.terminal-empty-logo {
+.main-empty-logo {
   font-family: "SF Mono", Menlo, monospace;
   font-size: 40px;
   font-weight: 700;
   color: var(--dim);
   opacity: 0.5;
-}
-
-.terminal {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
 }
 
 /* ---------- palette ---------- */
@@ -1695,12 +1668,6 @@ body.resizing * {
   user-select: none !important;
 }
 
-/* Keep the terminal from swallowing mouse events mid-drag. */
-body.resizing .terminal-stack,
-body.resizing .terminal-pane.active {
-  pointer-events: none;
-}
-
 /* ---------- session status ---------- */
 
 .status-dot {
@@ -1860,7 +1827,7 @@ body.resizing .terminal-pane.active {
   }
 }
 
-/* ---------- reference drop (drag a session onto the chat or terminal) ---------- */
+/* ---------- reference drop (drag a session onto the chat) ---------- */
 
 .reference-drop {
   position: absolute;
@@ -2084,7 +2051,7 @@ body.resizing .terminal-pane.active {
 
 /* ---------- resources panel ---------- */
 
-/* A column next to the terminal, like the sidebar on the other side: the terminal narrows. Resizable. */
+/* A column next to the chat, like the sidebar on the other side: the chat narrows. Resizable. */
 .resources {
   position: relative;
   flex-shrink: 0;
@@ -2366,7 +2333,7 @@ body.resizing .terminal-pane.active {
   opacity: 0.4;
 }
 
-/* ---------- opencode setup (shown instead of the terminal) ---------- */
+/* ---------- opencode setup (shown instead of the chat) ---------- */
 
 .setup {
   flex: 1;
@@ -2427,7 +2394,7 @@ body.resizing .terminal-pane.active {
 
 /* ---------- onboarding (first launch, or when no harness is installed) ---------- */
 
-/* Over the terminal area, so the terminals underneath keep running and their screens survive. */
+/* Over the session area, which keeps running underneath. */
 .onboarding {
   position: absolute;
   inset: 0;
@@ -2617,11 +2584,6 @@ body.resizing .terminal-pane.active {
 }
 
 /* ---------- chat view ---------- */
-
-/* fx terminals stay laid out underneath (same size, no reflow), just out of sight. */
-.terminal-stack.concealed {
-  visibility: hidden;
-}
 
 .chat-view {
   position: absolute;
@@ -3314,6 +3276,15 @@ body.resizing .terminal-pane.active {
 
 .chat-bottom {
   padding: 0 24px 16px;
+}
+
+.chat-readonly {
+  padding: 12px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
 }
 
 .chat-composer {

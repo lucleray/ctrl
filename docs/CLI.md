@@ -51,7 +51,7 @@ Every command, flag and output follows these. Check new commands against this li
     unbounded output or makes main do work proportional to total history
     ([ARCHITECTURE.md → Principles](ARCHITECTURE.md#principles)).
 12. **Fast.** In-memory reads answer in milliseconds. Handlers never block main, which relays every
-    keystroke of the terminals: anything slow is async (opencode service calls) or runs in a child process
+    keystroke of the chat: anything slow is async (opencode service calls) or runs in a child process
     (`session read`).
 13. **Explicit about harnesses.** When opencode and fx behave differently, the command's `harness` notes say
     how ([HARNESSES.md](HARNESSES.md)). Something a harness can't do fails with `UNSUPPORTED_HARNESS` or
@@ -80,13 +80,13 @@ ctrl help [<noun> [<verb>]] [--json]
 
 | Variable | Set by | Used for |
 |---|---|---|
-| `CTRL_TERM_ID` | ctrl, in each fx pty | resolves `self` in fx sessions (follows `/new`, `/resume`) |
+| `FX_SESSION_ID` | fx, in its agent's commands | resolves `self` in fx sessions |
 | `OPENCODE_SESSION_ID` | opencode, in its tool shells | resolves `self` in opencode sessions |
-| `AI_AGENT` | opencode (`opencode`), or you | marks the caller as an agent, by name. Also read: `CLAUDECODE` (claude-code), `CURSOR_AGENT` (cursor), `CTRL_TERM_ID` (fx), `AGENT=1` |
+| `AI_AGENT` | opencode (`opencode`), or you | marks the caller as an agent, by name. Also read: `CLAUDECODE` (claude-code), `CURSOR_AGENT` (cursor), `FX_SESSION_ID` (fx), `AGENT=1` |
 | `CTRL_SESSION_ID` | you | overrides `self` |
-| `CTRL_SOCKET` | ctrl, in the terminals it runs | socket to talk to; defaults to the installed app's |
+| `CTRL_SOCKET` | ctrl, in the agents it runs | socket to talk to; defaults to the installed app's |
 
-ctrl strips inherited `OPENCODE_SESSION_ID` / `CTRL_*` and agent variables from the terminals it spawns, so
+ctrl strips inherited `OPENCODE_SESSION_ID` / `CTRL_*` and agent variables from the processes it spawns, so
 `self` and the agent never come from whatever launched ctrl. The ctrl skill's `ctrl.sh` sets `AI_AGENT=agent`
 when nothing else marked the caller: only agents run skills.
 
@@ -149,18 +149,18 @@ Wherever a command takes a session or a space, it also takes a selector:
   `send` followed by `session wait --for done` can't see the idle state from before the prompt.
 - **Typing vs sending:** `--submit` (and `session send`) sends through the opencode service, which works in
   the background. Typing without sending (`session send --no-submit`, `session reference` without
-  `--submit`) puts the text in the session's prompt: for opencode, the chat composer on screen, so the
-  session must be there (`--focus`), while fx terminal sessions get typed into in the background.
+  `--submit`) puts the text in the chat composer on screen, so the session must be there (`--focus`).
 - **`session new` always replies within 12s,** under the default `--timeout`: creating, renaming and
   prompting share one budget. If the harness is stuck, the `TIMEOUT` error's `hint` says whether the session
   was created and what to run next, instead of the CLI waiting silently.
-- **New fx sessions:** fx (0.0.17+) creates a session at its first prompt, so `session new --prompt` passes
-  the prompt to fx as an argument and waits for the id (a second or two). Without `--prompt`, or if the id
-  doesn't come within that budget, `data` is `{pending:true, terminal}`.
+- **New fx sessions** need fx 0.0.17 or newer (`fx acp`). The id comes right away; fx writes the session at
+  its first prompt.
 - **fx turns:** fx 0.0.17 logs each step of a turn as it happens, so a prompted fx session shows `running`
   within a second or two, `session wait --for done` works, and `session read` shows the turn so far.
-  `needs-input` and `failed` come from fx's OSC 7501 status reports, so only for sessions open in ctrl: a
+  `needs-input` and `failed` come from the `fx acp` process ctrl runs, so only for sessions open in ctrl: a
   session open in another terminal that waits on a permission stays `running`.
+- **fx sessions made in a terminal** (before ctrl ran every fx session as a chat) are read-only: `session
+  read` works, `session send` and typing fail with `CONFLICT`.
 - **No session deletes:** agents archive (`session archive`, `space archive-all`). To delete, the user
   right-clicks the session in the sidebar.
 
@@ -183,7 +183,7 @@ first launch ──► toast "Let agents read your sessions and drive ctrl?" ─
   another `ctrl` comes first.
 - **First launch:** after the welcome screen, one toast offers to set up agents: the ctrl skill, plus the
   link if it's missing. Existing installs get the same offer once.
-- **Inside ctrl's terminals:** works even without the link. ctrl puts its CLI first in `PATH` and sets
+- **Inside ctrl's sessions:** works even without the link. ctrl puts its CLI first in `PATH` and sets
   `CTRL_SOCKET` in fx's processes, and the installed app adds it to the `PATH` of the opencode
   service it starts.
 - **Settings → Agents → ctrl command line** shows where it's linked, warns when the folder isn't in `PATH` or

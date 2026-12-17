@@ -644,7 +644,7 @@ function CliRow({ cli, skill }: { cli: CliStatus; skill: SkillStatus }) {
     ? cli.shadowedBy
       ? `Installed at ${tilde(cli.link)}, but ${tilde(cli.shadowedBy)} comes first in PATH. The ctrl skill still reaches this one`
       : cli.notOnPath
-        ? `Installed at ${tilde(cli.link)}, which isn't in your PATH. Add it to run ctrl outside ctrl's terminals`
+        ? `Installed at ${tilde(cli.link)}, which isn't in your PATH. Add it to run ctrl outside ctrl's sessions`
         : `Installed at ${tilde(cli.link)}${withSkill}`
     : cli.state === "other"
       ? `${tilde(cli.link)} is something else, so ctrl leaves it alone`
@@ -659,7 +659,7 @@ function CliRow({ cli, skill }: { cli: CliStatus; skill: SkillStatus }) {
           <div className="setting-title">ctrl command line</div>
           <div className="setting-desc">
             Lets agents create spaces and sessions, read the sessions you drag onto a chat, change settings and
-            switch what's on screen. Inside ctrl's terminals it works without installing.
+            switch what's on screen. Inside ctrl's sessions it works without installing.
           </div>
           <div className={`setting-desc adapter-status ${dot}`} title={cli.target}>
             {text}

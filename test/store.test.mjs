@@ -237,26 +237,23 @@ describe("unstarted sessions", () => {
   })
 
   test("withUnstarted lists new sessions until their harness has them for good", async () => {
-    const [{ withUnstarted, isPlaceholder, placeholderID }] = await load(tmp, "src/main/unstarted.ts")
+    const [{ withUnstarted }] = await load(tmp, "src/main/unstarted.ts")
     const listed = [{ id: "ses_a", harness: "opencode", title: "A", directory: "/", updated: 5, status: "idle" }]
     const unstarted = {
-      "fx:new-1": { harness: "fx", directory: "/w", created: 10 },
-      "fx:chat": { harness: "fx", directory: "/w", created: 3, chat: true },
+      "fx:new1": { harness: "fx", directory: "/w", created: 10 },
+      "fx:new2": { harness: "fx", directory: "/w", created: 3 },
       ses_a: { harness: "opencode", directory: "/", created: 1 },
     }
-    const out = withUnstarted(listed, unstarted, { title: (id) => (id === "fx:chat" ? "Named" : undefined), started: (id) => id === "ses_a" })
+    const out = withUnstarted(listed, unstarted, { title: (id) => (id === "fx:new2" ? "Named" : undefined), started: (id) => id === "ses_a" })
     assert.deepEqual(
-      out.sessions.map((s) => [s.id, s.title, s.view]),
+      out.sessions.map((s) => [s.id, s.title, s.updated]),
       [
-        ["ses_a", "A", undefined],
-        ["fx:new-1", "New session", undefined],
-        ["fx:chat", "Named", "chat"],
+        ["ses_a", "A", 5],
+        ["fx:new1", "New session", 10],
+        ["fx:new2", "Named", 3],
       ],
     )
     assert.deepEqual(out.started, ["ses_a"])
-    const id = placeholderID("fx")
-    assert.ok(id.startsWith("fx:new-") && isPlaceholder(id))
-    assert.equal(isPlaceholder("fx:KvHk"), false)
   })
 })
 

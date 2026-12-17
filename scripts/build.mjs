@@ -7,7 +7,7 @@ const common = {
   platform: "node",
   target: "node22",
   sourcemap: true,
-  external: ["electron", "node-pty"],
+  external: ["electron"],
   logLevel: "info",
 }
 

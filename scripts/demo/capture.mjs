@@ -100,7 +100,6 @@ async function dragReference({ open, drag, prompt }) {
   await window.ctrl.setUi({ resourcesOpen: false })
   await window.ctrl.openSession(open)
   await sleep(13000)
-  const { activeTermID } = await window.ctrl.getState()
   const row = document.querySelector(`.space-sessions [data-session-id="${drag}"]`)
   const main = document.querySelector(".main").getBoundingClientRect()
   const r = row.getBoundingClientRect()
@@ -135,14 +134,12 @@ async function dragReference({ open, drag, prompt }) {
   ghost.remove()
   document.dispatchEvent(new DragEvent("dragend", { bubbles: true }))
   await sleep(600)
-  // A chat (opencode): into its composer, after the dropped mention. A terminal (fx): into its pty.
+  // Into the chat's composer, after the dropped mention.
   const box = document.querySelector(".chat-view textarea")
   const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set
   for (const ch of prompt) {
-    if (box) {
-      setValue.call(box, box.value + ch)
-      box.dispatchEvent(new Event("input", { bubbles: true }))
-    } else window.ctrl.ptyWrite(activeTermID, ch)
+    setValue.call(box, box.value + ch)
+    box.dispatchEvent(new Event("input", { bubbles: true }))
     await sleep(45)
   }
   return "dragged"
