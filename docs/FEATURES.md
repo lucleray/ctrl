@@ -17,7 +17,8 @@ where it lives.
   gone starts a fresh fx for it (`src/main/unstarted.ts`)
 - Either harness is enough: ctrl shows the sessions of whichever it finds, and Settings → Sessions shows
   what's installed with the install command (`src/main/fx.ts`, `src/main/opencode-bin.ts`)
-- fx sessions have an `fx` tag in the sidebar (`src/renderer/Sidebar.tsx`)
+- fx and opencode sessions look the same in the sidebar, the companion and the phone: no harness tag
+  (`src/renderer/Sidebar.tsx`)
 - fx session ids are prefixed in ctrl (`fx:<id>`), so opencode ids and older state stay as they were
   (`src/shared/types.ts`)
 
@@ -154,7 +155,7 @@ where it lives.
 
 - Always-on-top window, off by default and marked Experimental (last section of Settings, or `ctrl settings set companion true`), that
   lists the sessions that mentioned what's on screen, laid out like the sidebar (Spaces with a folder per space,
-  then Recents, open by default, and Archived, folded, both foldable) with the same rows (fx tag, status, age) and colors, newest first: the PR, issue or page in the browser tab
+  then Recents, open by default, and Archived, folded, both foldable) with the same rows (status, age) and colors, newest first: the PR, issue or page in the browser tab
   (Chrome, Arc, Brave, Edge, Dia, Vivaldi, Safari), the Slack thread (side panel, or the one under the pointer
   on the Threads page) or channel, the Notion page, the Linear issue. A Slack channel also lists sessions that
   mentioned threads in it (marked with #). Click a row to open it in ctrl. Draggable, sized to its content,
@@ -183,7 +184,7 @@ where it lives.
   it with a Copy button), the MagicDNS name when there is one
 - The link carries a secret token that becomes an HttpOnly cookie on first visit; without Tailscale it only
   listens on localhost, and it follows Tailscale connecting or changing address (rechecked every 15s)
-- Terminal fx sessions are listed (with an fx tag, long press menu included) but open on the Mac only: tapping
+- Terminal fx sessions are listed (long press menu included) but open on the Mac only: tapping
   one says so. fx sessions created as a chat open like opencode ones. There's no terminal view on the phone
 - The top bar shows the connection dot (green when connected, red otherwise) right after "ctrl"; it stays
   pinned while the list scrolls.

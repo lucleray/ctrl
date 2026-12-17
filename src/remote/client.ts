@@ -482,7 +482,6 @@ function row(s: Session, tree?: TreeRow) {
     "a",
     { className: `row item${tree ? " in-space" : ""}`, href: sessionHref(s.id) },
     h("span", { className: "title" }, s.title || "Untitled"),
-    ...(s.harness === "fx" ? [h("span", { className: "tag" }, "fx")] : []),
     statusEl(s, status),
   )
   if (tree) a.style.paddingLeft = `${40 + depth * CHILD_INDENT}px`
