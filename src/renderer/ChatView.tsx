@@ -32,6 +32,7 @@ import type {
   SessionActivity,
   SessionItem,
 } from "../shared/types"
+import { harnessOf } from "../shared/types"
 import { flushDraft, readDraft, writeDraft } from "./drafts"
 import { age } from "./format"
 import { Icon, iconHtml } from "./icons"
@@ -143,7 +144,7 @@ const MAX_IMAGES = 6
 /** An attachment's placeholder, `[Image 1]` or `[PDF 2]` as in opencode's TUI */
 const ATTACHMENT = /\[(?:Image|PDF) \d+\]/g
 
-/** `@session[Title](id)`, what a dropped session pastes (sessionMention in ReferenceDrop.tsx) */
+/** `@session[Title](id)`, what a dropped session pastes (sessionMention in src/shared/types.ts) */
 const MENTION = /@session\[([^\]\n]*)\]\(((?:ses_|fx:)[^)\s]+)\)/g
 /** A paste this long shows as one `[Pasted N lines]` token in the composer; ⌘V again pastes it in full. */
 const LONG_PASTE_LINES = 5
@@ -436,11 +437,11 @@ export const ChatView = forwardRef<ChatHandle, Props>(function ChatView({ sessio
               onSubmit={submit}
               onStop={running ? stop : undefined}
               commands={commands}
-              mentions={mentions && { ...mentions, sessionID, harness: session?.harness ?? "opencode" }}
+              mentions={mentions && { ...mentions, sessionID, harness: session?.harness ?? harnessOf(sessionID) }}
             />
             <div className="chat-meta">
               <Stats sessionID={sessionID} running={running} activity={session?.activity} />
-              <ModelButton sessionID={sessionID} harness={session?.harness ?? "opencode"} directory={session?.directory} onPicked={() => (ask.current ? ask.current.focus() : composer.current?.focus())} />
+              <ModelButton sessionID={sessionID} harness={session?.harness ?? harnessOf(sessionID)} directory={session?.directory} onPicked={() => (ask.current ? ask.current.focus() : composer.current?.focus())} />
             </div>
           </div>
         </div>

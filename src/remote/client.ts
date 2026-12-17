@@ -6,7 +6,7 @@ import { lockedPlaceholder } from "../shared/asks"
 import { answerLabel, canType, fieldShown, formPicks, hasValue, initialAnswers, missing } from "../shared/form"
 import { highlightCode } from "../shared/highlight"
 import { hydrateMedia, isURL, mediaPlugin } from "../shared/media"
-import type { ChatCommand } from "../shared/types"
+import { harnessInfo, harnessOf, type ChatCommand } from "../shared/types"
 
 /**
  * Remote control's web app, served by src/main/remote.ts. Screens are routed by the URL hash so the
@@ -127,7 +127,6 @@ const routeChat = () => {
   return m ? decodeURIComponent(m[1]) : null
 }
 
-const isFx = (id: string) => id.startsWith("fx:")
 /** Where tapping a session goes: its chat. */
 const sessionHref = (id: string) => `#/s/${encodeURIComponent(id)}`
 
@@ -318,9 +317,8 @@ const spaceLabel = (id: string | null) => (id ? (snapshot.spaces.find((sp) => sp
 
 /** from: opened on the session's own chat (no "Open", archiving goes back to the list) */
 function sessionMenu(s: Session, from?: "chat") {
-  const fx = isFx(s.id)
   const parent = s.parentID ? snapshot.sessions.find((x) => x.id === s.parentID) : undefined
-  const sub = [s.archived ? "Archived" : spaceLabel(s.spaceID), fx ? "fx" : "opencode"].join(" · ")
+  const sub = [s.archived ? "Archived" : spaceLabel(s.spaceID), harnessInfo(harnessOf(s.id)).name].join(" · ")
   openSheet(s.title || "Untitled", sub, [
     ...(from ? [] : [sheetAction("Open", () => (location.hash = sessionHref(s.id)))]),
     sheetAction("New child session", () => {

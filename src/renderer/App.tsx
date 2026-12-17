@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { shortcutLabel } from "../shared/shortcuts"
-import { DEFAULT_SOUND_CHOICES, FONT_SIZE, harnessOf, type AppState } from "../shared/types"
+import { DEFAULT_SOUND_CHOICES, FONT_SIZE, HARNESSES, harnessOf, type AppState } from "../shared/types"
 import { ArchivedBanner } from "./ArchivedBanner"
 import { ChatHome, ChatView, type ChatHandle } from "./ChatView"
 import { forgetDraft, localDrafts } from "./drafts"
@@ -17,9 +17,8 @@ import { useTypeToFocus } from "./type-to-focus"
 
 const EMPTY: AppState = {
   version: "",
-  opencode: { state: "checking" },
-  opencodeServer: { state: "checking" },
-  fx: { state: "checking" },
+  checks: { opencode: { state: "checking" }, fx: { state: "checking" } },
+  services: {},
   cli: { state: "missing", link: "", target: "" },
   cliSkill: { state: "missing" },
   update: { state: "idle" },
@@ -68,15 +67,15 @@ export function App() {
   })
   const chat = useRef<ChatHandle>(null)
   const focusMain = useCallback((key?: KeyboardEvent) => chat.current?.focus(key), [])
-  // Either harness is enough: without opencode, ctrl runs fx sessions only (and the other way round).
-  const ready = state.opencode.state === "ok" || state.fx.state === "ok"
+  // Any harness is enough: without opencode, ctrl runs fx sessions only (and the other way round).
+  const ready = HARNESSES.some((h) => state.checks[h.id].state === "ok")
   const chatID = state.currentSessionID
   const chatSession = chatID ? state.sessions.find((s) => s.id === chatID) : undefined
   // Read-only (ChatView) until it's unarchived.
   const archivedOnScreen = chatID && state.archived[chatID] ? chatID : null
   // No session on screen (e.g. after archiving): a centered composer that starts an opencode one.
-  const chatHome = state.home && state.opencode.state === "ok"
-  const checked = state.opencode.state !== "checking" && state.fx.state !== "checking"
+  const chatHome = state.home && state.checks.opencode.state === "ok"
+  const checked = HARNESSES.every((h) => state.checks[h.id].state !== "checking")
   // First launch, or nothing usable installed. Drawn over the panes, which keep running underneath.
   const onboarding = checked && (!state.ui.onboarded || !ready)
   const stateRef = useRef(state)
@@ -279,7 +278,7 @@ export function App() {
               <ReferenceDrop
                 sessions={state.sessions}
                 currentSessionID={state.currentSessionID}
-                target={chatID ? harnessOf(chatID) : "opencode"}
+                target={chatID ? harnessOf(chatID) : HARNESSES[0].id}
                 onReference={(text, kind) => {
                   chat.current?.paste(`${text} `)
                   if (kind === "session") void window.ctrl.sessionReferenced()
@@ -290,8 +289,7 @@ export function App() {
         )}
         {onboarding && (
           <Onboarding
-            opencode={state.opencode}
-            fx={state.fx}
+            checks={state.checks}
             defaultHarness={state.settings.defaultHarness}
             onDone={(defaultHarness) => {
               void window.ctrl.setSettings({ defaultHarness })
@@ -306,7 +304,7 @@ export function App() {
             key={editingSpace.id}
             space={editingSpace}
             settings={state.settings}
-            fx={state.fx}
+            checks={state.checks}
             onClose={closeSpaceSettings}
           />
         )}

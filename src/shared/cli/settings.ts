@@ -1,4 +1,4 @@
-import { HARNESSES, type Harness, type ModelRef } from "../types"
+import { HARNESSES, harnessInfo, type Harness, type HarnessInfo, type ModelRef } from "../types"
 
 /**
  * Settings the CLI can read and write, as flat dotted keys (docs/CLI.md → settings). Keys with a
@@ -120,7 +120,7 @@ export function describeType(t: SettingType): string {
     case "space":
       return "space id | name:<name> | null"
     case "model":
-      return '"<provider>/<model>[#<variant>]" (opencode) | "<model>[#<effort>]" (fx) | {providerID,id,variant?} | null'
+      return `${HARNESSES.map((h) => `"${MODEL_FORMATS[h.modelRef]}" (${h.name})`).join(" | ")} | {providerID,id,variant?} | null`
     case "sound":
       return "system sound name | absolute path | null"
     case "accelerators":
@@ -130,10 +130,19 @@ export function describeType(t: SettingType): string {
   }
 }
 
-/** "openrouter/anthropic/claude-x#high" → {providerID:"openrouter", id:"anthropic/claude-x", variant:"high"}; fx has no provider part. */
+/** How each HarnessInfo.modelRef format is written. */
+export const MODEL_FORMATS: Record<HarnessInfo["modelRef"], string> = {
+  provider: "<provider>/<model>[#<variant>]",
+  bare: "<model>[#<effort>]",
+}
+
+/**
+ * "openrouter/anthropic/claude-x#high" → {providerID:"openrouter", id:"anthropic/claude-x", variant:"high"}; a "bare"
+ * harness (fx) has no provider part, and gets its own id as providerID.
+ */
 export function parseModel(value: string, harness: Harness): ModelRef | undefined {
   const [ref, variant] = value.split("#", 2)
-  if (harness === "fx") return ref ? { providerID: "fx", id: ref, ...(variant ? { variant } : {}) } : undefined
+  if (harnessInfo(harness).modelRef === "bare") return ref ? { providerID: harness, id: ref, ...(variant ? { variant } : {}) } : undefined
   const slash = ref.indexOf("/")
   if (slash <= 0 || slash === ref.length - 1) return undefined
   return { providerID: ref.slice(0, slash), id: ref.slice(slash + 1), ...(variant ? { variant } : {}) }
@@ -147,6 +156,7 @@ export const SETTING_ALIASES: Record<string, string> = {
 
 export function formatModel(model: ModelRef | null | undefined): string | null {
   if (!model) return null
-  const base = model.providerID === "fx" ? model.id : `${model.providerID}/${model.id}`
+  const bare = HARNESSES.some((h) => h.modelRef === "bare" && h.id === model.providerID)
+  const base = bare ? model.id : `${model.providerID}/${model.id}`
   return model.variant ? `${base}#${model.variant}` : base
 }

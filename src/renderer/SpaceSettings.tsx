@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { HARNESSES, type FxCheck, type Harness, type ModelChoices, type Settings, type Space } from "../shared/types"
+import { HARNESSES, type Harness, type HarnessCheck, type ModelChoices, type Settings, type Space } from "../shared/types"
 import { shortPath } from "./format"
 import { Icon } from "./icons"
 import { ModelPicker } from "./ModelPicker"
@@ -8,13 +8,13 @@ import { Toggle } from "./Toggle"
 export function SpaceSettings({
   space,
   settings,
-  fx,
+  checks,
   onClose,
 }: {
   space: Space
   /** App settings: default harness and models, used when the space doesn't pick its own */
   settings: Settings
-  fx: FxCheck
+  checks: Record<Harness, HarnessCheck>
   onClose(): void
 }) {
   const harness = space.harness ?? settings.defaultHarness
@@ -135,7 +135,7 @@ export function SpaceSettings({
               <div className="setting-title">Harness</div>
               <div className="setting-desc">
                 Agent new sessions in this space start with. Sessions of either kind can live in any space.
-                {harness === "fx" && fx.state === "missing" ? " fx isn't installed yet." : ""}
+                {checks[harness].state === "missing" ? ` ${harnessName} isn't installed yet.` : ""}
               </div>
             </div>
             <select

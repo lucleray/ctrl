@@ -17,10 +17,17 @@ where it lives.
   Opening one whose process is gone starts a fresh fx for it (`src/main/unstarted.ts`)
 - Either harness is enough: ctrl shows the sessions of whichever it finds, and Settings → Sessions shows
   what's installed with the install command (`src/main/fx.ts`, `src/main/opencode-bin.ts`)
-- fx and opencode sessions look the same in the sidebar, the companion and the phone: no harness tag
-  (`src/renderer/Sidebar.tsx`)
+- fx and opencode sessions look the same in the sidebar, the companion, the resources panel and the phone: no
+  harness tag (`src/renderer/Sidebar.tsx`, `src/renderer/ResourcesPanel.tsx`)
 - fx session ids are prefixed in ctrl (`fx:<id>`), so opencode ids and older state stay as they were
   (`src/shared/types.ts`)
+- Harnesses are a list: what ctrl knows about each without running it (name, website, install and upgrade
+  commands, id prefix, model ref format, session mention format, whether its sessions only run inside ctrl) is
+  its entry in `HARNESSES` (`src/shared/types.ts`), and what ctrl reads from it is its `HarnessSource`
+  (`src/main/harness.ts`: sessions, create, rename, delete, models, …). The welcome screen, Settings →
+  Sessions (installed and version rows, default models), space settings, the phone's session sheet, MCP
+  servers in Settings → Tools and the CLI (`--harness`, `ctrl models list --harness`, `session ref --for`, model
+  refs, `live`) are built from the list
 
 ## Shell
 
@@ -583,8 +590,8 @@ where it lives.
   English captions, copyable install command, six highlights and an expandable feature list (`site/`)
 - Install with one curl command: latest release → `/Applications`, not quarantined (`install.sh`)
 - Welcome screen over the session area at first launch, and whenever neither harness is usable: a card per
-  harness (fx, opencode) with a check when installed, or its install / upgrade command to copy. One installed:
-  start with it. Both: pick the one new sessions start with. None: Check again (also when the window regains
+  harness in `HARNESSES` (fx first) with a check when installed, or its install / upgrade command to copy. One
+  installed: start with it. More: pick the one new sessions start with. None: Check again (also when the window regains
   focus). Settings → About → Welcome screen shows it again (`src/renderer/Onboarding.tsx`, `src/main/opencode-bin.ts`)
 - New sessions fall back to the first installed harness when the chosen one isn't installed (`pickHarness()` in
   `src/main/harness.ts`); every new session goes through its harness's `create()` (`HarnessSource`)

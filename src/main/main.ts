@@ -16,6 +16,8 @@ import {
   type ModelChoices,
   type ModelOption,
   type ModelRef,
+  type HarnessCheck,
+  harnessInfo,
   type OpencodeCheck,
   type SessionItem,
   type Settings,
@@ -136,8 +138,11 @@ const send = (channel: string, ...args: unknown[]) => {
 /** Session on screen, whichever harness it belongs to. */
 const currentSessionID = (): string | null => fxCurrent ?? (showOpencode ? opencodeRoute : null)
 
-/** Every harness ctrl reads sessions from (src/main/harness.ts). */
+/** Every harness ctrl reads sessions from (src/main/harness.ts), in HARNESSES order. */
 const harnesses = (): HarnessSource[] => [opencode, fx]
+
+/** Whether each harness is installed. */
+const checks = (): Record<Harness, HarnessCheck> => ({ opencode: opencodeCheck, fx: fxCheck })
 
 /** Both harnesses' sessions, and new ones they haven't written yet (src/main/unstarted.ts), newest first. Rebuilt when either changes. */
 let sessions: SessionItem[] = []
@@ -145,8 +150,7 @@ const rebuildSessions = () => {
   const listed = harnesses().flatMap(sessionsOf)
   const merged = withUnstarted(listed, store.data.unstarted, {
     title: (id) => store.data.titles[id],
-    // fx lists an empty session while its process holds it: started once it has a turn in its log.
-    started: (id) => harnessOf(id) !== "fx" || !!fx.get(id)?.used,
+    started: (id) => sourceOf(id)?.used?.(id) ?? true,
   })
   if (merged.started.length) store.dropUnstarted(merged.started)
   sessions = merged.sessions.sort((a, b) => b.updated - a.updated)
@@ -161,9 +165,8 @@ const LABEL = process.env.CTRL_LABEL || undefined
 const state = (): AppState => ({
   version: app.getVersion(),
   label: LABEL,
-  opencode: opencodeCheck,
-  opencodeServer: opencode.server,
-  fx: fxCheck,
+  checks: checks(),
+  services: Object.fromEntries(harnesses().flatMap((h) => (h.server ? [[h.harness, h.server]] : []))),
   cli: cliInstall.current,
   cliSkill: cliSkill.current,
   update: updater.status,
@@ -210,8 +213,9 @@ const createOptions = (spaceID: string | null, model?: ModelRef): CreateOptions 
 /** Every push: opening a session, moving it, or changing the setting all end here. Free unless it changed. */
 const syncCtrlInstructions = () => {
   const id = currentSessionID()
-  if (!id || !opencode.started || harnessOf(id) !== "opencode") return
-  void opencode.syncCtrlInstructions(id, ctrlInstructionsOn(store.data.assignments[id]))
+  const source = id ? sourceOf(id) : undefined
+  if (!id || !source?.started || !source.syncCtrlInstructions) return
+  void source.syncCtrlInstructions(id, ctrlInstructionsOn(store.data.assignments[id]))
 }
 
 const push = () => {
@@ -275,6 +279,19 @@ const fx: FxSessions = new FxSessions({
   titleOverride: (id) => store.data.titles[id],
   currentSessionID,
   readOnly: (id) => fxReadOnly(id),
+  rename: (id, title) => renameFx(id, title),
+  remove: async (id) => {
+    if (fxChat.has(id)) {
+      fxChat.close(id)
+      // Let fx release its lock and finish writing before the folder moves.
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    // The Trash, not rm: a mistaken delete can still be recovered from Finder. fx drops a v2 session
+    // whose folder is gone from its list on its own.
+    // A new session fx never wrote has no folder.
+    for (const folder of fx.folders(id)) if (existsSync(folder)) await shell.trashItem(folder)
+    fx.forget(id)
+  },
   createChat: async (opts) => {
     if (!fxModern()) throw new CliError("HARNESS_MISSING", `ctrl needs fx 0.0.17 or newer. Update it with: ${FX_INSTALL}`)
     // It has its id right away, but fx only writes it at its first prompt: listed as unstarted until then.
@@ -571,7 +588,7 @@ const remote: RemoteServer = new RemoteServer({
   cantOpen: (sessionID) => {
     const session = sessionByID(sessionID)
     if (!session) return "This session doesn't exist anymore"
-    if (session.harness === "opencode" && !opencode.started) return "opencode isn't installed on this Mac"
+    if (!sourceOf(sessionID)?.started) return `${harnessInfo(session.harness).name} isn't installed on this Mac`
     if (session.elsewhere) return "This session is open in fx in another terminal"
     return null
   },
@@ -1022,7 +1039,10 @@ const restoreOpen = () => {
 // ---------- titles ----------
 
 const renameSession = async (sessionID: string, title: string) => {
-  if (harnessOf(sessionID) === "opencode") return opencode.renameSession(sessionID, title)
+  await sourceOf(sessionID)?.rename?.(sessionID, title)
+}
+
+const renameFx = async (sessionID: string, title: string) => {
   title = title.trim()
   if (!title) return
   // fx rewrites session.json while it runs, so the rename waits in state.json until no fx owns the session.
@@ -1049,50 +1069,17 @@ const flushTitle = async (sessionID: string) => {
 
 // ---------- models ----------
 
-let fxModelCache: { at: number; choices: Promise<ModelChoices> } | undefined
-const FX_MODEL_CACHE_MS = 5 * 60_000
-
-/** `fx models --json` for fx's active provider. Newer fx also lists each model's efforts. */
-const listFxModels = (): Promise<ModelChoices> => {
-  if (fxCheck.state !== "ok") return Promise.reject(new Error("fx isn't installed"))
-  if (fxModelCache && Date.now() - fxModelCache.at < FX_MODEL_CACHE_MS) return fxModelCache.choices
-  const bin = fxCheck.bin
-  const choices = new Promise<ModelChoices>((resolve, reject) => {
-    execFile(bin, ["models", "--json"], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...fxEnv() } }, (err, stdout) => {
-      type Listed = { id: string; name?: string; efforts?: string[] }
-      let json: { ids?: string[]; models?: Listed[] }
-      try {
-        json = JSON.parse(stdout)
-      } catch {
-        return reject(err ?? new Error("fx models returned no JSON"))
-      }
-      const list: Listed[] = json.models ?? (json.ids ?? []).map((id) => ({ id }))
-      const models: ModelOption[] = list.map((m, i) => ({
-        providerID: "fx",
-        id: m.id,
-        name: m.name ?? m.id.split("/").pop()!,
-        providerName: "fx",
-        vendor: m.id.includes("/") ? m.id.split("/")[0] : undefined,
-        // fx lists newest first within a vendor; keep that order.
-        released: list.length - i,
-        variants: m.efforts ?? [],
-      }))
-      models.sort((a, b) => (a.vendor ?? "").localeCompare(b.vendor ?? "") || b.released - a.released)
-      resolve({ models, providers: [{ id: "fx", name: "fx" }] })
-    })
-  })
-  fxModelCache = { at: Date.now(), choices }
-  choices.catch(() => (fxModelCache = undefined))
-  return choices
-}
-
 /**
  * The models a new or open session can pick. With AI Gateway keys in ctrl, opencode's are the ones ctrl got
  * from AI Gateway for each key, one tab per key in the keys' order (byKey: none for one key), src/main/gateway/models.ts.
  */
 const listModels = async (harness: Harness, directory?: string): Promise<ModelChoices> => {
-  if (harness === "fx") return listFxModels()
-  const choices = await opencode.listModels(directory)
+  const source = harnesses().find((h) => h.harness === harness)
+  if (!source?.models) throw new CliError("UNSUPPORTED_HARNESS", `ctrl can't list ${harnessInfo(harness).name}'s models`)
+  return source.models(directory)
+}
+
+opencode.gatewayModels = (choices) => {
   const keys = gateway.keyProviders().map((k) => ({ ...k, models: gateway.catalog(k.keyID) }))
   return gatewayChoices(keys, choices.models, gateway.defaultProvider()) ?? choices
 }
@@ -1202,16 +1189,16 @@ const leave = (sessionID: string) => {
   else showNothing()
 }
 
-// Deleting is permanent (opencode removes it, fx's folder goes to the Trash), so hide
+// Deleting is permanent (HarnessSource.remove), so hide
 // the session right away and only delete it once the undo window has passed (or when ctrl quits).
 const pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>()
 
 /** Returns false when it can't be deleted (an fx session open in another terminal). */
 const deleteSession = (sessionID: string) => {
-  const title = sessionByID(sessionID)?.title
-  const fxSession = fx.get(sessionID)
-  if (harnessOf(sessionID) === "fx" && fxSession?.ownerPid !== undefined && !fxChat.isOurPid(fxSession.ownerPid)) {
-    toast({ icon: "alert", message: `“${title}” is open in another terminal. Quit fx there to delete it.` })
+  const session = sessionByID(sessionID)
+  const title = session?.title
+  if (session?.elsewhere) {
+    toast({ icon: "alert", message: `“${title}” is open in another terminal. Quit ${harnessInfo(session.harness).name} there to delete it.` })
     return false
   }
   if (currentSessionID() === sessionID) leave(sessionID)
@@ -1237,18 +1224,7 @@ const commitDelete = async (sessionID: string) => {
   if (!pendingDeletes.has(sessionID)) return
   clearTimeout(pendingDeletes.get(sessionID))
   try {
-    if (harnessOf(sessionID) === "fx") {
-      if (fxChat.has(sessionID)) {
-        fxChat.close(sessionID)
-        // Let fx release its lock and finish writing before the folder moves.
-        await new Promise((r) => setTimeout(r, 500))
-      }
-      // The Trash, not rm: a mistaken delete can still be recovered from Finder. fx drops a v2 session
-      // whose folder is gone from its list on its own.
-      // A new session fx never wrote has no folder.
-      for (const folder of fx.folders(sessionID)) if (existsSync(folder)) await shell.trashItem(folder)
-      fx.forget(sessionID)
-    } else await opencode.removeSession(sessionID)
+    await sourceOf(sessionID)?.remove?.(sessionID)
     store.forgetSession(sessionID)
     void worktrees.releaseSession(sessionID).catch(report)
   } catch (err) {
@@ -1355,8 +1331,9 @@ const WORKTREE_ROOT =
 const worktreeSessionState = async (sessionID: string): Promise<SessionState> => {
   if (store.data.archived[sessionID]) return "archived"
   if (sessionByID(sessionID) || pendingDeletes.has(sessionID)) return "active"
-  if (harnessOf(sessionID) === "fx") return fx.started ? (fx.get(sessionID) ? "active" : "gone") : "unknown"
-  return (await opencode.sessionState(sessionID)) ?? "unknown"
+  const source = sourceOf(sessionID)
+  if (!source?.started || !source.sessionState) return "unknown"
+  return (await source.sessionState(sessionID)) ?? "unknown"
 }
 
 const worktrees: WorktreeService = new WorktreeService(join(app.getPath("userData"), "worktrees.json"), WORKTREE_ROOT, {
@@ -1393,7 +1370,7 @@ const gateway: GatewayService = new GatewayService(join(app.getPath("userData"),
   configSettle: () => opencode.reloadConfig(),
   onChange: () => {
     // fx lists the models of the provider and team it runs with.
-    fxModelCache = undefined
+    fx.forgetModels()
     push()
   },
 })
@@ -1742,8 +1719,10 @@ function registerIpc() {
     return adapters.check()
   })
 
-  ipcMain.handle("opencode:recheck", () => Promise.all([recheckOpencode(), recheckFx(), opencode.checkHealth()]))
-  ipcMain.handle("opencode:restart", () => restartOpencode())
+  ipcMain.handle("harness:recheck", () => Promise.all([recheckOpencode(), recheckFx(), opencode.checkHealth()]))
+  ipcMain.handle("harness:restart", (_e, harness: Harness) =>
+    harnesses().find((h) => h.harness === harness)?.restart?.().catch(report),
+  )
   ipcMain.handle("gateway:add", (_e, label: string, key: string) => gateway.add(label, key))
   ipcMain.handle("gateway:remove", (_e, id: string) => gateway.remove(id))
   ipcMain.handle("gateway:rename", (_e, id: string, label: string) => gateway.rename(id, label))
@@ -1833,8 +1812,7 @@ const cliHost: CliHost = {
   currentSessionID,
   isLive: (id) => fxChat.has(id),
   checks: () => ({
-    opencode: opencodeCheck,
-    fx: fxCheck,
+    harnesses: checks(),
     update: updater.status,
     cli: cliInstall.refresh(),
     problem: state().problem,
@@ -1842,7 +1820,7 @@ const cliHost: CliHost = {
   newSession: ({ spaceID, harness, directory, model, focus, parentID }) => newSession(spaceID, directory, harness, { focus, model, parentID }),
   openSession,
   renameSession,
-  fxTitleWaits: (id) => fx.canWriteTitle(id),
+  titleWaits: (id) => fx.canWriteTitle(id),
   move: (id, spaceID) => {
     const moved = store.assignTree(id, spaceID)
     if (store.data.archived[id]) store.setArchived([id], false)
@@ -1863,7 +1841,7 @@ const cliHost: CliHost = {
     await opencode.client.session.prompt({ sessionID: id, text })
   },
   type: async (id, text) => {
-    if (harnessOf(id) === "fx" && fxReadOnly(id)) throw new CliError("CONFLICT", READ_ONLY, { hint: "Start a new session: ctrl session new --harness fx" })
+    if (sessionByID(id)?.readOnly) throw new CliError("CONFLICT", READ_ONLY, { hint: `Start a new session: ctrl session new --harness ${harnessOf(id)}` })
     // Into the chat composer on screen (cli-handlers' typeable puts the session there first).
     send("chat:draft", text, id)
   },
@@ -1919,7 +1897,7 @@ const cliHost: CliHost = {
     return wt && worktreeMeta(wt)
   },
   worktrees,
-  rootSession: async (id) => (harnessOf(id) === "opencode" ? opencode.rootSession(id) : null),
+  rootSession: async (id) => (await sourceOf(id)?.rootSession?.(id)) ?? null,
   models: (harness, directory) => listModels(harness, directory),
   mcp: () => opencode.mcp,
   reconnectMcp: (name) => opencode.reconnectMcp(name),

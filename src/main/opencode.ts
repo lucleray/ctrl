@@ -13,7 +13,7 @@ import type {
   ModelChoices,
   ModelOption,
   ModelRef,
-  OpencodeServer,
+  HarnessService,
   RunningWork,
   SessionActivity,
   SessionItem,
@@ -180,7 +180,7 @@ export class OpenCodeService implements HarnessSource {
   /** Set while the opencode service can't be reached or sessions can't be loaded. */
   problem: string | null = null
 
-  server: OpencodeServer = { state: "checking" }
+  server: HarnessService = { state: "checking" }
   private checking = false
 
   /** Found installed: start() ran. */
@@ -241,7 +241,7 @@ export class OpenCodeService implements HarnessSource {
     this.onChange()
   }
 
-  private setServer(server: OpencodeServer) {
+  private setServer(server: HarnessService) {
     if (JSON.stringify(server) === JSON.stringify(this.server)) return
     this.server = server
     this.onChange()
@@ -879,7 +879,18 @@ export class OpenCodeService implements HarnessSource {
     await new Promise((r) => setTimeout(r, 1500))
   }
 
-  async listModels(directory?: string): Promise<ModelChoices> {
+  /**
+   * Set by main: the models ctrl got from AI Gateway for each of its keys, in place of opencode's own list when
+   * there are keys (src/main/gateway/models.ts).
+   */
+  gatewayModels?: (choices: ModelChoices) => ModelChoices
+
+  async models(directory?: string): Promise<ModelChoices> {
+    const choices = await this.listModels(directory)
+    return this.gatewayModels?.(choices) ?? choices
+  }
+
+  private async listModels(directory?: string): Promise<ModelChoices> {
     const location = directory ? { directory } : undefined
     const client = await this.ready
     const providers = await client.provider.list({ location }).then(
@@ -928,14 +939,14 @@ export class OpenCodeService implements HarnessSource {
     return [...this.infos.values()].map((s) => s.model)
   }
 
-  async renameSession(sessionID: string, title: string) {
+  async rename(sessionID: string, title: string) {
     await this.client!.session.update({ sessionID, title })
     const info = this.infos.get(sessionID)
     if (info) this.infos.set(sessionID, { ...info, title })
     this.rebuild()
   }
 
-  async removeSession(sessionID: string) {
+  async remove(sessionID: string) {
     await this.client!.session.remove({ sessionID })
     this.deleted.add(sessionID)
     this.infos.delete(sessionID)
