@@ -47,6 +47,7 @@ import { FxChat, MAX_LIVE, READ_ONLY } from "./fx-chat"
 import { checkFx, FX_ENV, FX_HOME, FxSessions, fxEnv, rawID, SESSIONS_DIR, setFxSettingsEnv } from "./fx"
 import { aesCrypto, fileKeyStore, keychainKeyStore, safeStorageDecrypt } from "./gateway/crypto"
 import { gatewayChoices } from "./gateway/models"
+import { ModelPrices } from "./gateway/prices"
 import { GatewayRelay } from "./gateway/relay"
 import { GatewayService, type OpencodeCredentials } from "./gateway/service"
 import { writeKeyProviders } from "./gateway/opencode-config"
@@ -256,11 +257,19 @@ const sessionsChanged = () => {
   push()
 }
 
-const opencode = new OpenCodeService(() => {
-  tools.changed()
-  watchServer()
-  sessionsChanged()
-}, store.askedForms)
+/** AI Gateway's model prices and context windows: ctrl computes every session's spend from them. */
+const modelPrices = new ModelPrices(join(app.getPath("userData"), "model-prices.json"), { fetch: (...args) => fetch(...args) })
+const modelInfo = (providerID: string, id: string) => modelPrices.get(providerID, id)
+
+const opencode = new OpenCodeService(
+  () => {
+    tools.changed()
+    watchServer()
+    sessionsChanged()
+  },
+  store.askedForms,
+  modelInfo,
+)
 
 // ---------- fx ----------
 
@@ -322,6 +331,7 @@ const fxChat: FxChat = new FxChat(
     askUrl: (route): string | null => askServer.url(route),
     directory: (id) => fx.get(id)?.directory ?? store.data.unstarted[id]?.directory,
     current: () => fxCurrent,
+    model: modelInfo,
     onOpen: () => {
       fx.rebuild()
       saveOpen()
@@ -2259,6 +2269,9 @@ app.whenReady().then(async () => {
   // AI Gateway's model lists: fetched again once a day old, checked at launch and every hour.
   setTimeout(() => void gateway.refreshModelsIfStale(), 10_000)
   setInterval(() => void gateway.refreshModelsIfStale(), 60 * 60_000)
+  const refreshPrices = () => void modelPrices.refreshIfStale().catch((err) => console.error("[ctrl] model prices refresh failed", err))
+  setTimeout(refreshPrices, 10_000)
+  setInterval(refreshPrices, 60 * 60_000)
   if (!store.data.ui.agentsPrompted) {
     win!.webContents.once("did-finish-load", () =>
       setTimeout(() => {

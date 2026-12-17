@@ -122,3 +122,24 @@ describe("fx v1 log", () => {
     )
   })
 })
+
+describe("fx v2 log: spend", () => {
+  const usage = (seq, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens) =>
+    line(seq, 200, "set", `,"key":"usage","value":${JSON.stringify({ input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens: 0 })}`)
+  const call = (seq, model, input_tokens, output_tokens) => item(seq, 200, "model_call", { provider: "gateway", model, input_tokens, output_tokens })
+
+  test("each model call gets the tokens the session's totals grew by, uncached input apart", () => {
+    const spend = store.emptySpend()
+    store.readSpend(spend, [usage(1, 1000, 10, 0, 900), call(2, "acme/a", 1000, 10), item(3, 200, "assistant", { text: "hi" })].join("\n"))
+    // Read in two goes, like new lines appended to the log.
+    store.readSpend(spend, [usage(4, 2100, 30, 900, 1100), call(5, "acme/b", 1100, 20)].join("\n"))
+    assert.deepEqual(spend.calls, [
+      { provider: "gateway", model: "acme/a", usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 900 } },
+      { provider: "gateway", model: "acme/b", usage: { input: 0, output: 20, cacheRead: 900, cacheWrite: 200 } },
+    ])
+    assert.deepEqual(spend.last, { provider: "gateway", model: "acme/b", used: 1120 })
+    // Totals before their call line stay pending; totals that went down start over.
+    store.readSpend(spend, usage(6, 50, 5, 0, 0))
+    assert.deepEqual(spend.pending, { input: 50, output: 5, cacheRead: 0, cacheWrite: 0 })
+  })
+})

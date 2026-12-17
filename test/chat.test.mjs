@@ -53,6 +53,7 @@ function openCodeChat(opts) {
     asked: () => opts?.asked ?? [],
     settled: (id, answer) => settled.push([id, answer]),
     gone: (id) => gone.push(id),
+    model: opts?.model,
   })
   return { chat, calls, pendingAsked, gone, settled }
 }
@@ -170,15 +171,15 @@ describe("OpenCodeChat", () => {
     const { chat, calls } = openCodeChat({
       session: { cost: 1.5 },
       messages: [
-        { type: "assistant", model, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } } },
-        { type: "user" },
-        { type: "assistant", model, tokens: tokens(100) },
-        { type: "assistant", model, tokens: tokens(1) },
+        { id: "a3", type: "assistant", model, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } } },
+        { id: "u1", type: "user" },
+        { id: "a2", type: "assistant", model, tokens: tokens(100) },
+        { id: "a1", type: "assistant", model, tokens: tokens(1) },
       ],
       models: [{ providerID: "p", id: "m", limit: { context: 200000 } }, { providerID: "p", id: "other", limit: {} }],
     })
     assert.deepEqual(await chat.stats("ses_a"), { cost: 1.5, context: { used: 104, limit: 200000 } })
-    assert.deepEqual(calls.find((c) => c[0] === "message.list")[1], { sessionID: "ses_a", limit: 20, order: "desc" })
+    assert.deepEqual(calls.find((c) => c[0] === "message.list")[1], { sessionID: "ses_a", limit: 50, order: "desc", type: "assistant" })
     // The model list is read once per run, whatever the number of stats.
     await chat.stats("ses_a")
     assert.equal(calls.filter((c) => c[0] === "model.list").length, 1)
@@ -186,8 +187,56 @@ describe("OpenCodeChat", () => {
 
   test("stats: no context without a message that used tokens, and no limit for an unknown model", async () => {
     assert.deepEqual(await openCodeChat({ messages: [{ type: "user" }] }).chat.stats("ses_a"), { cost: 0, context: null })
-    const unknown = openCodeChat({ messages: [{ type: "assistant", model: { providerID: "x", id: "y" }, tokens: tokens(10) }] })
+    const unknown = openCodeChat({ messages: [{ id: "a1", type: "assistant", model: { providerID: "x", id: "y" }, tokens: tokens(10) }] })
     assert.deepEqual(await unknown.chat.stats("ses_a"), { cost: 0, context: { used: 14, limit: null } })
+  })
+
+  test("stats: spend at AI Gateway's price where it lists the model, opencode's cost elsewhere", async () => {
+    const gw = { providerID: "vercel", id: "acme/fast" }
+    const other = { providerID: "local", id: "llama" }
+    // $1 per 1M uncached input, $10 per 1M output (reasoning too), $0.1 per 1M cache read, cache write at input
+    const info = { context: 100000, price: { input: [{ min: 0, cost: 1e-6 }], output: [{ min: 0, cost: 1e-5 }], cacheRead: [{ min: 0, cost: 1e-7 }] } }
+    const usage = (input, output, reasoning, read, write) => ({ input, output, reasoning, cache: { read, write } })
+    const done = { created: 1, completed: 2 }
+    const messages = [
+      { id: "a3", type: "assistant", time: { created: 3 }, model: gw, tokens: usage(1000, 0, 0, 0, 0), cost: 0.5 },
+      { id: "a2", type: "assistant", time: done, model: other, tokens: usage(10, 10, 0, 0, 0), cost: 0.25 },
+      { id: "a1", type: "assistant", time: done, model: gw, tokens: usage(1000, 100, 100, 1_000_000, 1000), cost: 9 },
+    ]
+    const { chat, calls } = openCodeChat({
+      // 0.25 more than its messages: a title or a compaction, kept at opencode's price
+      session: { cost: 10 },
+      messages,
+      model: (providerID, id) => (providerID === "vercel" && id === "acme/fast" ? info : undefined),
+    })
+    // a3: 0.001, a2: 0.25 (opencode's), a1: 0.001 + 0.002 + 0.1 + 0.001, rest: 0.25
+    const { cost, context } = await chat.stats("ses_a")
+    assert.equal(cost.toFixed(6), "0.605000")
+    // AI Gateway's context window comes first: no model list needed.
+    assert.deepEqual(context, { used: 1000, limit: 100000 })
+    assert.equal(calls.filter((c) => c[0] === "model.list").length, 0)
+    // Finished messages are kept; the running one (a3) is read again as it grows.
+    messages[0].tokens = usage(2000, 0, 0, 0, 0)
+    assert.equal((await chat.stats("ses_a")).cost.toFixed(6), "0.606000")
+  })
+
+  test("stats: lists older pages until it reaches the messages it knows", async () => {
+    const pages = {
+      first: { data: [{ id: "a3", type: "assistant", time: { created: 3, completed: 4 }, cost: 1 }], cursor: { next: "older" } },
+      older: { data: [{ id: "a2", type: "assistant", time: { created: 2, completed: 3 }, cost: 2 }, { id: "a1", type: "assistant", time: { created: 1, completed: 2 }, cost: 4 }], cursor: { next: null } },
+    }
+    const { client, calls } = fakeClient()
+    client.message.list = async (input) => (calls.push(["message.list", input]), input.cursor ? pages[input.cursor] : pages.first)
+    client.session.get = async () => ({ cost: 7, location: { directory: "/proj" } })
+    const chat = new OpenCodeChat({ client: () => client, pending: () => [], model: () => undefined })
+    assert.equal((await chat.stats("ses_a")).cost, 7)
+    assert.equal(calls.filter((c) => c[0] === "message.list").length, 2)
+    // Next time the first page reaches a known message: no older page.
+    calls.length = 0
+    pages.first.data.unshift({ id: "a4", type: "assistant", time: { created: 5, completed: 6 }, cost: 8 })
+    client.session.get = async () => ({ cost: 15, location: { directory: "/proj" } })
+    assert.equal((await chat.stats("ses_a")).cost, 15)
+    assert.deepEqual(calls.map((c) => c[1].cursor ?? "first"), ["first"])
   })
 
   test("page asks for the newest messages, with detail when asked", async () => {
