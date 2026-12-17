@@ -101,7 +101,7 @@ but they can't be continued.
 | Turns keep running when ctrl quits | ✅ | ❌ | fx has no background service: quitting stops the turn |
 | Sessions open at quit come back | ✅ | ✅ | fx: their `fx acp` processes start again at launch, one at a time |
 | Status: running | ✅ | ✅ | fx: its `fx acp` process, else `recovery.json` (the turn in progress) or the end of its log |
-| Status: needs you (permission) | ✅ | ⚠️ | fx: only for sessions ctrl runs (a permission waiting in their `fx acp` process); fx asks its questions in plain text |
+| Status: needs you (permission, question) | ✅ | ⚠️ | fx: only for sessions ctrl runs (a permission waiting in their `fx acp` process); questions: ctrl's own, so both |
 | Status: failed | ✅ | ⚠️ | fx: only for sessions ctrl runs (the turn's error from `fx acp`) |
 | `ctrl session read` of a turn in progress | ✅ | ✅ | fx: logs each step as it happens |
 | Status: finished, unread | ✅ | ✅ | fx: read state kept by ctrl |
@@ -131,8 +131,8 @@ but they can't be continued.
 | Remote control: chat on the phone | ✅ | ✅ | fx sessions made in a terminal open read-only |
 | Chat on the desktop | ✅ | ✅ | Every session, always (no terminal). fx sessions made in a terminal open read-only |
 | Chat: queued messages (inbox) | ✅ | ⚠️ | fx: a message sent mid-turn steers; it waits in the inbox until fx takes it (fx has no queue yet: vercel-labs/fx#1786) |
-| Chat: question forms | ✅ | ❌ | fx 0.0.17 asks its questions in plain text over ACP (vercel-labs/fx#1879 brings forms) |
-| Chat: answered questions stay in the conversation | ✅ | ❌ | opencode: the `question` tool's from its tool call, forms posted on their own kept by ctrl (`src/main/questions.ts`) · fx: no forms yet |
+| Chat: question forms | ✅ | ✅ | ctrl's own `ask_user` tool over MCP (`src/main/ask.ts`): opencode through its global config (its `question` tool turned off while ctrl runs), fx per session over ACP (`mcpServers`). The call waits for your answer; ctrl quitting fails it |
+| Chat: answered questions stay in the conversation | ✅ | ✅ | ctrl keeps them and draws each in place of its tool call (`src/main/questions.ts`) · opencode: also its `question` tool's in older sessions, and forms posted on their own |
 | Chat: `/` commands (desktop and phone) | ✅ | ❌ | opencode: `/compact` (`session.compact`, queued after a running turn) · fx: lists no commands over ACP (`availableCommands: []`) and reads `/compact` as a plain message |
 | Chat: compactions shown in the conversation | ✅ | ❌ | opencode: its compaction messages (running, done, failed) · fx: sends no compaction event over ACP |
 | Chat: cost and context under the composer | ✅ | ⚠️ | fx: context from its `usage_update`, no cost |
@@ -166,6 +166,9 @@ simply hidden for harnesses that don't implement it.
      `src/main/opencode-chat.ts` reads opencode's client; `src/main/fx-chat.ts` runs `fx acp` and builds the
      items from its updates (`src/main/acp/`, reusable for any agent that speaks ACP). `src/main/chat.ts`
      routes the chat views to them.
+   - Questions: give its sessions ctrl's question server (`src/main/ask.ts`, an MCP server over HTTP) with a URL
+     or metadata that says which session asks, turn its own question tool off, and set `ask` on the tool part
+     of a call to it (`ChatPart`), so the chat draws the question there.
    - `skillFolders()`: the global folders it loads skills from, for its column in Settings → Skills.
 5. **Support table** above: add a column and fill in what works.
 

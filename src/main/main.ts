@@ -60,6 +60,8 @@ import { loadShellEnv } from "./shell-env"
 import { DesktopChat } from "./desktop-chat"
 import { cleanImages, RemoteServer, type FormAnswer, type RemoteSnapshot } from "./remote"
 import { createChat } from "./chat"
+import { AskServer, writeAskServer } from "./ask"
+import { Questions } from "./questions"
 import { fileResponse, MediaFiles } from "./media"
 import { createSlash } from "./slash"
 import { Store } from "./store"
@@ -148,7 +150,10 @@ const rebuildSessions = () => {
     started: (id) => harnessOf(id) !== "fx" || !!fx.get(id)?.used,
   })
   if (merged.started.length) store.dropUnstarted(merged.started)
-  sessions = merged.sessions.sort((a, b) => b.updated - a.updated)
+  sessions = merged.sessions
+    // ctrl's own questions (src/main/questions.ts): the harness sees a tool call running.
+    .map((s): SessionItem => (questions.waits(s.id) ? { ...s, status: "needs-input", statusDetail: "Waiting for your answer" } : s))
+    .sort((a, b) => b.updated - a.updated)
 }
 const sessionByID = (id: string) => sessions.find((s) => s.id === id)
 /** What ctrl reads from the harness a session belongs to (src/main/harness.ts). */
@@ -283,11 +288,12 @@ const fx: FxSessions = new FxSessions({
 const fxReadOnly = (id: string) => !store.isFxChat(id) && !store.data.unstarted[id]
 
 /** fx sessions run over `fx acp`, one process per open session (src/main/fx-chat.ts). */
-const fxChat = new FxChat(
+const fxChat: FxChat = new FxChat(
   {
     bin: () => (fxCheck.state === "ok" ? fxCheck.bin : undefined),
     env: () => ({ ...childEnv(), ...fxEnv(), FX_AUTO_UPGRADE: "0", FX_SOUND: "off" }),
     readOnly: fxReadOnly,
+    askUrl: (route): string | null => askServer.url(route),
     directory: (id) => fx.get(id)?.directory ?? store.data.unstarted[id]?.directory,
     current: () => fxCurrent,
     onOpen: () => {
@@ -476,6 +482,38 @@ const listedSession = async (created: { id: string }) => {
   return sessionByID(created.id) ? created.id : null
 }
 
+/** Questions agents ask with ctrl's `ask_user` tool, in every harness (src/main/questions.ts). */
+const questions = new Questions({
+  kept: store.askedForms,
+  changed: (sessionID) => {
+    chatChanged(sessionID, false)
+    sessionsChanged()
+  },
+})
+
+/** Serves that tool over MCP to opencode (its config) and fx (each session over ACP): src/main/ask.ts. */
+const askServer: AskServer = new AskServer({
+  questions,
+  session: async (route, meta): Promise<string | null> => {
+    const opencodeID = meta["ai.opencode/sessionID"]
+    if (route === "opencode") return typeof opencodeID === "string" ? opencode.rootSession(opencodeID) : null
+    return route.startsWith("fx/") ? (fxChat.sessionFor(route.slice(3)) ?? null) : null
+  },
+})
+/** Resolves once the question server listens (or failed to). */
+let askStarted: Promise<void> = Promise.resolve()
+
+/** Points opencode's config at the question server (or takes it out: null), and makes opencode read it. */
+const syncAskConfig = async (url: string | null) => {
+  // Test and screenshot runs share the sandbox's config with the app they look at.
+  if (headless) return
+  try {
+    if (writeAskServer(url)) await opencode.reloadConfig(false)
+  } catch (err) {
+    console.error("[ctrl] opencode config for questions", err)
+  }
+}
+
 /** Local images and videos agent replies show, served to the chat view and the phone (src/main/media.ts). */
 const media = new MediaFiles({ directory: (sessionID) => sessionByID(sessionID)?.directory, home: homedir() })
 
@@ -486,6 +524,7 @@ const chat = createChat({
   title: (sessionID) => sessionByID(sessionID)?.title,
   slash,
   media: (sessionID, items) => media.annotate(sessionID, items),
+  questions,
 })
 
 const desktopChat = new DesktopChat({
@@ -605,6 +644,7 @@ const recheckOpencode = async () => {
     opencode.start().catch(report)
     void opencode.ready.then(seedFavorites)
     void gateway.syncOpencode()
+    void Promise.all([askStarted, opencode.ready]).then(() => syncAskConfig(askServer.url("opencode")))
     // On screen at launch unless an fx session takes its place (restoreOpen).
     if (!fxCurrent) showOpencode = true
   }
@@ -2223,7 +2263,12 @@ app.whenReady().then(async () => {
   // Both checks first: the session on screen at quit comes back, whichever harness it belongs to.
   // The relay first: fx sessions reopened at launch get its address (src/main/gateway).
   const relay = gatewayRelay.start().catch((err) => console.error("[ctrl] AI Gateway relay failed", err))
-  void Promise.all([recheckOpencode(), recheckFx(), relay])
+  // Before fx sessions reopen too: each gets the question server's address.
+  askStarted = askServer.start(store.data.askServer).then(
+    (address) => store.setAskServer(address),
+    (err) => console.error("[ctrl] question server failed", err),
+  )
+  void Promise.all([recheckOpencode(), recheckFx(), relay, askStarted])
     .finally(harnessesChecked)
     .then(restoreOpen)
   search.start()
@@ -2269,8 +2314,16 @@ app.on("activate", () => {
   win.show()
 })
 
+let askConfigCleared = false
 app.on("before-quit", (event) => {
   quitting = true
+  // opencode outlives ctrl: without ctrl, its agents ask with its own question tool again.
+  if (!askConfigCleared && opencodeStarted && !headless) {
+    askConfigCleared = true
+    event.preventDefault()
+    void syncAskConfig(null).finally(() => app.quit())
+    return
+  }
   // Finish deletions that were waiting out their undo window first.
   if (!pendingDeletes.size) return
   event.preventDefault()
@@ -2290,5 +2343,6 @@ app.on("will-quit", () => {
   tools.stop()
   worktrees.stop()
   gatewayRelay.stop()
+  askServer.stop()
   updater.stop()
 })

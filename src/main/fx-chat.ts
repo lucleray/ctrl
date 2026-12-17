@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import { spawn as spawnProcess, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { existsSync } from "node:fs"
 import { open as openFile, stat } from "node:fs/promises"
@@ -7,7 +8,8 @@ import { Transcript, type SessionUpdate } from "./acp/transcript"
 import { fxID, rawID, type LiveStatus } from "./fx"
 import { parseLogLines, sessionLog } from "./fx-store"
 import type { HarnessChat } from "./harness"
-import type { ChatPending, FormAnswer } from "./remote"
+import { ASK_SERVER } from "./questions"
+import type { ChatPending } from "./remote"
 import type { ChatItem, ChatPage, ChatQueued } from "./remote-chat"
 import type { ChatAttachment, ChatStats, ModelRef } from "../shared/types"
 
@@ -50,6 +52,8 @@ type Deps = {
   onStatus(sessionID: string, status: LiveStatus | undefined): void
   /** The process is gone. */
   onExit(sessionID: string, code: number | null): void
+  /** ctrl's question server for this route (src/main/ask.ts), null while it isn't up: each session gets it over ACP. */
+  askUrl?(route: string): string | null
   /** Tests: a fake agent instead of a real process. */
   spawn?: (bin: string, args: string[], opts: { cwd: string; env: Record<string, string> }) => ChildProcessWithoutNullStreams
   now?: () => number
@@ -66,6 +70,8 @@ type ConfigOption = { id: string; currentValue?: unknown; options?: { value: str
 
 type Open = {
   sessionID: string
+  /** In its question server's URL (`fx/<token>`), so ctrl knows which session asks */
+  token: string
   proc: ChildProcessWithoutNullStreams
   client: AcpClient
   transcript: Transcript
@@ -165,7 +171,7 @@ export class FxChat implements HarnessChat {
         const result = await session.client.request<{ configOptions?: ConfigOption[] }>("session/load", {
           sessionId: rawID(sessionID),
           cwd: session.cwd,
-          mcpServers: [],
+          mcpServers: this.mcpServers(session),
         })
         session.config = result?.configOptions ?? []
       } catch (err) {
@@ -271,7 +277,7 @@ export class FxChat implements HarnessChat {
       const text = opts.instructions?.trim()
       const result = await session.client.request<{ sessionId: string; configOptions?: ConfigOption[] }>("session/new", {
         cwd: opts.cwd,
-        mcpServers: [],
+        mcpServers: this.mcpServers(session),
         ...(text ? { systemPrompt: [{ type: "text", text }] } : {}),
       })
       if (!result?.sessionId) throw new Error("fx returned no session id")
@@ -302,6 +308,18 @@ export class FxChat implements HarnessChat {
     }
   }
 
+  /** ctrl's question server, for `session/new` and `session/load` (fx takes HTTP MCP servers). */
+  private mcpServers(session: Open) {
+    const url = this.deps.askUrl?.(`fx/${session.token}`)
+    return url ? [{ type: "http", name: ASK_SERVER, url, headers: [] }] : []
+  }
+
+  /** The session whose process has this token (its question server's URL). */
+  sessionFor(token: string): string | undefined {
+    for (const o of this.open.values()) if (o.token === token && o.registered) return o.sessionID
+    return undefined
+  }
+
   /** Stops the session's process (its turn with it); the session stays on disk. */
   close(sessionID: string) {
     const session = this.open.get(sessionID)
@@ -324,6 +342,7 @@ export class FxChat implements HarnessChat {
     const client = new AcpClient(proc as unknown as AcpTransport)
     const session: Open = {
       sessionID,
+      token: randomBytes(12).toString("base64url"),
       proc,
       client,
       transcript: new Transcript(this.deps.now),
@@ -554,10 +573,6 @@ export class FxChat implements HarnessChat {
     const kind = decision === "once" ? "allow_once" : decision === "always" ? "allow_always" : "reject_once"
     const option = permission.options.find((o) => o.kind === kind) ?? permission.options.find((o) => o.kind.startsWith(decision === "reject" ? "reject" : "allow"))
     permission.resolve(option ? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } })
-  }
-
-  async answer(_sessionID: string, _formID: string, _answer: FormAnswer | null) {
-    // fx 0.0.17 asks its questions in plain text (vercel-labs/fx#1879 brings forms).
   }
 
   model = {

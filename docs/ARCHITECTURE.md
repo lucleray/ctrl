@@ -251,9 +251,18 @@ phone ──http──► 100.x.y.z:7337 (src/main/remote.ts) ──► list: sn
 - **Chat view (opencode):** `src/main/remote-chat.ts` reads one page of `message.list` (newest 40, older ones
   by cursor) and flattens it (text, thinking markers, tool one-liners). Any event about a session someone is
   chatting in re-reads the newest page, at most every 300ms, and the phone patches messages by id. Sending is
-  `session.prompt`, stop is `session.interrupt`, permissions go through `permission.reply`. Questions are opencode
-  forms: `opencode.ts` keeps each pending form's fields, the phone draws them and answers with `session.form.reply`
-  (Dismiss: `session.form.cancel`). Markdown renders
+  `session.prompt`, stop is `session.interrupt`, permissions go through `permission.reply`. Questions come
+  from ctrl's `ask_user` tool, for every harness (below); forms posted to opencode on their own (`orch ask`) are
+  opencode forms: `opencode.ts` keeps each pending form's fields, the phone draws them and answers with
+  `session.form.reply` (Dismiss: `session.form.cancel`).
+- **Questions** (`src/main/questions.ts`, `src/main/ask.ts`): ctrl serves one MCP tool, `ask_user`, on
+  127.0.0.1 under a secret path. opencode reaches it through its global config (`mcp.servers.ctrl`, native tool
+  list, opencode's `question` tool denied), and names the calling session in `_meta["ai.opencode/sessionID"]`
+  (a subagent's goes to its root); fx gets it in `session/new` / `session/load`'s `mcpServers`, at a URL with a
+  token per `fx acp` process. A call holds its HTTP request open until the form is answered or dismissed
+  (`Questions`), so a chat closing changes nothing; ctrl quitting fails the call. `chat.ts` adds the waiting
+  questions to the harness's pending list, routes their answers, and replaces each tool call with its card
+  (`Questions.place`). Markdown renders
   on the phone with markdown-it, raw HTML off and unsafe link schemes refused.
 - **Images and videos in replies** (`src/shared/media.ts`, `src/main/media.ts`): `![alt](path)` renders as a
   placeholder span, which both clients turn into `<img>` / `<video>` after drawing. Local files go through ctrl:
