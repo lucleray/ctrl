@@ -14,7 +14,7 @@ The one-liner in the [README](../README.md#-install) installs the latest release
   **Settings → About** has a manual check. The same one-liner also reinstalls.
 - **First launch:** a welcome screen shows which harnesses (fx, opencode) are installed, with install commands
   for the missing ones. With both, you pick the one new sessions start with. **Settings → About → Welcome
-  screen** shows it again. Then ctrl offers to install the `ctrl` skill and command line (also in **Settings → Agents**), so agents can drive ctrl and read sessions you drag onto the terminal.
+  screen** shows it again. Then ctrl offers to install the `ctrl` skill and command line (also in **Settings → Agents**), so agents can drive ctrl and read sessions you drag onto a chat.
 - **Uninstall:** delete `/Applications/ctrl.app` and `~/Library/Application Support/ctrl`, plus
   `~/.config/opencode/skills/ctrl` if you installed the skill,
   and `~/.local/bin/ctrl` if you installed the command line. Your opencode sessions aren't touched.
@@ -39,10 +39,10 @@ The one-liner in the [README](../README.md#-install) installs the latest release
 - **ctrl instructions** (on by default): an invisible session instruction entry (`ctrl.cli`) telling the agent it
   runs inside ctrl and how to look around with the `ctrl` CLI (`session get self`, `space get self`, the other
   sessions and resources in its space). Added when ctrl creates a session, and synced on the session on screen,
-  so older sessions or ones started from the TUI get it (or lose it, when turned off) once you open them. Text
+  so older sessions or ones started in opencode itself get it (or lose it, when turned off) once you open them. Text
   in `src/shared/ctrl-instructions.ts`
 - ⌘1–9 jumps to the Nth visible session; hold ⌘ to see the numbers
-- Drag a session onto the terminal to reference it: ctrl pastes `@session[Title](id)` (`session[…]` in
+- Drag a session onto a chat (or an fx terminal) to reference it: ctrl pastes `@session[Title](id)` (`session[…]` in
   fx, where `@` attaches a file) and
   the agent reads its context with `ctrl session read <id>` (the ctrl skill and the ctrl instruction tell it
   to). ctrl installs the skill into `~/.config/opencode/skills` as a copy it manages (`src/main/skill.ts`),
@@ -57,12 +57,12 @@ The one-liner in the [README](../README.md#-install) installs the latest release
 
 ## Let agents drive ctrl
 
-Agents in ctrl's terminals can run `ctrl` to create spaces and sessions, file and archive them, reference
+Agents in ctrl's sessions can run `ctrl` to create spaces and sessions, file and archive them, reference
 one session from another, change settings and switch what's on screen. Ask them in plain words ("start a
 session per PR in the reviews space"); the `ctrl` skill tells them how.
 
 - The installer links it at `~/.local/bin/ctrl`, and the first launch offers to install the ctrl skill
-  that teaches agents about it. Inside ctrl's terminals it works either way.
+  that teaches agents about it. Inside ctrl's sessions it works either way.
 - **Settings → Agents → ctrl command line** shows its status, and warns if `~/.local/bin` isn't in your PATH
   or another `ctrl` comes first.
 - Agents can archive sessions but never delete them. What they archive shows the usual undo toast, so ⌘Z

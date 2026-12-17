@@ -205,6 +205,19 @@ describe("sessions", () => {
     assert.equal(run("session ref", { session: "ses_a", for: "fx" }).ref, "session[A b c d](ses_a)")
   })
 
+  test("--no-submit puts text in an opencode chat once it's on screen, never sends it", async () => {
+    const sessions = [session("ses_a"), session("ses_b")]
+    const { host, run, calls } = setup({ sessions, current: "ses_a" })
+    let current = "ses_a"
+    host.currentSessionID = () => current
+    host.openSession = (id) => (current = id)
+    host.type = async (id, text) => void calls.push(["type", id, text])
+    host.prompt = async () => assert.fail("sent")
+    await assert.rejects(run("session send", { session: "ses_b", text: "hi", submit: false }), (err) => err.code === "CONFLICT")
+    assert.deepEqual(await run("session send", { session: "ses_b", text: "hi", submit: false, focus: true }), { id: "ses_b", submitted: false })
+    assert.deepEqual(calls, [["type", "ses_b", "hi"]])
+  })
+
   test("toasts can link to a session", () => {
     const { run, calls } = setup({ sessions: list })
     assert.deepEqual(run("ui toast", { message: "hi", view: "name:Fix the build" }), { id: "t1" })

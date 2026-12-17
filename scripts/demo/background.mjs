@@ -137,12 +137,11 @@ const session = api("post", "/api/session", { location: { directory }, title: "R
 api("post", `/api/session/${session.id}/prompt`, { text: FIRST })
 console.log(`[demo] ${session.id} waits for a shell and a subagent`)
 
-// Chat view, in a space, no welcome screen.
+// In a space, no welcome screen.
 const statePath = join(DEMO, "ctrl/state.json")
 const state = JSON.parse(readFileSync(statePath, "utf8"))
 state.ui.onboarded = true
 state.ui.resourcesOpen = false
-state.settings.sessionView = "chat"
 state.assignments[session.id] = state.assignments[ids.loopback]
 writeFileSync(statePath, JSON.stringify(state, null, 2))
 writeFileSync(join(DEMO, "background.json"), JSON.stringify({ sessionID: session.id }))

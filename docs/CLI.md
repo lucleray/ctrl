@@ -149,8 +149,8 @@ Wherever a command takes a session or a space, it also takes a selector:
   `send` followed by `session wait --for done` can't see the idle state from before the prompt.
 - **Typing vs sending:** `--submit` (and `session send`) sends through the opencode service, which works in
   the background. Typing without sending (`session send --no-submit`, `session reference` without
-  `--submit`) needs the session's terminal: opencode has one TUI, so the session must be on screen
-  (`--focus`), while fx sessions get typed into in the background.
+  `--submit`) puts the text in the session's prompt: for opencode, the chat composer on screen, so the
+  session must be there (`--focus`), while fx terminal sessions get typed into in the background.
 - **`session new` always replies within 12s,** under the default `--timeout`: creating, renaming and
   prompting share one budget. If the harness is stuck, the `TIMEOUT` error's `hint` says whether the session
   was created and what to run next, instead of the CLI waiting silently.
@@ -184,7 +184,7 @@ first launch ──► toast "Let agents read your sessions and drive ctrl?" ─
 - **First launch:** after the welcome screen, one toast offers to set up agents: the ctrl skill, plus the
   link if it's missing. Existing installs get the same offer once.
 - **Inside ctrl's terminals:** works even without the link. ctrl puts its CLI first in `PATH` and sets
-  `CTRL_SOCKET` in the TUI and fx terminals, and the installed app adds it to the `PATH` of the opencode
+  `CTRL_SOCKET` in fx's processes, and the installed app adds it to the `PATH` of the opencode
   service it starts.
 - **Settings → Agents → ctrl command line** shows where it's linked, warns when the folder isn't in `PATH` or
   another `ctrl` comes first, and installs, relinks or uninstalls it with the skill.

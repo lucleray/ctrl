@@ -4,28 +4,19 @@ import { FitAddon } from "@xterm/addon-fit"
 import { WebglAddon } from "@xterm/addon-webgl"
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes"
 import { WebLinksAddon } from "@xterm/addon-web-links"
-import type { Harness, TermInfo } from "../shared/types"
+import type { TermInfo } from "../shared/types"
 import { onLinkHover, onLinkLeave, resolveLink } from "./wrapped-links" // wrapped-links
 
-/**
- * opencode: fallback colors before the TUI paints; the padding then tracks the TUI's own background.
- * fx: it picks fx-light or fx-dark from the background it reads back (OSC 11), so these decide its look.
- */
-const PALETTES: Record<Harness, Record<"light" | "dark", Record<string, string>>> = {
-  opencode: {
-    light: { background: "#eff1f5", foreground: "#4c4f69", cursor: "#4c4f69" },
-    dark: { background: "#1e1e2e", foreground: "#cdd6f4", cursor: "#cdd6f4" },
-  },
-  fx: {
-    light: { background: "#ffffff", foreground: "#1f1f1f", cursor: "#1f1f1f", selectionBackground: "#cfe0fc" },
-    dark: { background: "#1c1c1b", foreground: "#e9e9e7", cursor: "#e9e9e7", selectionBackground: "#3a4a63" },
-  },
+/** fx picks fx-light or fx-dark from the background it reads back (OSC 11), so these decide its look. */
+const PALETTES: Record<"light" | "dark", Record<string, string>> = {
+  light: { background: "#ffffff", foreground: "#1f1f1f", cursor: "#1f1f1f", selectionBackground: "#cfe0fc" },
+  dark: { background: "#1c1c1b", foreground: "#e9e9e7", cursor: "#e9e9e7", selectionBackground: "#3a4a63" },
 }
 
-const palette = (harness: Harness, dark: boolean) => PALETTES[harness][dark ? "dark" : "light"]
+const palette = (dark: boolean) => PALETTES[dark ? "dark" : "light"]
 
 // xterm.js doesn't encode these the way native macOS terminals do, so translate
-// them into sequences opencode and fx understand.
+// them into sequences fx understands.
 function translateKey(e: KeyboardEvent): string | null {
   const mods = (e.shiftKey ? "s" : "") + (e.ctrlKey ? "c" : "") + (e.altKey ? "a" : "") + (e.metaKey ? "m" : "")
   switch (`${mods}:${e.key}`) {
@@ -42,9 +33,8 @@ function translateKey(e: KeyboardEvent): string | null {
   }
 }
 
-// The TUIs own plain clicks (they track the mouse), so links open on ⌘-click like
-// iTerm and VS Code. Newer opencode opens clicked links itself, and terminals don't
-// report ⌘ to the app, so there a ⌘-click would open the link twice: leave it to the TUI.
+// The TUI owns plain clicks (it tracks the mouse), so links open on ⌘-click like
+// iTerm and VS Code.
 const openLink = (event: MouseEvent, uri: string) => {
   if (!event.metaKey) return
   event.preventDefault()
@@ -87,20 +77,18 @@ type Props = {
   activeID: string | null
   dark: boolean
   fontSize: number
-  /** opencode's TUI opens clicked links itself */
-  opencodeOpensLinks: boolean
   /** Terminals showing one of these sessions are read-only until it's unarchived */
   archived: Record<string, number>
-  /** The chat view covers it (Settings → Appearance → Chat UI: Unified): it keeps running but never takes focus */
+  /** A chat view covers it: it keeps running but never takes focus */
   concealed?: boolean
 }
 
 /**
- * One xterm per terminal (the opencode TUI and each fx process), stacked; only the
- * active one is visible. They all keep the same size, so switching never reflows.
+ * One xterm per fx process run as a terminal, stacked; only the active one is visible.
+ * They all keep the same size, so switching never reflows.
  */
 export const TerminalStack = forwardRef<TerminalHandle, Props>(function TerminalStack(
-  { terms, activeID, dark, fontSize, opencodeOpensLinks, archived, concealed = false },
+  { terms, activeID, dark, fontSize, archived, concealed = false },
   ref,
 ) {
   const activeRef = useRef(activeID)
@@ -131,16 +119,14 @@ export const TerminalStack = forwardRef<TerminalHandle, Props>(function Terminal
 
   const active = terms.find((t) => t.id === activeID)
   return (
-    <div className={`terminal-stack${concealed ? " concealed" : ""}`} style={{ background: palette(active?.harness ?? "fx", dark).background }}>
+    <div className={`terminal-stack${concealed ? " concealed" : ""}`} style={{ background: palette(dark).background }}>
       {terms.filter((t) => t.view !== "chat").map((t) => (
         <TermPane
           key={t.id}
           id={t.id}
-          harness={t.harness}
           active={t.id === activeID}
           dark={dark}
           fontSize={fontSize}
-          opensLinks={t.harness === "opencode" && opencodeOpensLinks}
           locked={isLocked(t)}
         />
       ))}
@@ -151,32 +137,24 @@ export const TerminalStack = forwardRef<TerminalHandle, Props>(function Terminal
 
 const TermPane = memo(function TermPane({
   id,
-  harness,
   active,
   dark,
   fontSize,
-  opensLinks,
   locked,
 }: {
   id: string
-  harness: Harness
   active: boolean
   dark: boolean
   fontSize: number
-  /** The TUI opens clicked links itself, so ctrl leaves them alone */
-  opensLinks: boolean
   /** Archived session on screen: scrolling only, other input is dropped */
   locked: boolean
 }) {
   const el = useRef<HTMLDivElement>(null)
-  const wrap = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal>(null)
   const fitRef = useRef<FitAddon>(null)
   const initial = useRef({ dark, fontSize })
-  const fallback = useRef(palette(harness, dark))
-  fallback.current = palette(harness, dark)
-  const tuiLinks = useRef(opensLinks)
-  tuiLinks.current = opensLinks
+  const theme = useRef(palette(dark))
+  theme.current = palette(dark)
   const lockedRef = useRef(locked)
   lockedRef.current = locked
 
@@ -188,11 +166,11 @@ const TermPane = memo(function TermPane({
       allowProposedApi: true,
       macOptionIsMeta: true,
       cursorBlink: true,
-      // opencode draws full screen; fx renders inline and leaves the transcript in scrollback.
-      scrollback: harness === "fx" ? 10_000 : 0,
-      theme: fallback.current,
+      // fx renders inline and leaves the transcript in scrollback.
+      scrollback: 10_000,
+      theme: theme.current,
       // OSC 8 hyperlinks (e.g. markdown links the TUI renders)
-      linkHandler: { activate: (e, uri) => tuiLinks.current || openLink(e, uri), allowNonHttpProtocols: true },
+      linkHandler: { activate: openLink, allowNonHttpProtocols: true },
     })
     termRef.current = t
     const fit = new FitAddon()
@@ -204,11 +182,11 @@ const TermPane = memo(function TermPane({
     t.loadAddon(
       new WebLinksAddon(
         (event, uri) => {
-          if (!event.metaKey || tuiLinks.current) return
+          if (!event.metaKey) return
           event.preventDefault()
           void resolveLink(uri).then(window.ctrl.openExternal) // wrapped-links (was: openLink)
         },
-        { hover: (_e, uri, range) => tuiLinks.current || onLinkHover(t, uri, range), leave: onLinkLeave }, // wrapped-links
+        { hover: (_e, uri, range) => onLinkHover(t, uri, range), leave: onLinkLeave }, // wrapped-links
       ),
     )
     t.attachCustomKeyEventHandler((e) => {
@@ -225,19 +203,6 @@ const TermPane = memo(function TermPane({
     } catch {}
     fit.fit()
 
-    // opencode paints its own background: match the padding around the terminal to it.
-    let sampleTimer: ReturnType<typeof setTimeout> | undefined
-    const sampleBg = () => {
-      const cell = t.buffer.active.getLine(t.buffer.active.viewportY)?.getCell(0)
-      const color = cell?.isBgRGB() ? `#${cell.getBgColor().toString(16).padStart(6, "0")}` : fallback.current.background
-      if (wrap.current) wrap.current.style.background = color
-    }
-    const written = () => {
-      if (harness !== "opencode") return
-      clearTimeout(sampleTimer)
-      sampleTimer = setTimeout(sampleBg, 100)
-    }
-
     // Chunks before the backlog arrives are queued; afterwards, skip what the backlog already holds.
     let attached = false
     let end = 0
@@ -249,12 +214,12 @@ const TermPane = memo(function TermPane({
         return
       }
       if (chunkEnd <= end) return
-      t.write(chunkEnd - data.length < end ? data.slice(data.length - (chunkEnd - end)) : data, written)
+      t.write(chunkEnd - data.length < end ? data.slice(data.length - (chunkEnd - end)) : data)
       end = chunkEnd
     }
     panes.set(id, { term: t, write })
     void window.ctrl.ptyAttach(id).then((backlog) => {
-      t.write(backlog.data, written)
+      t.write(backlog.data)
       attached = true
       end = backlog.end
       const queued = early.get(id) ?? []
@@ -264,7 +229,6 @@ const TermPane = memo(function TermPane({
 
     // Debug hook for CTRL_EVAL test runs
     ;(window as unknown as { __terms: Map<string, Pane> }).__terms = panes
-    if (harness === "opencode") (window as unknown as { __term: Terminal }).__term = t
 
     const input = t.onData((d) => {
       if (!lockedRef.current || onlyWheel(d)) window.ctrl.ptyWrite(id, d)
@@ -282,19 +246,17 @@ const TermPane = memo(function TermPane({
     return () => {
       ro.disconnect()
       cancelAnimationFrame(raf)
-      clearTimeout(sampleTimer)
       panes.delete(id)
       early.delete(id)
       input.dispose()
       resize.dispose()
       t.dispose()
     }
-  }, [id, harness])
+  }, [id])
 
   useEffect(() => {
-    if (termRef.current) termRef.current.options.theme = fallback.current
-    if (harness === "fx" && wrap.current) wrap.current.style.background = fallback.current.background
-  }, [dark, harness])
+    if (termRef.current) termRef.current.options.theme = theme.current
+  }, [dark])
 
   useEffect(() => {
     const t = termRef.current
@@ -310,11 +272,7 @@ const TermPane = memo(function TermPane({
   }, [active])
 
   return (
-    <div
-      className={`terminal-pane ${active ? "active" : ""}`}
-      ref={wrap}
-      style={{ background: fallback.current.background }}
-    >
+    <div className={`terminal-pane ${active ? "active" : ""}`} style={{ background: theme.current.background }}>
       <div className="terminal" ref={el} />
     </div>
   )

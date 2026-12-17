@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { shortcutLabel } from "../shared/shortcuts"
-import { DEFAULT_SOUND_CHOICES, FONT_SIZE, harnessOf, type AppState } from "../shared/types"
+import { DEFAULT_SOUND_CHOICES, FONT_SIZE, type AppState } from "../shared/types"
 import { ArchivedBanner } from "./ArchivedBanner"
 import { ChatHome, ChatView, type ChatHandle } from "./ChatView"
 import { forgetDraft, localDrafts } from "./drafts"
@@ -31,7 +31,7 @@ const EMPTY: AppState = {
     resourcesOpen: true,
     resourcesWidth: 300,
   },
-  settings: { appearance: "system", sounds: true, soundsWhenFocused: false, soundChoices: DEFAULT_SOUND_CHOICES, fontSize: FONT_SIZE.default, defaultHarness: "opencode", defaultDirectory: null, defaultSpace: null, defaultModel: null, defaultFxModel: null, defaultModelEnabled: false, favoriteModels: [], ctrlInstructions: true, shortcuts: {}, adapterModes: {}, companion: false, remoteControl: false, sessionView: "chat", worktreeRoot: null, worktreePoolAuto: true, worktreeCleanup: true, worktreeUpdateRepos: false },
+  settings: { appearance: "system", sounds: true, soundsWhenFocused: false, soundChoices: DEFAULT_SOUND_CHOICES, fontSize: FONT_SIZE.default, defaultHarness: "opencode", defaultDirectory: null, defaultSpace: null, defaultModel: null, defaultFxModel: null, defaultModelEnabled: false, favoriteModels: [], ctrlInstructions: true, shortcuts: {}, adapterModes: {}, companion: false, remoteControl: false, worktreeRoot: null, worktreePoolAuto: true, worktreeCleanup: true, worktreeUpdateRepos: false },
   dark: false,
   spaces: [],
   assignments: {},
@@ -43,7 +43,6 @@ const EMPTY: AppState = {
   archivedResources: {},
   sessions: [],
   currentSessionID: null,
-  bridgeConnected: false,
   terms: [],
   activeTermID: null,
   tools: [],
@@ -62,7 +61,7 @@ export function App() {
   const [settings, setSettings] = useState(false)
   const [spaceSettingsID, setSpaceSettingsID] = useState<string | null>(null)
   // A prompt for ChatHome's composer (a fix-it prompt); `n` gives each one a fresh composer.
-  const [draft, setDraft] = useState<{ text: string; n: number; home?: boolean } | null>(null)
+  const [draft, setDraft] = useState<{ text: string; n: number; home?: boolean; target?: string } | null>(null)
   const editingSpace = state.spaces.find((s) => s.id === spaceSettingsID)
   // Hints stay up while ⌘ is held, so you can hop ⌘1 → ⌘3 → ⌘2 in one go.
   const { hints, cancel: cancelHints } = useJumpHints((n) => {
@@ -71,29 +70,19 @@ export function App() {
   })
   const terminal = useRef<TerminalHandle>(null)
   const chat = useRef<ChatHandle>(null)
-  // The chat view while it's on screen, else the terminal.
+  // The chat view while it's on screen, else the fx terminal.
   const focusMain = useCallback((key?: KeyboardEvent) => (chat.current ? chat.current.focus(key) : terminal.current?.focus()), [])
   // Either harness is enough: without opencode, ctrl runs fx sessions only (and the other way round).
   const ready = state.opencode.state === "ok" || state.fx.state === "ok"
   const activeTerm = state.terms.find((t) => t.id === state.activeTermID)
-  // Its terminal is read-only (TerminalStack) until it's unarchived.
+  // Read-only (ChatView, TerminalStack) until it's unarchived.
   const archivedOnScreen = activeTerm?.sessionID && state.archived[activeTerm.sessionID] ? activeTerm.sessionID : null
-  // Sessions as chat: opencode sessions show as a chat over the TUI, which keeps running underneath. fx sessions
-  // created as a chat have no TUI: their pane is the chat.
-  const chatID =
-    activeTerm?.view === "chat"
-      ? activeTerm.sessionID
-      : state.settings.sessionView === "chat" &&
-          activeTerm?.harness === "opencode" &&
-          state.currentSessionID &&
-          harnessOf(state.currentSessionID) === "opencode"
-        ? state.currentSessionID
-        : null
-  // No session on screen (the TUI's new-session screen, e.g. after archiving): a centered composer instead.
-  const chatHome =
-    state.settings.sessionView === "chat" && activeTerm?.harness === "opencode" && !state.currentSessionID && state.opencode.state === "ok"
+  // opencode sessions, and fx sessions created as a chat: their pane is the chat.
+  const chatID = activeTerm?.view === "chat" ? activeTerm.sessionID : null
+  // The opencode pane with no session (e.g. after archiving): a centered composer that starts one.
+  const chatHome = activeTerm?.harness === "opencode" && !activeTerm.sessionID && state.opencode.state === "ok"
   const checked = state.opencode.state !== "checking" && state.fx.state !== "checking"
-  // First launch, or nothing usable installed. Drawn over the terminals, which keep running underneath.
+  // First launch, or nothing usable installed. Drawn over the panes, which keep running underneath.
   const onboarding = checked && (!state.ui.onboarded || !ready)
   const stateRef = useRef(state)
   stateRef.current = state
@@ -124,7 +113,7 @@ export function App() {
   }, [])
 
   const fixTool = useCallback((id: string) => {
-    // Commands, pages and adding servers run in the background: only a fix-it prompt needs the TUI on screen.
+    // Commands, pages and adding servers run in the background: only a fix-it prompt needs the new-session screen.
     void window.ctrl.fixTool(id).then((prefilled) => {
       if (!prefilled) return
       setPalette(false)
@@ -181,13 +170,13 @@ export function App() {
     for (const id of localDrafts()) if (state.archived[id]) forgetDraft(id)
   }, [state.archived])
   useEffect(
-    () => window.ctrl.onChatDraft((text, target) => setDraft((d) => ({ text, n: (d?.n ?? 0) + 1, home: target === "home" }))),
+    () => window.ctrl.onChatDraft((text, target) => setDraft((d) => ({ text, n: (d?.n ?? 0) + 1, home: target === "home", target }))),
     [],
   )
-  // A draft for a session's chat (an fx chat session just created with text): into its composer once it's up.
-  // A home draft waits for ChatHome instead: the session it replaces is still on screen for a moment.
+  // A draft for a session's chat (an fx chat session just created with text, `ctrl session send --no-submit`): into
+  // its composer once it's up. A home draft waits for ChatHome instead: the session it replaces is still on screen for a moment.
   useEffect(() => {
-    if (!draft?.text || draft.home || !chatID || !chat.current) return
+    if (!draft?.text || draft.home || draft.target !== chatID || !chat.current) return
     chat.current.paste(draft.text)
     setDraft((d) => (d ? { ...d, text: "" } : d))
   }, [draft, chatID])
@@ -269,7 +258,6 @@ export function App() {
               activeID={state.activeTermID}
               dark={state.dark}
               fontSize={state.settings.fontSize}
-              opencodeOpensLinks={state.opencode.state === "ok" && state.opencode.opensLinks}
               archived={state.archived}
               concealed={!!chatID || chatHome}
             />
@@ -337,7 +325,7 @@ export function App() {
           />
         )}
       </main>
-      {/* A column next to main, like the sidebar on the other side: the terminal narrows. */}
+      {/* A column next to main, like the sidebar on the other side: the session narrows. */}
       {showResources && (
         <ResourcesPanel
           state={state}

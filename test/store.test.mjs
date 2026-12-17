@@ -39,14 +39,14 @@ describe("loading", () => {
     assert.equal(b.data.settings.fontSize, 15)
   })
 
-  test("older state migrates: disabled adapters, the default model toggle, CLI checks", () => {
+  test("older state migrates: disabled adapters, the default model toggle, CLI checks, the chat UI choice", () => {
     const path = file()
     writeFileSync(
       path,
       JSON.stringify({
         viewedSince: 1,
         ui: { sidebarWidth: 400 },
-        settings: { disabledAdapters: ["slack"], defaultModel: { providerID: "a", id: "b" }, cliTools: [{}], soundChoices: { failed: "Ping" } },
+        settings: { disabledAdapters: ["slack"], defaultModel: { providerID: "a", id: "b" }, cliTools: [{}], soundChoices: { failed: "Ping" }, sessionView: "terminal" },
       }),
     )
     const s = new Store(path).data.settings
@@ -54,6 +54,7 @@ describe("loading", () => {
     assert.equal(s.defaultModelEnabled, true)
     assert.equal(s.disabledAdapters, undefined)
     assert.equal(s.cliTools, undefined)
+    assert.equal(s.sessionView, undefined, "sessions are always a chat now")
     assert.equal(s.soundChoices.failed, "Ping")
     assert.equal(s.soundChoices.finished, "Hero", "missing sound choices keep their default")
     assert.equal(new Store(path).data.ui.recentsCollapsed, false, "missing ui fields keep their default")

@@ -149,10 +149,9 @@ export type SessionActivity = { shells: number; subagents: number }
 export type RunningWork = { id: string; kind: "shell" | "subagent"; title: string; started: number }
 
 /**
- * One terminal on the right. "opencode" is the single embedded opencode TUI, switched between
- * sessions in place. fx has no way to do that, so each open fx session gets its own process.
+ * A pane on the right: an fx process in a pty, or a chat (`view`). "opencode" is the one opencode chat pane,
+ * switched between sessions in place (sessionID null: its new-session screen); each open fx session gets its own.
  */
-/** A pane on the right: a pty (the opencode TUI, an fx process), or an fx session that runs as a chat (`view`) */
 export type TermInfo = { id: string; harness: Harness; sessionID: string | null; exited?: number; view?: "chat" }
 
 export type UiState = {
@@ -214,8 +213,6 @@ export type Settings = {
   companion: boolean
   /** Remote control: a web page on your Tailscale network to use ctrl from your phone (src/main/remote.ts) */
   remoteControl: boolean
-  /** How opencode sessions show: the embedded TUI, or a chat view like the phone's (src/renderer/ChatView.tsx) */
-  sessionView: SessionView
   /** Folder git worktrees are created in (src/main/worktrees); null = ~/.ctrl/worktrees */
   worktreeRoot: string | null
   /** Size each repo's warm pool from how often its worktrees are taken; off = one warm worktree per repo */
@@ -226,7 +223,6 @@ export type Settings = {
   worktreeUpdateRepos: boolean
 }
 
-export type SessionView = "terminal" | "chat"
 
 
 /**
@@ -265,15 +261,13 @@ export const DEFAULT_SOUND_CHOICES: Record<SoundEvent, string | null> = {
 export const OPENCODE_INSTALL = "curl -fsSL https://opencode.ai/v2/install | bash"
 export const OPENCODE_UPGRADE = "opencode upgrade"
 
-/** Whether a usable opencode CLI is installed; ctrl only starts the TUI once it's "ok". */
+/** Whether a usable opencode CLI is installed; ctrl only connects to its service once it's "ok". */
 export type OpencodeCheck =
   | { state: "checking" }
   | {
       state: "ok"
       version: string
       bin: string
-      /** The TUI opens clicked links itself (incl. wrapped ones), so ctrl must not open them too */
-      opensLinks: boolean
     }
   | { state: "missing"; detail?: string }
   | { state: "outdated"; version: string; min: string; bin: string }
@@ -405,10 +399,9 @@ export type AppState = {
   drafts: Record<string, string>
   sessions: SessionItem[]
   currentSessionID: string | null
-  bridgeConnected: boolean
-  /** Terminals the renderer keeps one xterm for: the opencode TUI and each live fx process */
+  /** Panes on the right: the opencode chat, and each open fx session (an xterm for those in a terminal) */
   terms: TermInfo[]
-  /** The terminal on screen; null = nothing open (empty state) */
+  /** The pane on screen; null = nothing open (empty state) */
   activeTermID: string | null
   /** Watched tools: the MCP servers and CLIs in tools.json (before it exists: opencode's MCP servers) */
   tools: ToolItem[]
@@ -421,7 +414,7 @@ export type AppState = {
   /** Resource adapters (live details for links), in Settings order */
   adapters: AdapterInfo[]
   gateway: GatewayView
-  /** Ongoing connection trouble (opencode service or embedded TUI); clears itself */
+  /** Ongoing connection trouble (opencode service, fx); clears itself */
   problem?: string
   /** Last failed action; dismissable */
   error?: string
@@ -675,7 +668,7 @@ export type CtrlApi = {
   toastAction(toastID: string): Promise<void>
   /**
    * Runs a fix by id: `cli:x`, `mcp:x`, `mcp:x@fx` (that harness), `setup@fx` (add every missing server).
-   * Resolves to true when it typed a fix-it prompt into the TUI (so the TUI should come on screen).
+   * Resolves to true when it typed a fix-it prompt into the new-session screen (so it should come on screen).
    */
   fixTool(id: string): Promise<boolean>
   /** Stops a CLI's running fix command (`cli:x`) */
@@ -797,7 +790,7 @@ export type CtrlApi = {
   onPtyData(cb: (termID: string, data: string, end: number) => void): () => void
   /** The terminal restarted: clear it */
   onPtyReset(cb: (termID: string) => void): () => void
-  /** Chat view (Settings → Appearance → Chat UI: Unified): the newest page of an opencode session, and watch it */
+  /** Chat view: the newest page of a session, and watch it */
   chatOpen(sessionID: string): Promise<ChatOpened>
   /** Stop watching (the chat view went away) */
   chatClose(): Promise<void>
@@ -833,9 +826,10 @@ export type CtrlApi = {
   onChatInbox(cb: (sessionID: string, inbox: ChatQueued[]) => void): () => void
   /**
    * A prompt typed in, not sent. `home`: for the new-session composer (a fix-it prompt, the companion's
-   * text), which is on its way to the screen. Else for the chat session on screen (an fx chat just created).
+   * text), which is on its way to the screen. Else the id of the chat session it goes in once that's on screen
+   * (an fx chat just created, `ctrl session send --no-submit`).
    */
-  onChatDraft(cb: (text: string, target?: "home") => void): () => void
+  onChatDraft(cb: (text: string, target: "home" | string) => void): () => void
 }
 
 export type ChatOpened = ChatPage & { pending: ChatPending[]; inbox: ChatQueued[]; commands: ChatCommand[] }

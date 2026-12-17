@@ -37,9 +37,7 @@ otherwise. Raise it when ctrl starts using a newer API, and update the version i
 (it's the version ctrl was tested on, not a proven floor).
 
 The packaged app loads your login shell's environment at startup (Finder
-launches get a bare PATH), and ships the bridge plugin unbundled in
-`Contents/Resources/bridge` since opencode can't read inside `app.asar`. The
-installed app keeps its state in `~/Library/Application Support/ctrl`; `npm run dev`
+launches get a bare PATH). The installed app keeps its state in `~/Library/Application Support/ctrl`; `npm run dev`
 uses `ctrl-dev` next to it, so both can run side by side. `ctrl-dev` is copied from
 the real state only on its very first run and drifts from it after that: delete
 `ctrl-dev/state.json` to start over, or use a preview, which runs in a sandbox of its own.
@@ -63,8 +61,8 @@ npm run preview -- --name <label>  # label other than the branch (also names its
 - It has its own HOME, so opencode runs as a separate service (port 49440 and up, paired with the phone port)
   with its own database, and fx, worktrees and skills live in the sandbox too. Agents use the free
   `opencode/big-pickle` model unless you pass `--auth`, which copies your `auth.json` and default model in.
-- Why not a copy of your real state: a preview used to reopen your current session in its own TUI, and the
-  agent in it then sent its `ctrl` commands (like `session new`) to the preview, whose changes were lost.
+- Why not a copy of your real state: a preview used to reopen your current session, and the agent in it then
+  sent its `ctrl` commands (like `session new`) to the preview, whose changes were lost.
 - `node scripts/demo/question.mjs <sandbox> <session id> [--short]` asks a demo question form (every field
   type) in a preview's session, to look at the question UI without waiting for an agent to ask one.
 - Each label gets its own folder, CLI socket (`ctrl-preview/<label>/ctrl.sock`) and phone port (7340 and up,

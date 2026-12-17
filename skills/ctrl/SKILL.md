@@ -32,7 +32,7 @@ ctrl session read <id>                                 # digest of another sessi
 
 ## Read a referenced session
 
-When the user drags a session onto the terminal, ctrl puts `@session[Title](id)` in the prompt
+When the user drags a session onto a chat, ctrl puts `@session[Title](id)` in the prompt
 (`session[Title](id)` in fx, which reads a leading `@` as a file). The id is `ses_…` (opencode) or `fx:…`
 (fx), kept as is. Load its context before answering:
 

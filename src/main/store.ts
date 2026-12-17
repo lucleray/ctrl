@@ -33,7 +33,6 @@ const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   companion: false,
   remoteControl: false,
-  sessionView: "chat",
   worktreeRoot: null,
   worktreePoolAuto: true,
   worktreeCleanup: true,
@@ -121,10 +120,12 @@ export class Store {
     delete (this.data.settings as { disabledAdapters?: unknown }).disabledAdapters
     // CLI checks live in tools.json now (src/main/tools/config.ts).
     delete (this.data.settings as { cliTools?: unknown }).cliTools
-    // The opencode-only theme picker is gone: the TUI keeps the theme from opencode's own config.
+    // The opencode-only theme picker is gone.
     delete (this.data.settings as { tuiTheme?: unknown }).tuiTheme
     delete (this.data.settings as { dockBadge?: unknown }).dockBadge
     delete (this.data.settings as { notifications?: unknown }).notifications
+    // Sessions are always a chat now (the opencode TUI is gone).
+    delete (this.data.settings as { sessionView?: unknown }).sessionView
     // The resources scope was one for every session before it became per session (spaceScopedSessions).
     delete (this.data.ui as { resourcesScope?: unknown }).resourcesScope
     if (!loaded.viewedSince) this.save()

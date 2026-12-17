@@ -341,7 +341,7 @@ ctrl session send <session> --text <text> [--submit] [--focus]
 
 **Returns:** `{id, submitted:boolean}`
 
-- **Harness:** opencode: sent through the opencode service, works in the background. --no-submit types into the one TUI, so the session must be on screen (pass --focus).
+- **Harness:** opencode: sent through the opencode service, works in the background. --no-submit puts it in the chat composer on screen, so the session must be there (pass --focus).
 - **Harness:** fx: typed into the session's fx process (started in the background if needed). Fails with CONFLICT when fx has it open in another terminal. Taken: the session turns `running` within a second or two (`ctrl session wait <id> --for running`).
 
 ### session wait
@@ -392,7 +392,7 @@ ctrl ref ses_x
 
 ### session reference
 
-Puts a reference to <source> in another session's prompt, like dropping it on the terminal *(changes state)*
+Puts a reference to <source> in another session's prompt, like dropping it on the chat *(changes state)*
 
 ```text
 ctrl session reference <source> [--into <into>] [--text <text>] [--submit] [--focus]
@@ -408,7 +408,7 @@ ctrl session reference <source> [--into <into>] [--text <text>] [--submit] [--fo
 
 **Returns:** `{into, ref, submitted}`
 
-- **Harness:** opencode target without --submit: typed into the one TUI, so the target must be on screen (pass --focus).
+- **Harness:** opencode target without --submit: put in the chat composer on screen, so the target must be there (pass --focus).
 - **Harness:** opencode target with --submit: sent through the service, works in the background.
 - **Harness:** fx target: typed into its fx process, in the background if needed.
 
@@ -424,7 +424,7 @@ A digest of a session (turns, final replies, tools, files), to load its context
 ctrl session read <session> [--turn <n>]
 ```
 
-- Use it to read a session referenced in a prompt, like `@session[Title](ses_…)` (dropped onto the terminal).
+- Use it to read a session referenced in a prompt, like `@session[Title](ses_…)` (dropped onto the chat).
 
 | Argument | Meaning |
 |---|---|
@@ -679,7 +679,7 @@ ctrl settings reset <key>
 
 ### ui get
 
-What's on screen: current session, terminal, panels, window
+What's on screen: current session, pane, panels, window
 
 ```text
 ctrl ui get
@@ -689,7 +689,7 @@ ctrl ui get
 
 ### ui home
 
-Shows opencode's new-session screen, optionally with a prompt typed in (not sent) *(changes state)*
+Shows the new-session screen (an opencode chat composer), optionally with a prompt typed in (not sent) *(changes state)*
 
 ```text
 ctrl ui home [--prefill <prefill>]
@@ -1608,7 +1608,6 @@ ctrl events [--type <type>...] [--session <session>...]
 | `sounds` | boolean | Sounds when a session needs you, fails or finishes |
 | `soundsWhenFocused` | boolean | Also play sounds while ctrl is focused |
 | `remoteControl` | boolean | Remote control: serve a web page on your Tailscale network to use ctrl from your phone |
-| `sessionView` | "terminal" \| "chat" | Chat UI: each agent's own terminal (terminal) or the unified chat (chat). New fx sessions keep the one they start with |
 | `worktreeRoot` | string \| null | Folder git worktrees are created in (`ctrl worktree up`); null = ~/.ctrl/worktrees. Worktrees that exist stay where they are |
 | `worktreePoolAuto` | boolean | Size each repo's warm worktree pool from the last 7 days of use, at most 4; off = one warm worktree per repo (repos with a fixed size keep it) |
 | `worktreeCleanup` | boolean | Every hour and after a session is archived: release the worktrees of archived and deleted sessions, remove worktree folders nothing tracks |

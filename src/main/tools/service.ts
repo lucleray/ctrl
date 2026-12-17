@@ -25,7 +25,7 @@ const FX_FOCUS_STALE_MS = 2 * 60_000
 
 export type ToolsHost = {
   opencode: {
-    /** You use opencode (it's installed and its TUI runs): its MCP servers get checked */
+    /** You use opencode (it's installed and its service runs): its MCP servers get checked */
     active(): boolean
     servers(): McpServerItem[]
     configs(): Promise<McpServerConfig[]>
@@ -41,7 +41,7 @@ export type ToolsHost = {
   }
   toast(t: Pick<Toast, "icon" | "message">, opts?: { sticky?: boolean; action?: { label: string; run(): void; quiet?: boolean } }): string
   dismissToast(id: string): void
-  /** Opens the TUI's new-session screen with this prompt typed in, not sent */
+  /** Opens the new-session screen with this prompt typed in, not sent */
   prefill(prompt: string): void
   openExternal(url: string): void
   changed(): void
@@ -72,7 +72,7 @@ const fixPrompt = (name: string, harness: Harness, state: string, detail?: strin
         `tell me to run \`fx mcp login ${name}\` instead.`
     : `The "${name}" MCP server is broken in opencode (status: ${state}${error}). ` +
         `Diagnose and fix it: check its entry in my opencode config and \`opencode mcp list\`. ` +
-        `If it only needs sign-in, tell me to run /mcps and select it instead.`
+        `If it only needs sign-in, tell me to run \`opencode mcp auth ${name}\` in a terminal instead.`
 }
 
 const cliPrompt = (tool: ToolItem) => {
@@ -286,7 +286,7 @@ export class ToolsService {
 
   /**
    * Runs a fix: `cli:x`, `mcp:x` (its worst harness), `mcp:x@fx`, or `setup@fx` (adds every missing server).
-   * Resolves to true when it put a prompt in the TUI, so the caller can bring it on screen.
+   * Resolves to true when it put a prompt in the new-session screen, so the caller can bring it on screen.
    */
   async fix(id: string): Promise<boolean> {
     if (id.startsWith("setup@")) return (await this.addTo(id.slice("setup@".length) as Harness)), false

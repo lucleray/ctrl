@@ -42,9 +42,9 @@ import { markdownSource, pickAt, quoteBlock, quoteInsert, type Pick } from "./pi
 import { StatusIcon } from "./StatusIcon"
 
 /**
- * opencode sessions as a chat, like remote control's phone view (src/remote/client.ts), for Settings →
- * Appearance → Chat UI: Unified. Same reads (src/main/remote-chat.ts), plus what only the desktop shows:
- * thinking text and full shell commands. The TUI keeps running underneath, so switching back is instant.
+ * Sessions as a chat, like remote control's phone view (src/remote/client.ts): how opencode sessions (and fx
+ * sessions created as a chat) show on the desktop. Same reads (src/main/remote-chat.ts), plus what only the
+ * desktop shows: thinking text and full shell commands.
  */
 
 export type ChatHandle = {
@@ -567,7 +567,7 @@ function usePicker(list: RefObject<HTMLDivElement | null>, quote: RefObject<((te
   }, [])
 }
 
-/** No session on screen (the TUI's new-session screen): the composer alone, starting a new session. */
+/** No session on screen (the new-session screen): the composer alone, starting a new opencode session. */
 export const ChatHome = forwardRef<ChatHandle, { draft?: string; onDraftUsed?(): void; mentions?: Omit<MentionSource, "sessionID" | "harness"> }>(function ChatHome(
   { draft, onDraftUsed, mentions },
   ref,

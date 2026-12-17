@@ -1,18 +1,17 @@
-// Small pure helpers: keyboard shortcuts (src/shared/shortcuts.ts), model refs (src/shared/cli/settings.ts)
-// and terminal mode replay (src/main/term-modes.ts). Run with `npm test`.
+// Small pure helpers: keyboard shortcuts (src/shared/shortcuts.ts) and model refs (src/shared/cli/settings.ts).
+// Run with `npm test`.
 import assert from "node:assert/strict"
 import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-shared-test-")
-let shortcuts, settings, TermModes, asks
+let shortcuts, settings, asks
 
 before(async () => {
-  ;[shortcuts, settings, { TermModes }, asks] = await load(
+  ;[shortcuts, settings, asks] = await load(
     tmp,
     "src/shared/shortcuts.ts",
     "src/shared/cli/settings.ts",
-    "src/main/term-modes.ts",
     "src/shared/asks.ts",
   )
 })
@@ -82,17 +81,6 @@ describe("model refs", () => {
     for (const value of ["nope", "/x", "x/", ""]) assert.equal(parseModel(value, "opencode"), undefined, value)
     assert.equal(parseModel("", "fx"), undefined)
     assert.equal(formatModel(null), null)
-  })
-})
-
-describe("TermModes", () => {
-  test("replays the private modes still on, across chunks", () => {
-    const modes = new TermModes()
-    modes.feed("\x1b[?1049h\x1b[?1000;1006h hello")
-    modes.feed("\x1b[?1000l text \x1b[?2004h")
-    assert.equal(modes.replay(), "\x1b[?1049h\x1b[?1006h\x1b[?2004h")
-    modes.reset()
-    assert.equal(modes.replay(), "")
   })
 })
 
