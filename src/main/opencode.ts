@@ -20,6 +20,7 @@ import type {
 } from "../shared/types"
 import { OPENCODE_INSTALL } from "../shared/types"
 import { memoryAskedForms, type AskedForms } from "./questions"
+import type { GatewayModelInfo } from "./gateway/prices"
 import type { ChatPending, FormAnswer, FormField } from "./remote"
 
 const SPACE_INSTRUCTIONS_KEY = "ctrl.space"
@@ -175,6 +176,8 @@ export class OpenCodeService implements HarnessSource {
   constructor(
     private onChange: () => void,
     private askedForms: AskedForms = memoryAskedForms(),
+    /** AI Gateway's price and context window for a model (src/main/gateway/prices.ts) */
+    private modelInfo?: (providerID: string, id: string) => GatewayModelInfo | undefined,
   ) {}
 
   /** Set while the opencode service can't be reached or sessions can't be loaded. */
@@ -791,6 +794,7 @@ export class OpenCodeService implements HarnessSource {
     gone: (id) => {
       if (this.pending.delete(id)) this.rebuild()
     },
+    model: (providerID, id) => this.modelInfo?.(providerID, id),
   })
 
   /**

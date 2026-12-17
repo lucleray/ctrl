@@ -5,7 +5,8 @@ import { homedir } from "node:os"
 import { AcpClient, AcpError, type AcpTransport } from "./acp/client"
 import { Transcript, type SessionUpdate } from "./acp/transcript"
 import { fxID, rawID, type LiveStatus } from "./fx"
-import { parseLogLines, sessionLog } from "./fx-store"
+import { emptySpend, parseLogLines, readSpend, sessionLog, type FxSpend } from "./fx-store"
+import { spend as spent, type GatewayModelInfo } from "./gateway/prices"
 import type { HarnessChat } from "./harness"
 import type { ChatPending, FormAnswer } from "./remote"
 import type { ChatItem, ChatPage, ChatQueued } from "./remote-chat"
@@ -28,6 +29,8 @@ export const MAX_LIVE = 12
 
 /** A read-only session's log: only its end is read, so big sessions stay cheap. */
 const LOG_TAIL = 8 * 1024 * 1024
+/** Bytes of a log read at once while adding up a session's spend */
+const SPEND_CHUNK = 4 * 1024 * 1024
 /** Messages per page of a read-only session */
 const LOG_PAGE = 40
 
@@ -50,6 +53,8 @@ type Deps = {
   onStatus(sessionID: string, status: LiveStatus | undefined): void
   /** The process is gone. */
   onExit(sessionID: string, code: number | null): void
+  /** AI Gateway's price and context window for a model, when it lists it (src/main/gateway/prices.ts). */
+  model?(providerID: string, id: string): GatewayModelInfo | undefined
   /** Tests: a fake agent instead of a real process. */
   spawn?: (bin: string, args: string[], opts: { cwd: string; env: Record<string, string> }) => ChildProcessWithoutNullStreams
   now?: () => number
@@ -586,9 +591,55 @@ export class FxChat implements HarnessChat {
     },
   }
 
+  /** Per session, what its log said so far about model calls, and where ctrl stopped reading it. */
+  private spends = new Map<string, { file: string; offset: number; spend: FxSpend }>()
+
+  /**
+   * Spend: each model call at AI Gateway's price for its model, from the session's log (fx reports tokens,
+   * not dollars). Context: fx's latest usage update, else the newest call in the log.
+   */
   async stats(sessionID: string): Promise<ChatStats> {
+    const s = await this.readSpend(sessionID)
+    const model = (provider: string, id: string) => this.deps.model?.(provider, id)
+    const steps = s.calls.map((c) => ({ model: model(c.provider, c.model), usage: c.usage }))
+    if (s.pending && s.last) steps.push({ model: model(s.last.provider, s.last.model), usage: s.pending })
     const usage = this.open.get(sessionID)?.usage
-    return { cost: 0, context: usage ? { used: usage.used, limit: usage.size || null } : null }
+    const context: ChatStats["context"] = usage
+      ? { used: usage.used, limit: usage.size || null }
+      : s.last
+        ? { used: s.last.used, limit: model(s.last.provider, s.last.model)?.context ?? null }
+        : null
+    return { cost: spent(steps), context }
+  }
+
+  /** Reads the log lines added since the last call, a chunk at a time (v1 logs have no token counts). */
+  private async readSpend(sessionID: string): Promise<FxSpend> {
+    const { layout, file } = sessionLog(rawID(sessionID))
+    if (layout !== "v2") return emptySpend()
+    const size = await stat(file).then((s) => s.size, () => 0)
+    let known = this.spends.get(sessionID)
+    if (!known || known.file !== file || size < known.offset) known = { file, offset: 0, spend: emptySpend() }
+    this.spends.set(sessionID, known)
+    if (size === known.offset) return known.spend
+    const fh = await openFile(file, "r")
+    try {
+      for (let chunk = SPEND_CHUNK; known.offset < size; ) {
+        const buf = Buffer.alloc(Math.min(chunk, size - known.offset))
+        const { bytesRead } = await fh.read(buf, 0, buf.length, known.offset)
+        // Only whole lines: fx may be writing the last one, and a line can be longer than a chunk.
+        const end = buf.subarray(0, bytesRead).lastIndexOf(0x0a) + 1
+        if (!end) {
+          if (bytesRead < chunk) break
+          chunk *= 2
+          continue
+        }
+        readSpend(known.spend, buf.subarray(0, end).toString("utf8"))
+        known.offset += end
+      }
+    } finally {
+      await fh.close()
+    }
+    return known.spend
   }
 }
 

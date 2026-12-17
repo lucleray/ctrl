@@ -294,12 +294,20 @@ where it lives.
   the agent, which is what starts the next turn. The phone's chat shows both too
 - Long pastes (5+ lines or 800+ characters) go in as a highlighted `[Pasted 12 lines]` token, like opencode's TUI;
   ⌘V again right after puts the full text in its place. Backspace removes a token whole; the full text is sent
-- Under it: the session's spend, how full its context is (newest assistant message's tokens over the model's
+- Under it: the session's spend, how full its context is (newest model call's tokens over the model's
   context window) and the subagents and shells it still has running, each with its icon ("1 subagent",
   "2 shells", like opencode's own prompt footer; shown once they've run for a second, harnesses with `activity()`
   only) on the left. Clicking one of the two lists its subagents or its shells, oldest first (a shell's command, a
   subagent's title, how long ago it started), each with a ✕ that kills the shell or stops the subagent (harnesses
   with `work` only); model menu (same as Settings: model and variant in one) on the right, opening upward.
+- Spend is computed by ctrl, the same for every harness: each model call's tokens (uncached input, output and
+  reasoning, cache reads and writes) at AI Gateway's price for that model, by the prompt's price tier. Prices and
+  context windows come from AI Gateway's public model catalog (`/v1/models`, no key needed), kept in
+  `model-prices.json` and fetched again once a day (checked at launch and every hour;
+  `src/main/gateway/prices.ts`). Only models that go through AI Gateway are priced (opencode's `vercel` and
+  `ctrl-` providers, fx's `gateway`): for other models, opencode's own cost stays (fx's counts as 0). opencode:
+  tokens per assistant message (titles and compactions, which have none, at opencode's cost); fx: the session
+  totals its log writes before each model call (`set usage`), read as the log grows.
   Picking switches the session's model for its next turns, and a model picked in another opencode client shows here
 - Newest 40 messages, then Load earlier; live updates while a turn streams (`src/main/desktop-chat.ts`, at most
   every 300ms). Only messages that changed are sent to the view and re-rendered, markdown is rendered once per

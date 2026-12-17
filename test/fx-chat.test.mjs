@@ -107,7 +107,7 @@ function fakeFx({ history = [], turn, busy = false, sessionId = "abc123", config
 
 const text = (sessionUpdate, t, extra = {}) => ({ sessionUpdate, content: { type: "text", text: t }, ...extra })
 
-function chatWith(fx, { readOnly = new Set(), directory = tmp, now, current = () => null } = {}) {
+function chatWith(fx, { readOnly = new Set(), directory = tmp, now, current = () => null, model } = {}) {
   const events = { opened: [], status: [], exited: [], changes: [] }
   let clock = 1000
   const c = new FxChat(
@@ -121,6 +121,7 @@ function chatWith(fx, { readOnly = new Set(), directory = tmp, now, current = ()
       onStatus: (id, status) => events.status.push([id, status?.state ?? null]),
       onExit: (id, code) => events.exited.push([id, code]),
       spawn: fx.spawn,
+      model,
       now: now ?? (() => clock++),
     },
     "0.37.0",
@@ -159,6 +160,29 @@ describe("FxChat processes", () => {
     // A second read reuses the process.
     await chat.page("fx:abc123")
     assert.equal(fx.procs.length, 1)
+  })
+
+  test("stats: spend from the log's model calls at AI Gateway's price, context from the newest call", async () => {
+    const dir = join(process.env.CTRL_FX_HOME, "sessions", "v2", "spent1")
+    mkdirSync(dir, { recursive: true })
+    const set = (seq, input_tokens, output_tokens) =>
+      JSON.stringify({ v: 1, seq, ts: 1, kind: "set", key: "usage", value: { input_tokens, output_tokens, cache_read_tokens: 0, cache_write_tokens: 0 } })
+    const call = (seq, model, input_tokens, output_tokens) =>
+      JSON.stringify({ v: 1, seq, ts: 1, kind: "item", turn: 1, type: "model_call", data: { provider: "gateway", model, input_tokens, output_tokens } })
+    const file = join(dir, "log.jsonl")
+    writeFileSync(file, [set(1, 1000, 100), call(2, "acme/a", 1000, 100), set(3, 3000, 200), call(4, "acme/unknown", 2000, 100)].join("\n") + "\n", { mode: 0o600 })
+    const price = { input: [{ min: 0, cost: 1e-6 }], output: [{ min: 0, cost: 1e-5 }] }
+    const fx = fakeFx()
+    const model = (provider, id) => (provider === "gateway" && id === "acme/a" ? { price, context: 400000 } : undefined)
+    const { chat } = chatWith(fx, { readOnly: new Set(["fx:spent1"]), model })
+    // acme/a: 1000 in, 100 out; acme/unknown has no price.
+    assert.deepEqual(await chat.stats("fx:spent1"), { cost: 0.002, context: { used: 2100, limit: null } })
+    // New lines, and a half-written one: only whole lines count.
+    writeFileSync(file, [set(5, 4000, 300), call(6, "acme/a", 1000, 100), '{"v":1,"seq":7'].join("\n"), { flag: "a" })
+    const { cost, context } = await chat.stats("fx:spent1")
+    assert.equal(cost.toFixed(6), "0.004000")
+    assert.deepEqual(context, { used: 1100, limit: 400000 })
+    assert.equal(fx.procs.length, 0)
   })
 
   test("a session made in a terminal reads from its log, pages back, starts no process and can't be sent to", async () => {

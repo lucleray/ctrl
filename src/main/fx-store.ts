@@ -219,3 +219,68 @@ export function parseLogLines(layout: "v1" | "v2", text: string): LogDoc[] {
   }
   return docs
 }
+
+/** Tokens one fx model call used, in ctrl's terms (src/main/gateway/prices.ts TokenUsage). */
+type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number }
+
+/** fx's running totals for a session (`set usage` lines): input includes cached tokens, output reasoning. */
+type FxTotals = { input_tokens?: number; output_tokens?: number; cache_read_tokens?: number; cache_write_tokens?: number }
+
+/**
+ * What a session's model calls used, read from its v2 log: fx writes the session's new totals (`set usage`)
+ * right before each `model_call` line, which names the model. `last` is the newest call, for the context.
+ */
+export type FxSpend = {
+  calls: { provider: string; model: string; usage: Usage }[]
+  totals: Required<FxTotals> | null
+  /** Tokens counted since the last model call line (none yet names their model) */
+  pending: Usage | null
+  last: { provider: string; model: string; used: number } | null
+}
+
+export const emptySpend = (): FxSpend => ({ calls: [], totals: null, pending: null, last: null })
+
+/** Adds whole v2 log lines to `spend`. */
+export function readSpend(spend: FxSpend, text: string) {
+  for (const line of text.split("\n")) {
+    const usage = line.includes('"kind":"set","key":"usage"')
+    if (!usage && !line.includes('"type":"model_call"')) continue
+    let e: { kind?: string; value?: FxTotals; data?: { provider?: string; model?: string; input_tokens?: number; output_tokens?: number } }
+    try {
+      e = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (e.kind === "set" && e.value) {
+      const n = (v: unknown) => (typeof v === "number" && v > 0 ? v : 0)
+      const t = {
+        input_tokens: n(e.value.input_tokens),
+        output_tokens: n(e.value.output_tokens),
+        cache_read_tokens: n(e.value.cache_read_tokens),
+        cache_write_tokens: n(e.value.cache_write_tokens),
+      }
+      const prev = spend.totals
+      // Totals that went down started over: count them from zero.
+      const from = prev && (Object.keys(t) as (keyof typeof t)[]).every((k) => t[k] >= prev[k]) ? prev : null
+      const d = (k: keyof typeof t) => t[k] - (from?.[k] ?? 0)
+      const cacheRead = d("cache_read_tokens")
+      const cacheWrite = d("cache_write_tokens")
+      const p = spend.pending ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+      spend.pending = {
+        input: p.input + Math.max(0, d("input_tokens") - cacheRead - cacheWrite),
+        output: p.output + d("output_tokens"),
+        cacheRead: p.cacheRead + cacheRead,
+        cacheWrite: p.cacheWrite + cacheWrite,
+      }
+      spend.totals = t
+      continue
+    }
+    const call = e.data
+    if (!call?.model) continue
+    const provider = call.provider ?? ""
+    if (spend.pending) spend.calls.push({ provider, model: call.model, usage: spend.pending })
+    spend.pending = null
+    const used = (call.input_tokens ?? 0) + (call.output_tokens ?? 0)
+    if (used > 0) spend.last = { provider, model: call.model, used }
+  }
+}

@@ -6,16 +6,17 @@ import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-gateway-test-")
-let GatewayService, relayPath, relayHeaders, createHandlers, aesCrypto, gatewayChoices
+let GatewayService, relayPath, relayHeaders, createHandlers, aesCrypto, gatewayChoices, prices
 
 before(async () => {
-  ;[{ GatewayService }, { relayPath, relayHeaders }, { createHandlers }, { aesCrypto }, { gatewayChoices }] = await load(
+  ;[{ GatewayService }, { relayPath, relayHeaders }, { createHandlers }, { aesCrypto }, { gatewayChoices }, prices] = await load(
     tmp,
     "src/main/gateway/service.ts",
     "src/main/gateway/relay.ts",
     "src/main/cli-handlers.ts",
     "src/main/gateway/crypto.ts",
     "src/main/gateway/models.ts",
+    "src/main/gateway/prices.ts",
   )
 })
 
@@ -472,5 +473,69 @@ describe("ctrl gateway", () => {
     assert.ok(!JSON.stringify(run("gateway status")).includes(KEY_B))
     assert.deepEqual(await run("gateway off"), { enabled: false, changed: true, harnesses: { opencode: { state: "off" }, fx: { state: "off" } } })
     assert.equal(opencode.list.length, 0)
+  })
+})
+
+describe("model prices", () => {
+  /** Shaped like AI Gateway's /v1/models: prices are dollars per token, as strings, some with tiers by prompt size. */
+  const catalog = [
+    {
+      id: "acme/tiered",
+      type: "language",
+      context_window: 1000000,
+      pricing: {
+        input: "0.000003",
+        input_tiers: [{ cost: "0.000003", min: 0, max: 200001 }, { cost: "0.000006", min: 200001 }],
+        output: "0.000015",
+        output_tiers: [{ cost: "0.000015", min: 0, max: 200001 }, { cost: "0.0000225", min: 200001 }],
+        input_cache_read: "0.0000003",
+        input_cache_write: "0.00000375",
+      },
+    },
+    { id: "acme/plain", type: "language", context_window: 400000, pricing: { input: "0.00000125", output: "0.00001", web_search: "14" } },
+    { id: "acme/free-form", type: "language", context_window: 8000 },
+    { id: "acme/image", type: "image" },
+  ]
+
+  test("a step costs its tokens at the model's price, by the prompt's tier", () => {
+    const tiered = prices.modelInfo(catalog[0])
+    assert.equal(tiered.context, 1000000)
+    const small = { input: 1000, output: 100, cacheRead: 10000, cacheWrite: 2000 }
+    assert.equal(prices.usageCost(tiered.price, small).toFixed(6), ((1000 * 3 + 100 * 15 + 10000 * 0.3 + 2000 * 3.75) / 1e6).toFixed(6))
+    // Past 200k prompt tokens, input and output move up a tier; cache prices have no tiers here.
+    const big = { input: 300000, output: 1000, cacheRead: 0, cacheWrite: 0 }
+    assert.equal(prices.usageCost(tiered.price, big).toFixed(4), ((300000 * 6 + 1000 * 22.5) / 1e6).toFixed(4))
+    // No cache prices: cached tokens cost the input price.
+    const plain = prices.modelInfo(catalog[1]).price
+    assert.equal(prices.usageCost(plain, { input: 0, output: 0, cacheRead: 1000000, cacheWrite: 0 }), 1.25)
+    assert.deepEqual(prices.modelInfo(catalog[2]), { context: 8000 })
+  })
+
+  test("spend: priced steps at ctrl's price, the others at the harness's cost", () => {
+    const model = prices.modelInfo(catalog[1])
+    const usage = { input: 1000000, output: 0, cacheRead: 0, cacheWrite: 0 }
+    assert.equal(prices.spend([{ model, usage, cost: 9 }, { model: undefined, usage, cost: 0.5 }, { model: { context: 1 }, usage }]), 1.75)
+  })
+
+  test("the catalog is fetched without a key, kept in a file, and fetched again once a day old", async () => {
+    const file = join(tmp, "model-prices.json")
+    const clock = { now: 1000 }
+    const fetched = []
+    const fetch = async (url, init) => (fetched.push([String(url), init]), new Response(JSON.stringify({ data: catalog })))
+    const p = new prices.ModelPrices(file, { fetch, now: () => clock.now })
+    assert.equal(p.get("vercel", "acme/plain"), undefined)
+    await p.refreshIfStale()
+    assert.deepEqual(fetched, [["https://ai-gateway.vercel.sh/v1/models", undefined]])
+    // AI Gateway's providers: opencode's own, ctrl's per key, fx's. Others have their own ids and prices.
+    for (const provider of ["vercel", "ctrl-key_a", "gateway"]) assert.equal(p.get(provider, "acme/plain")?.context, 400000)
+    assert.equal(p.get("anthropic", "acme/plain"), undefined)
+    assert.equal(p.get("vercel", "acme/image"), undefined)
+    const again = new prices.ModelPrices(file, { fetch, now: () => clock.now })
+    assert.equal(again.get("vercel", "acme/tiered")?.context, 1000000)
+    await again.refreshIfStale()
+    assert.equal(fetched.length, 1)
+    clock.now += 24 * 60 * 60_000
+    await again.refreshIfStale()
+    assert.equal(fetched.length, 2)
   })
 })
