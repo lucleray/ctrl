@@ -567,7 +567,8 @@ where it lives.
 - Child sessions: `session new` run from a session makes a child of it by default (`--parent self`, in the
   parent's space, folder and harness unless flags say otherwise; `--parent none` for a top-level one);
   `session move --parent <s|none>` nests or detaches (refuses cycles); `session list --parent <s>`; sessions
-  carry `parentID` and `children`. The ctrl instruction and skill tell agents about the default
+  carry `parentID` and `children`. The ctrl instruction and skill tell agents about the default, and to wait
+  for a child they need to act on with a background `session wait`, whose exit wakes them
 - Sessions an agent creates are marked `createdByAgent: {agent, by, at}` (by = the agent's own session, via
   `self`). Agents are detected from the env their harness sets (`AI_AGENT`, `AGENT=1`, `CLAUDECODE`,
   `CURSOR_AGENT`, ctrl's `CTRL_TERM_ID` for fx); ctrl strips those from the terminals it spawns
@@ -602,8 +603,9 @@ where it lives.
   downloads, swaps the app bundle once ctrl quits and relaunches. Settings → About shows the version
   and a manual check (`src/main/updater.ts`)
 - read-session skill: offered in a toast once the welcome screen is done (with the ctrl skill and command) and when a session is referenced without it,
-  installed into `~/.config/opencode/skills` from Settings → Agents (install / uninstall), refreshed
-  when ctrl's copy changes, and copies ctrl didn't make are left alone (`src/main/skill.ts`)
+  installed into `~/.config/opencode/skills` from Settings → Agents (install / uninstall). ctrl's copies of
+  both skills (read-session, ctrl) are refreshed at launch when the bundled one changed, so each update
+  brings its skills; copies ctrl didn't make are left alone (`src/main/skill.ts`, `refreshSkill`)
 - arm64 and x64 builds, published with `npm run release` (`scripts/package.mjs`, `scripts/release.mjs`)
 
 ## App & dev

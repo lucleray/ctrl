@@ -1,6 +1,6 @@
 ---
 name: ctrl
-description: Know where you are and drive the ctrl app (the window running your opencode / fx sessions) with the `ctrl` CLI. Use when you run inside ctrl (CTRL_SOCKET is set) and need context about your surroundings - this session, the space it's in, the other sessions in that space, or the PRs, issues and links shared across it - or when the user mentions "this space", "my other sessions", "what I was working on" or work done in another session. Also use to create, find, file, rename, archive or open sessions or spaces, start parallel sessions and wait for them, reference or read another session, change ctrl settings, or switch what ctrl shows on screen. Also use to get a git worktree: when you need to change, build, test or review code in a repo and you're not already in a checkout meant for it, `ctrl worktree up <repo>` gives this session a ready one (latest base branch, dependencies installed), and you can hold several at once.
+description: Know where you are and drive the ctrl app (the window running your opencode / fx sessions) with the `ctrl` CLI. Use when you run inside ctrl (CTRL_SOCKET is set) and need context about your surroundings - this session, the space it's in, the other sessions in that space, or the PRs, issues and links shared across it - or when the user mentions "this space", "my other sessions", "what I was working on" or work done in another session. Also use to create, find, file, rename, archive or open sessions or spaces, start parallel sessions and wait for them (or do something once a child session is done), reference or read another session, change ctrl settings, or switch what ctrl shows on screen. Also use to get a git worktree: when you need to change, build, test or review code in a repo and you're not already in a checkout meant for it, `ctrl worktree up <repo>` gives this session a ready one (latest base branch, dependencies installed), and you can hold several at once.
 ---
 
 # ctrl CLI
@@ -70,6 +70,32 @@ ctrl worktree down <id|path>         # give one back early (refuses unsaved work
 - Don't run `git worktree add` yourself for this, and don't keep the path in a shell variable called `path`
   (zsh ties it to `PATH`).
 
+## Hand work to a child session, act when it's done
+
+Your session only runs while it has a turn. Once you end your turn, nothing wakes you when a child session
+finishes: "I'll do X as soon as it's ready" with nothing waiting means the user has to come back and poke you.
+So when you need to do something after a child is done (use its output, post a summary, start the next step):
+
+1. Start the child: `ctrl session new --title … --prompt - < prompt.md` (it's in `data.id`).
+2. Before ending your turn, wait for it **as a background command** that wakes you when it exits:
+
+   ```bash
+   ctrl session wait <id> --for done --timeout 3600000
+   ```
+
+   - opencode: the shell tool with `background: true` and a shell `timeout` longer than the wait's (e.g.
+     `3700000`): the shell tool stops background commands at its own timeout, 2 minutes by default.
+   - Other harnesses: their background command (Claude Code: `run_in_background`). With none, run it in the
+     foreground and keep the turn going.
+   - Several children: one background wait each, or one command that waits for all of them in a row.
+3. When it wakes you, read the reply's `status`: `idle` / `unread` = done (`ctrl session read <id>` for what
+   it did), `needs-input` = it asks something (answer with `ctrl session send <id> --text -`, or ask the
+   user, then wait again), `failed` = look at it and tell the user. On `TIMEOUT` it's still running: start
+   the same wait again.
+
+Tell the user what you're waiting for in one line ("waiting for the image session, I'll post the draft
+when it's done"), then end your turn.
+
 ## Learn the commands
 
 ```bash
@@ -84,7 +110,7 @@ Don't guess flags: read `help` first. The most used ones:
 | `session list [--space <s>] [--status needs-input]` | find sessions |
 | `session new [--space <s>] [--parent <s>\|none] [--title t] [--prompt p\|-] [--mute] [--focus]` | start one (background unless `--focus`; `--prompt -` reads stdin; `--mute`: it plays no sounds) |
 | `session mute <s>...` · `session unmute <s>...` | turn a session's sounds off / back on |
-| `session wait <s> --for done` | block until its turn is over |
+| `session wait <s> --for done [--timeout ms]` | block until its turn is over (in the background to be woken, see above) |
 | `session read <s>` | digest of another session's context |
 | `session reference <src> --into <dst> [--text t] [--submit]` | reference one session in another |
 | `session move <s> [--space <space\|none>] [--parent <s>\|none]` · `session archive <s>` | file / nest / archive |
@@ -114,3 +140,6 @@ Don't guess flags: read `help` first. The most used ones:
 - To check a prompt was taken (`session new --prompt`, `session send`), look for status `running`, then
   `session wait <s> --for done`. `session read` shows an fx turn in progress with what it did so far. fx
   only reports `needs-input` for sessions open in ctrl, so give waits on fx a `--timeout`.
+- This skill comes with the ctrl app: ctrl installs its copy (the folder with a `.ctrl-skill` file) and
+  refreshes it at launch, so every ctrl update brings the matching skill. Don't edit that copy, it gets
+  replaced: change `skills/ctrl` in the ctrl repo. `ctrl skill status` shows whether it's current.

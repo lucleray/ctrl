@@ -9,7 +9,7 @@ export const CTRL_INSTRUCTIONS = `You are running inside ctrl, an app that group
 - \`ctrl session list --space self --fields id,title,status\`: the other sessions in this space
 - \`ctrl resources list --space self\`: PRs, issues, Linear, Slack and Vercel links and sessions referenced across the space
 - \`ctrl session read <id>\`: digest of another session's context
-- \`ctrl session new --title … --prompt -\`: starts a session as a child of this one (the default from here; \`--parent none\` for an unrelated one)
+- \`ctrl session new --title … --prompt -\`: starts a session as a child of this one (the default from here; \`--parent none\` for an unrelated one). To act once it's done, start \`ctrl session wait <id> --for done --timeout <ms>\` as a background command before ending your turn: its exit wakes you. Ending your turn with "I'll do it when it's ready" and nothing waiting means nobody wakes you.
 - \`ctrl worktree up <repo path>\`: a git worktree of that repo for this session, ready to work in (latest base branch, dependencies installed); its \`path\` is in the reply
 Use it when the user mentions "this space", other sessions, or work done elsewhere. Don't change what's on screen unless asked.
 To change, build, test or review code in a repo, take a worktree instead of working in the user's own checkout: run your commands with its \`path\` as working directory, and create a branch there before committing. Take as many as the work needs, of one repo or several (\`ctrl worktree list\` shows the ones you hold). They are released when this session is archived.
