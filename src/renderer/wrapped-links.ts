@@ -1,4 +1,4 @@
-// WORKAROUND for URLs that opencode wraps over two rows; see src/main/wrapped-links.ts
+// WORKAROUND for URLs that fx wraps over two rows; see src/main/wrapped-links.ts
 // for how to remove it.
 import type { IViewportRange, Terminal } from "@xterm/xterm"
 

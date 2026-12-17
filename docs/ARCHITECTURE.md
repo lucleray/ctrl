@@ -6,7 +6,7 @@ How ctrl works inside. For what it does, see [FEATURES.md](FEATURES.md); for run
 ## Principles
 
 - **Fast.** Everything you touch responds instantly. Heavy work (fetching, parsing, indexing) stays off the main
-  process, which relays every keystroke and byte of TUI output. Trade completeness for speed when needed, and
+  process, which relays every keystroke and byte of fx terminal output. Trade completeness for speed when needed, and
   write the compromise down next to the code.
 - **Scalable.** ctrl must not get slower as sessions pile up. Work is proportional to what changed, not to how
   much history exists, and queries touch a bounded number of rows. When adding a feature, ask how it behaves with
@@ -21,33 +21,29 @@ How ctrl works inside. For what it does, see [FEATURES.md](FEATURES.md); for run
 ┌─ Electron main ─────────────────────────────────────────┐
 │ @opencode/client ──► background service (sessions, SSE) │
 │ state.json       ──► spaces + session→space assignments │
-│ node-pty         ──► `opencode` TUI (one process)       │
-│ ws://127.0.0.1:N ◄─► bridge plugin inside the TUI       │
 │ ~/.fx/sessions   ──► fx sessions (scan + fs watcher)    │
-│ node-pty         ──► `fx --resume` (one per session)    │
+│ child processes  ──► `fx acp` (one per chat session)    │
+│ node-pty         ──► `fx --resume` (one per terminal)   │
 └─────────────────────────────────────────────────────────┘
-        ▲ IPC                                  │ navigate / route
-┌─ renderer ─────────────┐               ┌─ bridge/tui.ts ──────┐
-│ React sidebar + xterms │               │ router.navigate(...) │
-└────────────────────────┘               └──────────────────────┘
+        ▲ IPC
+┌─ renderer ──────────────────────────┐
+│ React sidebar + chat view + xterms  │
+└─────────────────────────────────────┘
 ```
 
 Two harnesses, opencode and fx, share everything ctrl owns (spaces, archive, search, resources,
-notifications) and differ only in where sessions come from and how their terminals run. What each
+notifications) and differ only in where sessions come from and how they run. What each
 supports: [HARNESSES.md](HARNESSES.md).
 
 - **Session ids:** opencode's as they are (`ses_…`), fx's prefixed (`fx:<id>`, `harnessOf()` in
   `src/shared/types.ts`). Older `state.json` files keep working unchanged.
 - **One session list:** `src/main/opencode.ts` and `src/main/fx.ts` each keep theirs; main merges them by
   update time, and attention and the renderer only see the merged list.
-- **Terminals:** the renderer keeps one xterm per terminal in `AppState.terms`, stacked, with only
-  `activeTermID` visible (`src/renderer/TerminalStack.tsx`). The opencode TUI is the terminal `opencode`;
-  each open fx session is `fx_N`. Output goes through one `pty:data` channel tagged with the terminal id.
-
-- Switching sessions sends `{type:"navigate"}` to the bridge, so the TUI swaps in place (no restart).
-- The bridge reports route changes back, so the sidebar highlight follows navigation done inside the TUI.
-- The bridge is injected only into the embedded TUI via `OPENCODE_CLI_CONFIG_CONTENT` (tabs and the TUI's
-  own sidebar are turned off there too).
+- **Panes:** `AppState.terms` lists the panes on the right, with only `activeTermID` on screen. The pane
+  `opencode` is the chat of the opencode session on screen (`view: "chat"`, sessionID null for the new-session
+  screen): switching opencode sessions only changes its sessionID, and the chat view reads it through the
+  opencode client. Each open fx session is `fx_N`: a chat over `fx acp`, or a pty with its own xterm, stacked
+  (`src/renderer/TerminalStack.tsx`). pty output goes through one `pty:data` channel tagged with the pane id.
 - The sidebar's session list (`src/main/opencode.ts`) does one full sync on launch and whenever the event stream
   reconnects, of the sessions updated in the last 30 days (300 per page). Older ones load once something can show
   or name them: the Archived section opening, a palette search, any CLI command. Pending permissions and questions
@@ -241,7 +237,7 @@ phone ──http──► 100.x.y.z:7337 (src/main/remote.ts) ──► list: sn
 
 - **Listens only on the Tailscale interface** (100.64.0.0/10), or localhost without one, rechecked every 15s.
   The MagicDNS name comes from `tailscale status --json` when the CLI is around.
-- **Chat only, no terminal:** the phone never runs or mirrors a TUI. fx sessions created as a chat open
+- **Chat only, no terminal:** the phone never runs or mirrors a terminal. fx sessions created as a chat open
   (`fx acp`, below); terminal fx sessions are listed but open on the Mac only.
 - **Chat, per harness:** the phone and the desktop's chat view both call `src/main/chat.ts`, which sends each
   call to the session's harness (`HarnessSource.chat`, `src/main/harness.ts`) and keeps what's common: a
@@ -383,9 +379,9 @@ The other channels each have a single purpose, so don't use them for anything el
 
 | Channel | Where | Only for |
 |---|---|---|
-| Sidebar banner (`problem` / `error` in `AppState`) | bottom of the sidebar | ctrl can't reach opencode or the TUI, or a ctrl action failed |
+| Sidebar banner (`problem` / `error` in `AppState`) | bottom of the sidebar | ctrl can't reach the opencode service, or a ctrl action failed |
 | Sound (`src/main/sound.ts`, via `attention.ts`) | speakers | a session needs you, finished or failed; in the background only unless **Also when ctrl is focused** is on; never for a muted session (`ctrl session mute`) |
-| Archived bar (`src/renderer/ArchivedBanner.tsx`) | over the terminal's prompt | the session on screen is archived, so its terminal is read-only. A state of that session, not a notification: it leaves with it |
+| Archived bar (`src/renderer/ArchivedBanner.tsx`) | over the session's prompt | the session on screen is archived, so it's read-only. A state of that session, not a notification: it leaves with it |
 
 **Tools** (Settings → Tools) raise the sticky toasts for things that break outside ctrl: MCP servers and
 CLIs whose login expires. Details in [Tools](#tools).
@@ -415,7 +411,7 @@ alerts ─► ToolAlerts (alerts.ts) ─► one sticky toast per problem + fix b
   everything already there (with your edits) as it is. Stopping watching one is Remove. MCP servers are keyed by
   name, so one in both opencode and fx is one entry.
 - **Before tools.json exists** (no scan yet), opencode's MCP servers are watched as they are, like before.
-- **Lazy per harness:** opencode counts once its TUI runs; fx once an fx terminal is open (`harnessesChanged()`
+- **Lazy per harness:** opencode counts once it's installed; fx once an fx terminal is open (`harnessesChanged()`
   from the fx terminals, plus a 30s tick), then every 10 minutes and on focus after 2. A harness you don't use
   shows `unused` and costs nothing. `fx mcp show` connects to the server, so at most 3 run at a time.
 - **Alerts** are computed from the items: a broken CLI; an MCP server failing or needing sign-in in one harness
@@ -423,7 +419,7 @@ alerts ─► ToolAlerts (alerts.ts) ─► one sticky toast per problem + fix b
   reconnecting hold an open toast without raising one.
 - **Fixes:** `setup@h` and a `not-set-up` server write into the harness (opencode `mcp.add`, `fx mcp add` with
   headers / env copied as they are); fx sign-in runs `fx mcp login` (browser); opencode sign-in and failures
-  type a fix-it prompt (the TUI's `/mcps`); CLI fixes run their command (5 min, then check again), open their
+  type a fix-it prompt in a new opencode session (sign-in: it tells you to run `opencode mcp auth <name>`); CLI fixes run their command (5 min, then check again), open their
   page (check again on focus) or type their prompt. A fix that didn't work toasts the problem again.
 - **CLI checks** run in `/bin/sh` with stdin closed (a CLI asking a question fails instead of hanging), 20s
   timeout. Exit 127 means not installed; any other failure keeps the output's last line as the reason.

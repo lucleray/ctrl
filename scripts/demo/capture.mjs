@@ -94,7 +94,7 @@ async function setup({ session, scope, query }) {
   return "typed"
 }
 
-/** Renderer-side: drags a sidebar session onto the terminal (real drag events), then types a prompt. */
+/** Renderer-side: drags a sidebar session onto the session on screen (real drag events), then types a prompt. */
 async function dragReference({ open, drag, prompt }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await window.ctrl.setUi({ resourcesOpen: false })
@@ -135,8 +135,14 @@ async function dragReference({ open, drag, prompt }) {
   ghost.remove()
   document.dispatchEvent(new DragEvent("dragend", { bubbles: true }))
   await sleep(600)
+  // A chat (opencode): into its composer, after the dropped mention. A terminal (fx): into its pty.
+  const box = document.querySelector(".chat-view textarea")
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set
   for (const ch of prompt) {
-    window.ctrl.ptyWrite(activeTermID, ch)
+    if (box) {
+      setValue.call(box, box.value + ch)
+      box.dispatchEvent(new Event("input", { bubbles: true }))
+    } else window.ctrl.ptyWrite(activeTermID, ch)
     await sleep(45)
   }
   return "dragged"

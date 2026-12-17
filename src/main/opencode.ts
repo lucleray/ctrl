@@ -22,7 +22,7 @@ import type { ChatPending, FormAnswer, FormField } from "./remote"
 
 const SPACE_INSTRUCTIONS_KEY = "ctrl.space"
 const CTRL_INSTRUCTIONS_KEY = "ctrl.cli"
-/** The TUI runs in ~, so that's whose MCP servers count. CTRL_MCP_DIR is a debug hook (docs/DEVELOPMENT.md). */
+/** MCP servers count as set up in ~, where global config applies. CTRL_MCP_DIR is a debug hook (docs/DEVELOPMENT.md). */
 const MCP_DIR = process.env.CTRL_MCP_DIR || homedir()
 
 type Client = ReturnType<typeof OpenCode.make>
@@ -130,7 +130,7 @@ export class OpenCodeService implements HarnessSource {
   }
   client?: Client
   sessions: SessionItem[] = []
-  /** MCP servers for the TUI's folder (~), where global config applies. */
+  /** MCP servers for ~, where global config applies. */
   mcp: McpServerItem[] = []
   private mcpTimer?: ReturnType<typeof setTimeout>
   private setReady!: (client: Client) => void

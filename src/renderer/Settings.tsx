@@ -17,7 +17,6 @@ import {
   OPENCODE_INSTALL,
   type AdapterMode,
   type CliInfo,
-  type SessionView,
   type Settings as SettingsData,
   type SkillStatus,
   type CliStatus,
@@ -36,7 +35,7 @@ import { CLI_TOOL_PRESETS, cliToolID } from "../shared/tools"
 import { age, shortPath } from "./format"
 import { SkillsSection } from "./SkillSettings"
 import { ToolScan } from "./ToolScan"
-import { AppearancePreview, ViewThumb } from "./AppearancePreview"
+import { AppearancePreview } from "./AppearancePreview"
 import { Icon } from "./icons"
 import { ModelPicker } from "./ModelPicker"
 import { ShortcutSettings } from "./ShortcutSettings"
@@ -49,11 +48,6 @@ const APPEARANCES: { value: Appearance; label: string }[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
-]
-
-const SESSION_VIEWS: { value: SessionView; label: string; hint: string }[] = [
-  { value: "chat", label: "Unified", hint: "Every agent in the same chat, like on your phone: messages, tools and a composer" },
-  { value: "terminal", label: "Terminal", hint: "Each agent in its own terminal interface, as if you ran it yourself" },
 ]
 
 
@@ -664,7 +658,7 @@ function CliRow({ cli, skill }: { cli: CliStatus; skill: SkillStatus }) {
         <div>
           <div className="setting-title">ctrl command line</div>
           <div className="setting-desc">
-            Lets agents create spaces and sessions, read the sessions you drag onto the terminal, change settings and
+            Lets agents create spaces and sessions, read the sessions you drag onto a chat, change settings and
             switch what's on screen. Inside ctrl's terminals it works without installing.
           </div>
           <div className={`setting-desc adapter-status ${dot}`} title={cli.target}>
@@ -884,7 +878,7 @@ type SectionID =
 
 /** The sidebar, in order. `keywords` find a section by words none of its rows say. */
 const SECTIONS: { id: SectionID; label: string; icon: string; group?: string; keywords?: string }[] = [
-  { id: "appearance", label: "Appearance", icon: "sun", group: "General", keywords: "dark mode light font text size zoom chat ui terminal unified preview" },
+  { id: "appearance", label: "Appearance", icon: "sun", group: "General", keywords: "dark mode light font text size zoom preview" },
   { id: "sessions", label: "Sessions", icon: "terminal", group: "General" },
   { id: "sounds", label: "Sounds", icon: "bell", group: "General", keywords: "notifications alerts" },
   { id: "shortcuts", label: "Shortcuts", icon: "keyboard", group: "General", keywords: "keyboard keys hotkeys" },
@@ -1059,26 +1053,6 @@ export function Settings({
 
           <div className="setting">
             <div>
-              <div className="setting-title">Chat UI</div>
-              <div className="setting-desc">How sessions look: each agent's own terminal, or one chat that's the same for all.</div>
-            </div>
-            <div className="view-options">
-              {SESSION_VIEWS.map((v) => (
-                <button
-                  key={v.value}
-                  className={`view-option${settings.sessionView === v.value ? " on" : ""}`}
-                  title={v.hint}
-                  onClick={() => void window.ctrl.setSettings({ sessionView: v.value })}
-                >
-                  <ViewThumb view={v.value} />
-                  <span>{v.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="setting">
-            <div>
               <div className="setting-title">Text size</div>
               <div className="setting-desc">
                 Size of the text in sessions{zoomKeys.every(Boolean) && ` (${zoomKeys[0]}, ${zoomKeys[1]}, ${zoomKeys[2]})`}.
@@ -1111,7 +1085,7 @@ export function Settings({
         </div>
 
         <h3 className="settings-subhead">Preview</h3>
-        <AppearancePreview view={settings.sessionView} dark={state.dark} fontSize={settings.fontSize} />
+        <AppearancePreview />
       </>
     ),
 

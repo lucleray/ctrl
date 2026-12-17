@@ -68,7 +68,7 @@ const subagent = (key, title) => {
 }
 
 // The states to look at, one per session:
-shell("loopback", "sleep 7200 # next dev") //       on screen: shell in the TUI footer + sidebar
+shell("loopback", "sleep 7200 # next dev") //       on screen: shell under the composer + sidebar
 subagent("loopback", "Check other origin checks")
 shell("frames", "sleep 7200 # pnpm test --watch") // idle + 1 shell        → shell icon
 shell("frames", "sleep 7200 # tail -f dev.log") //   idle + 2 shells       → shell icon
@@ -98,7 +98,7 @@ const app = spawn(electron, ["."], {
   },
   stdio: "inherit",
 })
-// Open the session with a shell and a subagent, so the TUI's prompt footer shows both.
+// Open the session with a shell and a subagent, so the count under the composer shows both.
 setTimeout(() => {
   const cli = ["dist/cli/cli.cjs", "session", "focus", ids.loopback]
   spawn("node", cli, { env: { ...process.env, CTRL_SOCKET: join(DEMO, "ctrl/ctrl.sock") }, stdio: "ignore" })

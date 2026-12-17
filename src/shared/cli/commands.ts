@@ -344,7 +344,7 @@ export const COMMANDS: CommandSpec[] = [
     ],
     returns: "{id, submitted:boolean}",
     harness: [
-      "opencode: sent through the opencode service, works in the background. --no-submit types into the one TUI, so the session must be on screen (pass --focus).",
+      "opencode: sent through the opencode service, works in the background. --no-submit puts it in the chat composer on screen, so the session must be there (pass --focus).",
       "fx: typed into the session's fx process (started in the background if needed). Fails with CONFLICT when fx has it open in another terminal. Taken: the session turns `running` within a second or two (`ctrl session wait <id> --for running`).",
     ],
     mutates: true,
@@ -394,7 +394,7 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "session reference",
-    summary: "Puts a reference to <source> in another session's prompt, like dropping it on the terminal",
+    summary: "Puts a reference to <source> in another session's prompt, like dropping it on the chat",
     args: [
       { ...session("Session to reference"), name: "source", placeholder: "<source>" },
       { name: "into", type: "string", default: "current", description: "Session to reference it in" },
@@ -404,7 +404,7 @@ export const COMMANDS: CommandSpec[] = [
     ],
     returns: "{into, ref, submitted}",
     harness: [
-      "opencode target without --submit: typed into the one TUI, so the target must be on screen (pass --focus).",
+      "opencode target without --submit: put in the chat composer on screen, so the target must be there (pass --focus).",
       "opencode target with --submit: sent through the service, works in the background.",
       "fx target: typed into its fx process, in the background if needed.",
     ],
@@ -414,7 +414,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "session read",
     summary: "A digest of a session (turns, final replies, tools, files), to load its context",
-    details: ["Use it to read a session referenced in a prompt, like `@session[Title](ses_…)` (dropped onto the terminal)."],
+    details: ["Use it to read a session referenced in a prompt, like `@session[Title](ses_…)` (dropped onto the chat)."],
     args: [session(), { name: "turn", type: "int", description: "Everything said in this turn instead" }],
     returns: "{id, digest:string}",
     harness: ["fx: a turn still in progress shows with what it did so far. fx ≥ 0.0.17 logs each step as it happens; older fx kept the turn in progress in `recovery.json`."],
@@ -542,14 +542,14 @@ export const COMMANDS: CommandSpec[] = [
   // ---------- ui ----------
   {
     name: "ui get",
-    summary: "What's on screen: current session, terminal, panels, window",
+    summary: "What's on screen: current session, pane, panels, window",
     args: [],
     returns:
       "{currentSessionID, activeTerminal, sidebarWidth, resources:{open,collapsed,docked,scope,width}, recentsCollapsed, archivedCollapsed, window:{visible,focused}}",
   },
   {
     name: "ui home",
-    summary: "Shows opencode's new-session screen, optionally with a prompt typed in (not sent)",
+    summary: "Shows the new-session screen (an opencode chat composer), optionally with a prompt typed in (not sent)",
     args: [{ name: "prefill", type: "string", description: "Text to type in. `-` reads stdin" }],
     returns: "{}",
     harness: ["opencode only (fx has no home screen)."],

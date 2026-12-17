@@ -16,7 +16,7 @@ type Deps = {
 const THROTTLE_MS = 300
 
 /**
- * The desktop's chat view (Settings → Appearance → Chat UI: Unified): the one opencode session it shows,
+ * The desktop's chat view: the one session it shows,
  * refreshed on that session's events. Same reads as remote control's chat (src/main/remote-chat.ts).
  * Refreshes only send the messages that changed since the last one, so a streaming turn re-renders one message.
  */

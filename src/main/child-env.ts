@@ -1,5 +1,5 @@
 /**
- * Environment for the terminals ctrl spawns (the opencode TUI and fx), so agents inside them can run
+ * Environment for the fx processes ctrl spawns (terminals and chats), so agents inside them can run
  * the `ctrl` CLI: it's on PATH and talks to this ctrl's socket (docs/CLI.md).
  */
 let extra: { socket?: string; binDir?: string } = {}

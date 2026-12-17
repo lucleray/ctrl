@@ -36,7 +36,7 @@ if (harness === "opencode") {
   writeFileSync(env.XDG_CONFIG_HOME + "/opencode/opencode.json", JSON.stringify({ model: "opencode/big-pickle" }))
 }
 
-// A model the demo opencode knows without any login (OpenCode Zen), so the TUI shows its name.
+// A model the demo opencode knows without any login (OpenCode Zen), so the model picker shows its name.
 const MODEL = { id: "big-pickle", providerID: "opencode" }
 const ZERO = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
 const now = Date.now()

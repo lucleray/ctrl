@@ -147,8 +147,6 @@ export type CliHost = {
 /** Most ms `session new` spends before replying: under the CLI's default --timeout (15s). */
 export const SESSION_NEW_BUDGET = 12_000
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
 const ensureString = (value: unknown, what: string): string => {
   if (typeof value !== "string") throw new CliError("USAGE", `${what} must be a string`)
   return value
@@ -617,7 +615,6 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     sounds: true,
     soundsWhenFocused: false,
     remoteControl: false,
-    sessionView: "chat",
     worktreeRoot: null,
     worktreePoolAuto: true,
     worktreeCleanup: true,
@@ -634,7 +631,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
 
   // ---------- typing into terminals ----------
 
-  /** opencode can only be typed into while the session is on screen. */
+  /** opencode: text that isn't sent goes into the chat composer on screen, so the session must be there. */
   const typeable = async (s: SessionItem, focus: boolean) => {
     if (s.harness === "fx") {
       if (s.elsewhere)
@@ -644,14 +641,12 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     }
     if (host.currentSessionID() === s.id) return
     if (!focus) {
-      throw new CliError("CONFLICT", `${s.id} isn't on screen, and opencode has one TUI to type into`, {
+      throw new CliError("CONFLICT", `${s.id} isn't on screen, and text that isn't sent goes into the chat on screen`, {
         hint: "Add --focus to put it on screen first, or --submit to send through the service",
       })
     }
     host.openSession(s.id)
     await waitFor(() => host.currentSessionID() === s.id, 5000, "the session to be on screen")
-    // The TUI swaps screens right after reporting the route; let the prompt mount.
-    await sleep(300)
   }
 
   const refString = (s: SessionItem, target: Harness) => {

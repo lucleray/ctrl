@@ -18,8 +18,9 @@
   </tr>
 </table>
 
-ctrl puts a sidebar around your fx and opencode sessions, as real terminals or as a chat. Group sessions into
-spaces (both kinds can share one), see which ones need you, and switch between them instantly.
+ctrl puts a sidebar around your fx and opencode sessions, each one a chat with a model picker, spend and context
+usage. Group sessions into spaces (both kinds can share one), see which ones need you, and switch between them
+instantly.
 
 ## 📦 Install
 
@@ -50,7 +51,7 @@ looking elsewhere.
 
 ### 🧠 Reference one session from another
 
-Drag a session onto the terminal. ctrl pastes a mention, and the agent reads that session before it answers.
+Drag a session onto another one. ctrl pastes a mention, and the agent reads that session before it answers.
 
 <table>
   <tr><th>fx</th><th>opencode</th></tr>
@@ -114,7 +115,6 @@ to fix it.
 
 Newer, still settling in:
 
-- 💬 **Chat view**: sessions as a chat instead of a terminal, with a model picker, spend and context usage
 - 📱 **Remote control**: scan a QR code and chat with your sessions from your phone, over Tailscale
 - 🪟 **Companion**: a small floating window listing the sessions that mentioned the PR, Slack thread or doc
   on your screen, and starting a new one from it

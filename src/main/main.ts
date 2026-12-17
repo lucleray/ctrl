@@ -60,7 +60,6 @@ import { Updater } from "./updater"
 import { Search } from "./search"
 import { loadShellEnv } from "./shell-env"
 import { DesktopChat } from "./desktop-chat"
-import { TermModes } from "./term-modes"
 import { cleanImages, RemoteServer, type FormAnswer, type RemoteSnapshot } from "./remote"
 import { createChat } from "./chat"
 import { fileResponse, MediaFiles } from "./media"
@@ -71,7 +70,6 @@ import { WorktreeService, type SessionState } from "./worktrees/service"
 import { worktreeUrl } from "../shared/adapters/worktrees"
 import type { Worktree, WorktreeJobID } from "../shared/worktrees"
 
-import { Terminal } from "./terminal"
 import { WrappedLinks } from "./wrapped-links" // wrapped-links
 import { Companion } from "../companion/companion"
 
@@ -120,29 +118,13 @@ const headless =
 let win: BrowserWindow | undefined
 let quitting = false
 const store = new Store(join(app.getPath("userData"), "state.json"))
-/** The single embedded opencode TUI, as a terminal next to the fx ones. */
-const OPENCODE_TERM = "opencode"
-/** The opencode TUI is on screen (and no fx terminal is). */
+/** The opencode chat pane, next to the fx ones: one, showing whichever opencode session is open. */
+const OPENCODE_PANE = "opencode"
+/** The opencode pane is on screen (and no fx pane is). */
 let showOpencode = false
-/** Session the opencode TUI shows (route reported by the bridge); null = its home screen */
+/** Session the opencode pane shows; null = the new-session screen (a composer that creates one) */
 let opencodeRoute: string | null = null
-let bridgeConnected = false
-let bridgeProblem = false
-let bridgeTimer: ReturnType<typeof setTimeout> | undefined
 let error: string | undefined
-
-// Only surface the TUI connection if it stays down; restarts (theme changes) take ~1s.
-const BRIDGE_GRACE_MS = 8000
-const watchBridge = () => {
-  clearTimeout(bridgeTimer)
-  bridgeProblem = false
-  if (!bridgeConnected) {
-    bridgeTimer = setTimeout(() => {
-      bridgeProblem = true
-      push()
-    }, BRIDGE_GRACE_MS)
-  }
-}
 
 const send = (channel: string, ...args: unknown[]) => {
   if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
@@ -153,7 +135,7 @@ const send = (channel: string, ...args: unknown[]) => {
   }
 }
 
-const activeTermID = () => fxTerms.activeID ?? (showOpencode && opencodeStarted ? OPENCODE_TERM : null)
+const activeTermID = () => fxTerms.activeID ?? (showOpencode && opencodeStarted ? OPENCODE_PANE : null)
 
 /** Session on screen, whichever harness it belongs to. */
 const currentSessionID = (): string | null => {
@@ -181,7 +163,7 @@ const sessionByID = (id: string) => sessions.find((s) => s.id === id)
 const sourceOf = (sessionID: string) => harnesses().find((h) => h.harness === harnessOf(sessionID))
 
 const terms = (): TermInfo[] => [
-  ...(opencodeStarted ? [{ id: OPENCODE_TERM, harness: "opencode" as const, sessionID: opencodeRoute }] : []),
+  ...(opencodeStarted ? [{ id: OPENCODE_PANE, harness: "opencode" as const, sessionID: opencodeRoute, view: "chat" as const }] : []),
   ...fxTerms.list(),
 ]
 
@@ -210,7 +192,6 @@ const state = (): AppState => ({
   dark: nativeTheme.shouldUseDarkColors,
   sessions: pendingDeletes.size ? sessions.filter((s) => !pendingDeletes.has(s.id)) : sessions,
   currentSessionID: currentSessionID(),
-  bridgeConnected,
   terms: terms(),
   activeTermID: activeTermID(),
   tools: tools.items(),
@@ -221,9 +202,7 @@ const state = (): AppState => ({
   gateway: gateway.view(),
   // Without a usable opencode, the setup screen (or Settings) explains what's wrong instead.
   problem:
-    (opencodeCheck.state === "ok"
-      ? (opencode.problem ?? (bridgeProblem ? "The embedded opencode TUI isn't responding" : undefined))
-      : undefined) ?? fx.problem ?? undefined,
+    (opencodeCheck.state === "ok" ? opencode.problem : undefined) ?? fx.problem ?? undefined,
   error,
   remote: remote.status,
 })
@@ -393,9 +372,9 @@ const recheckFx = async () => {
   push()
 }
 
-/** In chat mode, a new fx session gets an `fx acp` process started ahead of time (FxChat.warm), else none. */
+/** A new fx session gets an `fx acp` process started ahead of time (FxChat.warm) when fx can run it as a chat. */
 const warmFxChat = () => {
-  if (store.data.settings.sessionView === "chat" && fxModern()) fxChat.warm()
+  if (fxModern()) fxChat.warm()
   else fxChat.cool()
 }
 
@@ -445,10 +424,7 @@ const companion = new Companion({
 })
 
 // wrapped-links
-const wrappedLinks = new WrappedLinks(
-  () => opencode.client,
-  (id) => sessionByID(id)?.updated,
-)
+const wrappedLinks = new WrappedLinks((id) => sessionByID(id)?.updated)
 
 const attention = new Attention({
   window: () => win,
@@ -456,31 +432,6 @@ const attention = new Attention({
   isArchived: (id) => !!store.data.archived[id],
   isMuted: (id) => !!store.data.muted[id],
   quiet: headless,
-})
-
-let opencodeOut = 0
-const opencodeModes = new TermModes()
-const terminal = new Terminal(app.isPackaged ? join(process.resourcesPath, "bridge") : join(root, "bridge"), {
-  onData: (data) => {
-    opencodeOut += data.length
-    opencodeModes.feed(data)
-    send("pty:data", OPENCODE_TERM, data, opencodeOut)
-  },
-  onReset: () => {
-    opencodeModes.reset()
-    send("pty:reset", OPENCODE_TERM)
-  },
-  onRoute: (id) => {
-    opencodeRoute = id
-    if (showOpencode) opencode.setCurrent(id)
-    saveOpen()
-    push()
-  },
-  onBridge: (connected) => {
-    bridgeConnected = connected
-    watchBridge()
-    push()
-  },
 })
 
 // ---------- remote control (src/main/remote.ts) ----------
@@ -699,7 +650,7 @@ const seedFavorites = () => {
   push()
 }
 
-/** The TUI and the service connection only start once a recent enough opencode is installed. */
+/** The service connection only starts once a recent enough opencode is installed. */
 const recheckOpencode = async () => {
   opencodeCheck = await checkOpencode()
   console.log(`[ctrl] opencode: ${JSON.stringify(opencodeCheck)}`)
@@ -710,8 +661,6 @@ const recheckOpencode = async () => {
     opencode.start().catch(report)
     void opencode.ready.then(seedFavorites)
     void gateway.syncOpencode()
-    const size = store.data.termSize ?? fxTerms.size
-    terminal.start(size.cols, size.rows)
     // On screen at launch unless an fx session takes its place (restoreOpen).
     if (!fxTerms.activeID) showOpencode = true
   }
@@ -797,7 +746,7 @@ const suggestSkill = () => {
   if (skillSuggested || cliSkill.refresh().state !== "missing") return
   skillSuggested = true
   toast(
-    { icon: "link", message: "Install the ctrl skill so agents can read the sessions you drop on the terminal?" },
+    { icon: "link", message: "Install the ctrl skill so agents can read the sessions you drop on a chat?" },
     { action: { label: "Install", run: setUpAgents } },
   )
 }
@@ -841,15 +790,12 @@ const updater = new Updater(app.getVersion(), {
 })
 
 
-/** Applies appearance to the app chrome and the matching theme/mode to the embedded TUI. */
+/** Applies appearance to the app chrome and the fx terminals. */
 const applyTheme = () => {
   const { appearance } = store.data.settings
   nativeTheme.themeSource = appearance
   const dark = nativeTheme.shouldUseDarkColors
   win?.setBackgroundColor(dark ? DARK_BG : LIGHT_BG)
-  // Nested objects merge over cli.json: only the mode, so the user's own theme stays.
-  const overrides = { theme: { mode: dark ? "dark" : "light" } }
-  terminal.setCliOverrides(overrides, opencodeRoute)
   fxTerms.colorScheme(dark)
   push()
 }
@@ -866,7 +812,6 @@ const applySettings = (patch: Partial<Settings>) => {
   if (patch.companion !== undefined && !headless) companion.setEnabled(patch.companion)
   if (patch.shortcuts && !headless) companion.updateShortcuts()
   if (Object.keys(patch).some((key) => key.startsWith("worktree"))) worktrees.settingsChanged()
-  if (patch.sessionView !== undefined) warmFxChat()
   applyTheme()
 }
 
@@ -879,30 +824,27 @@ const setFontSize = (size: number) => {
   push()
 }
 
-/** Shows the opencode TUI (and no fx terminal). */
-const showOpencodeTerm = () => {
+/** Shows the opencode pane (and no fx one). */
+const showOpencodePane = () => {
   markFxViewed(currentSessionID())
   showOpencode = true
   fxTerms.deactivate()
 }
 
-/**
- * The TUI's new-session screen, with `prompt` typed in (not sent). In chat mode the chat view's composer
- * covers that screen, so the prompt goes there instead.
- */
+/** The new-session screen: a composer that creates an opencode session, with `prompt` typed in (not sent). */
 const showOpencodeHome = (prompt?: string) => {
-  showOpencodeTerm()
-  const chat = !!prompt && store.data.settings.sessionView === "chat"
-  if (prompt && !chat) terminal.prefill(prompt)
-  else terminal.home()
+  showOpencodePane()
+  opencodeRoute = null
+  opencode.setCurrent(null)
+  saveOpen()
   push()
   // "home": the session still on screen must not take it (its composer would keep it as its draft).
-  if (chat) send("chat:draft", prompt, "home")
+  if (prompt) send("chat:draft", prompt, "home")
   // Out of Settings or the palette, onto the prompt.
   if (prompt) send("shortcut", "companion-new-session")
 }
 
-/** Shows an fx terminal: the opencode TUI goes to the back, and its session stops counting as on screen. */
+/** Shows an fx pane: the opencode one goes to the back, and its session stops counting as on screen. */
 const showFxTerm = () => {
   markFxViewed(currentSessionID())
   showOpencode = false
@@ -920,10 +862,9 @@ const showNothing = () => {
 const openSession = (sessionID: string) => {
   if (harnessOf(sessionID) === "fx") return openFxSession(sessionID)
   if (!opencodeStarted) return report(new Error("opencode isn't installed, so its sessions can't be opened"))
-  showOpencodeTerm()
+  showOpencodePane()
   opencodeRoute = sessionID
   opencode.setCurrent(sessionID)
-  terminal.open(sessionID)
   saveOpen()
   push()
 }
@@ -1022,9 +963,9 @@ const newSession = async (
   const model = modelOverride ?? modelFor(harness, space)
   if (harness === "fx") {
     if (!fxStarted) throw new CliError("HARNESS_MISSING", `fx isn't installed. Install it with: ${FX_INSTALL}`)
-    // Sessions as chat (fx ≥ 0.0.17): a chat session, over fx acp, for good. It has its id right away, but fx
-    // only writes it at its first prompt: listed as unstarted until then.
-    if (store.data.settings.sessionView === "chat" && fxModern()) {
+    // fx ≥ 0.0.17 runs as a chat, over fx acp, for good. It has its id right away, but fx only writes it at its
+    // first prompt: listed as unstarted until then.
+    if (fxModern()) {
       const id = await fxChat.create({ cwd, model, instructions: fxInstructionsText(fxInstructionsFor(spaceID)) })
       store.setFxChat(id)
       store.addUnstarted(id, { harness: "fx", directory: cwd, created: Date.now(), chat: true, ...(model ? { model } : {}) })
@@ -1113,7 +1054,7 @@ const raiseWindow = () => {
 }
 
 /**
- * A new chat (home folder, no space) with `text` typed in, not sent. opencode: its new-session screen,
+ * A new chat (home folder, no space) with `text` typed in, not sent. opencode: the new-session screen,
  * so nothing is created until you send. fx: a new session, typed in once fx is ready.
  */
 const newSessionWith = async (text: string) => {
@@ -1125,7 +1066,7 @@ const newSessionWith = async (text: string) => {
     if (prompt && "pending" in created) {
       await fxTerms.ready(created.terminal)
       await typeIntoFx(created.terminal, prompt, false)
-    } else if (prompt && "id" in created && store.isFxChat(created.id)) send("chat:draft", prompt)
+    } else if (prompt && "id" in created && store.isFxChat(created.id)) send("chat:draft", prompt, created.id)
   }
   // Out of Settings or the palette, onto the prompt.
   send("shortcut", "companion-new-session")
@@ -1157,7 +1098,7 @@ const restoreOpen = () => {
   const { sessions: open, current } = store.data.open
   const reopenable = (id: string) => {
     if (store.data.archived[id]) return false
-    // opencode's list may still be loading: the TUI opens it (or says it's gone) either way.
+    // opencode's list may still be loading: the chat opens it (or says it's gone) either way.
     if (harnessOf(id) === "opencode") return opencodeStarted
     const s = fx.get(id)
     // A new session fx never wrote: brought back only when it was on screen (opening it starts it again).
@@ -1357,9 +1298,9 @@ const archive = (sessionIDs: string[], { toast: withToast = true } = {}) => {
   )
 }
 
-/** The session on screen goes away (archived, deleted): opencode goes back to its home screen, fx to the empty state. */
+/** The session on screen goes away (archived, deleted): opencode goes back to its new-session screen, fx to the empty state. */
 const leave = (sessionID: string) => {
-  if (harnessOf(sessionID) === "opencode") terminal.home()
+  if (harnessOf(sessionID) === "opencode") showOpencodeHome()
   else showNothing()
 }
 
@@ -1455,10 +1396,7 @@ const watchServer = () => {
   }
 }
 
-const restartOpencode = async () => {
-  await opencode.restart().catch(report)
-  terminal.restart(opencodeRoute)
-}
+const restartOpencode = () => opencode.restart().catch(report)
 
 // ---------- tools (MCP servers and CLIs) ----------
 
@@ -1922,7 +1860,6 @@ function registerIpc() {
   ipcMain.handle("update:check", () => updater.check())
   ipcMain.handle("update:install", () => updater.install().catch(report))
 
-  // The opencode TUI repaints itself, so a re-attached xterm only needs live output from here on.
   ipcMain.handle("chat:open", (_e, sessionID: string) => {
     if (typeof sessionID !== "string" || !chat.can(sessionID)) throw new Error("This session can't open as a chat")
     return desktopChat.open(sessionID)
@@ -1969,14 +1906,9 @@ function registerIpc() {
     const found = await chat.image(sessionID, messageID, index).catch(() => null)
     return found ? `data:${found.mime};base64,${found.body.toString("base64")}` : null
   })
-  ipcMain.handle("pty:attach", (_e, termID: string) =>
-    termID === OPENCODE_TERM ? { data: opencodeModes.replay(), end: opencodeOut } : fxTerms.backlog(termID),
-  )
-  ipcMain.on("pty:write", (_e, termID: string, data: string) =>
-    termID === OPENCODE_TERM ? terminal.write(data) : fxTerms.write(termID, data),
-  )
+  ipcMain.handle("pty:attach", (_e, termID: string) => fxTerms.backlog(termID))
+  ipcMain.on("pty:write", (_e, termID: string, data: string) => fxTerms.write(termID, data))
   ipcMain.on("pty:resize", (_e, cols: number, rows: number) => {
-    terminal.resize(cols, rows)
     fxTerms.resize(cols, rows)
     store.setTermSize(cols, rows)
   })
@@ -2099,7 +2031,8 @@ const cliHost: CliHost = {
       if (store.isFxChat(id)) throw new CliError("UNSUPPORTED_HARNESS", `${id} runs as a chat, which has nothing to type into: send the text instead`, { hint: "Drop --no-submit" })
       return typeIntoFx(await fxTermFor(id), text, false)
     }
-    terminal.paste(text)
+    // Into the chat composer on screen (cli-handlers' typeable puts the session there first).
+    send("chat:draft", text, id)
   },
   stop: async (id) => {
     if (harnessOf(id) === "fx") {
@@ -2317,7 +2250,7 @@ function createWindow() {
     openExternal(url)
   })
 
-  // Mac-style: closing hides the window, the TUI keeps running, and the dock
+  // Mac-style: closing hides the window, sessions keep running, and the dock
   // icon brings it back. Only ⌘Q (or the dock's Quit) actually quits.
   win.on("close", (event) => {
     if (quitting || headless || process.platform !== "darwin") return
@@ -2445,11 +2378,9 @@ app.whenReady().then(async () => {
   }
   registerIpc()
   cliServer.start().catch((err) => console.error("[ctrl] cli socket failed", err))
-  await terminal.init()
   if (store.data.settings.remoteControl) void remote.setEnabled(true)
-  watchBridge()
   applyTheme()
-  // When following the OS, re-theme (and restart the TUI) as the OS flips light/dark.
+  // When following the OS, re-theme as the OS flips light/dark.
   nativeTheme.on("updated", () => {
     if (store.data.settings.appearance === "system") applyTheme()
   })
@@ -2516,7 +2447,6 @@ app.on("window-all-closed", () => app.quit())
 app.on("will-quit", () => {
   cliServer.stop()
   remote.stop()
-  terminal.dispose()
   fxTerms.dispose()
   fxChat.dispose()
   fx.stop()

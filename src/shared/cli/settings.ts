@@ -69,11 +69,6 @@ export const SETTING_KEYS: SettingKey[] = [
     description: "Remote control: serve a web page on your Tailscale network to use ctrl from your phone",
   },
   {
-    key: "sessionView",
-    type: { kind: "enum", values: ["terminal", "chat"] },
-    description: "Chat UI: each agent's own terminal (terminal) or the unified chat (chat). New fx sessions keep the one they start with",
-  },
-  {
     key: "worktreeRoot",
     type: { kind: "string", nullable: true },
     description: "Folder git worktrees are created in (`ctrl worktree up`); null = ~/.ctrl/worktrees. Worktrees that exist stay where they are",

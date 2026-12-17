@@ -1,19 +1,14 @@
-// WORKAROUND: opencode and fx wrap long lines themselves, so a URL split over two
-// rows only links its first half. On ⌘-click we look the full URL up in the
-// session's own text and only extend it when the next screen row confirms the
-// continuation.
+// WORKAROUND: fx wraps long lines itself, so a URL split over two rows only links its
+// first half. On ⌘-click we look the full URL up in the session's own text and only
+// extend it when the next screen row confirms the continuation.
 //
-// opencode 2.0.26+ opens clicked links itself, wrapped ones included, so this only
-// runs for fx and older opencode. Remove once fx handles them too and MIN_OPENCODE
-// is 2.0.26 or newer: delete this file and
-// src/renderer/wrapped-links.ts, then the lines tagged `wrapped-links`.
-import type { OpenCode } from "@opencode/client"
+// Only fx terminals need it. Remove once fx handles them too, or once fx runs as a chat
+// only: delete this file and src/renderer/wrapped-links.ts, then the lines tagged `wrapped-links`.
 import { open, stat } from "node:fs/promises"
 import { harnessOf } from "../shared/types"
 import { rawID } from "./fx"
 import { sessionLog } from "./fx-store"
 
-type Client = ReturnType<typeof OpenCode.make>
 const URL_RE = /https?:\/\/[^\s"'<>`\\]+/g
 
 type Entry = { updated: number; urls: Promise<string[]> }
@@ -25,7 +20,6 @@ export class WrappedLinks {
   private cache = new Map<string, Entry>()
 
   constructor(
-    private client: () => Client | undefined,
     /** Last activity time, used to know when the cached URLs are stale */
     private updatedAt: (sessionID: string) => number | undefined,
   ) {}
@@ -60,23 +54,13 @@ export class WrappedLinks {
     const updated = this.updatedAt(sessionID) ?? 0
     const cached = this.cache.get(sessionID)
     if (cached && cached.updated === updated) return cached.urls
-    let urls: Promise<string[]>
-    if (harnessOf(sessionID) === "fx") {
-      urls = fxTail(sessionID).then((text) => {
-        const found = new Set<string>()
-        // URLs inside JSON strings: undo the escapes that matter for URLs.
-        collect(text.replaceAll("\\/", "/").replaceAll("\\u0026", "&"), found)
-        return [...found]
-      })
-    } else {
-      const client = this.client()
-      if (!client) return Promise.resolve([])
-      urls = client.session.context({ sessionID }).then((messages) => {
-        const found = new Set<string>()
-        collect(messages, found)
-        return [...found]
-      })
-    }
+    if (harnessOf(sessionID) !== "fx") return Promise.resolve([])
+    const urls = fxTail(sessionID).then((text) => {
+      const found = new Set<string>()
+      // URLs inside JSON strings: undo the escapes that matter for URLs.
+      collect(text.replaceAll("\\/", "/").replaceAll("\\u0026", "&"), found)
+      return [...found]
+    })
     this.cache.set(sessionID, { updated, urls })
     urls.catch(() => this.cache.delete(sessionID))
     // Only the sessions you're looking at matter; keep the cache small.

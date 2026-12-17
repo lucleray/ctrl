@@ -35,9 +35,9 @@ const escapePath = (path: string) => path.replace(/([\s\\'"()[\]{}$`!&*?;<>|#~])
 const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files")
 
 /**
- * Drop zone over the terminal, shown while a session is dragged from the sidebar, a resource from
- * the resources panel, or files from Finder. Dropping pastes a session mention, the resource's
- * link or the file paths into the TUI prompt.
+ * Drop zone over the session on screen (a chat, or an fx terminal), shown while a session is dragged
+ * from the sidebar, a resource from the resources panel, or files from Finder. Dropping pastes a session
+ * mention, the resource's link or the file paths into its prompt.
  */
 export function ReferenceDrop(props: {
   sessions: SessionItem[]
