@@ -1,5 +1,6 @@
 import type { HarnessChat, HarnessSource } from "./harness"
 import type { FormAnswer } from "./remote"
+import type { Questions } from "./questions"
 import type { ChatItem, ChatQueued } from "./remote-chat"
 import type { Slash, SlashResult } from "./slash"
 import type { ChatAttachment, ChatCommand, ChatStats, ModelRef, SessionStatus } from "../shared/types"
@@ -19,6 +20,8 @@ type Deps = {
   slash?: Pick<Slash, "list" | "has" | "run">
   /** Adds what replies' local images and videos need (src/main/media.ts) to a page before it goes out. */
   media?: (sessionID: string, items: ChatItem[]) => Promise<ChatItem[]>
+  /** ctrl's own questions (src/main/questions.ts), asked the same way in every harness. */
+  questions?: Pick<Questions, "pending" | "has" | "answer" | "place">
 }
 
 /**
@@ -83,12 +86,14 @@ export function createChat(deps: Deps) {
   return {
     /** Whether a session can open as a chat. */
     can: (sessionID: string) => !!chatOf(sessionID),
-    page: (sessionID: string, cursor?: string, detail = false) => {
-      const page = need(sessionID).page(sessionID, cursor, detail)
-      const media = deps.media
-      return media ? page.then(async (p) => ({ ...p, items: await media(sessionID, p.items) })) : page
+    page: async (sessionID: string, cursor?: string, detail = false) => {
+      const page = await need(sessionID).page(sessionID, cursor, detail)
+      let items = deps.questions ? deps.questions.place(sessionID, page.items) : page.items
+      if (deps.media) items = await deps.media(sessionID, items)
+      return { ...page, items }
     },
-    pending: (sessionID: string) => chatOf(sessionID)?.pending(sessionID) ?? [],
+    /** Permissions and questions waiting on you: the harness's, then ctrl's questions. */
+    pending: (sessionID: string) => [...(chatOf(sessionID)?.pending(sessionID) ?? []), ...(deps.questions?.pending(sessionID) ?? [])],
     inbox: async (sessionID: string): Promise<ChatQueued[]> => {
       const chat = need(sessionID)
       return chat.inbox ? chat.inbox(sessionID) : []
@@ -114,6 +119,7 @@ export function createChat(deps: Deps) {
     reply: (sessionID: string, requestID: string, decision: "once" | "always" | "reject") =>
       need(sessionID).reply(sessionID, requestID, decision),
     answer: async (sessionID: string, formID: string, answer: FormAnswer | null) => {
+      if (deps.questions?.has(formID)) return deps.questions.answer(formID, answer)
       await need(sessionID).answer?.(sessionID, formID, answer)
     },
     image: async (sessionID: string, messageID: string, index: number) => {

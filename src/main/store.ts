@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { DEFAULT_SOUND_CHOICES, type AgentOrigin, FONT_SIZE, type Harness, type ModelRef, type Settings, type Space, type SpacePatch, type UiState, withModel } from "../shared/types"
+import type { AskAddress } from "./ask"
 import { keepAsked, type AskedForm, type AskedForms } from "./questions"
 import type { Unstarted } from "./unstarted"
 
@@ -71,6 +72,8 @@ type Persisted = {
   unstarted: Record<string, Unstarted>
   /** Secret in the remote control URL (src/main/remote.ts), kept so the link saved on the phone keeps working */
   remoteToken?: string
+  /** Where ctrl's question server listens (src/main/ask.ts), kept so opencode's config stays right across launches */
+  askServer?: AskAddress
 }
 
 export class Store {
@@ -306,6 +309,12 @@ export class Store {
       this.save()
     }
     return this.data.remoteToken
+  }
+
+  setAskServer(address: AskAddress) {
+    if (this.data.askServer?.port === address.port && this.data.askServer.secret === address.secret) return
+    this.data.askServer = address
+    this.save()
   }
 
   setViewed(sessionID: string, at: number) {

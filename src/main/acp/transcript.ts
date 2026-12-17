@@ -1,3 +1,4 @@
+import { ASK_SERVER, ASK_TOOL } from "../questions"
 import { inputOf, summarize, type ChatItem, type ChatPage, type ChatPart } from "../remote-chat"
 
 /**
@@ -174,7 +175,8 @@ export class Transcript {
     const { summary, full } = summarize(input)
     const name = update.name || update.title || update.kind || "tool"
     const part: ChatPart & { type: "tool" } = { type: "tool", name, summary: summary || update.title || "", status: statusOf(update.status) }
-    if (typeof input.command === "string" && input.command.trim()) part.command = input.command.trim()
+    if (isAsk(update)) part.ask = input
+    else if (typeof input.command === "string" && input.command.trim()) part.command = input.command.trim()
     else if (full && full !== summary) part.detail = full
     this.tools.set(update.toolCallId, part)
     this.reply().parts.push(part)
@@ -187,6 +189,13 @@ export class Transcript {
     if (update.status) part.status = statusOf(update.status)
     return true
   }
+}
+
+/** ctrl's question tool (src/main/ask.ts), which fx names `mcp_<server>_<tool>` and describes in its `_meta`. */
+function isAsk(update: SessionUpdate) {
+  const mcp = (update._meta?.fx as { toolCall?: { mcp?: { server?: unknown; tool?: unknown } } } | undefined)?.toolCall?.mcp
+  if (mcp) return mcp.server === ASK_SERVER && mcp.tool === ASK_TOOL.name
+  return update.name === `mcp_${ASK_SERVER}_${ASK_TOOL.name}`
 }
 
 function statusOf(status: string | undefined) {
