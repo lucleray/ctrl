@@ -1,4 +1,4 @@
-import { app, BrowserWindow, crashReporter, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, screen, shell } from "electron"
+import { app, BrowserWindow, crashReporter, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, protocol, safeStorage, screen, shell } from "electron"
 import { execFile } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -63,6 +63,7 @@ import { Search } from "./search"
 import { loadShellEnv } from "./shell-env"
 import { DesktopChat } from "./desktop-chat"
 import { cleanImages, RemoteServer, type FormAnswer, type RemoteSnapshot } from "./remote"
+import { KeepAwake } from "./keep-awake"
 import { createChat } from "./chat"
 import { AskServer, writeAskServer } from "./ask"
 import { Questions } from "./questions"
@@ -580,6 +581,8 @@ function chatChanged(sessionID: string, modelChanged: boolean) {
 }
 for (const source of harnesses()) if (source.chat) source.chat.onChange = chatChanged
 
+const keepAwake = new KeepAwake(powerSaveBlocker)
+
 const remote: RemoteServer = new RemoteServer({
   port: REMOTE_PORT,
   staticDir: join(root, "dist/remote"),
@@ -818,6 +821,7 @@ const applySettings = (patch: Partial<Settings>) => {
   if (patch.fontSize !== undefined) patch = { ...patch, fontSize: clampFontSize(patch.fontSize) }
   store.setSettings(patch)
   if (patch.remoteControl !== undefined) void remote.setEnabled(patch.remoteControl)
+  if (patch.keepAwake !== undefined) keepAwake.setEnabled(patch.keepAwake)
   if (patch.adapterModes) {
     adapters.setModes(patch.adapterModes)
     // Panels re-read their resources: without an adapter that's off, with or without its details.
@@ -2234,6 +2238,7 @@ app.whenReady().then(async () => {
   registerIpc()
   cliServer.start().catch((err) => console.error("[ctrl] cli socket failed", err))
   if (store.data.settings.remoteControl) void remote.setEnabled(true)
+  keepAwake.setEnabled(store.data.settings.keepAwake)
   applyTheme()
   // When following the OS, re-theme as the OS flips light/dark.
   nativeTheme.on("updated", () => {

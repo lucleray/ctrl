@@ -64,6 +64,11 @@ export const SETTING_KEYS: SettingKey[] = [
     description: "Remote control: serve a web page on your Tailscale network to use ctrl from your phone",
   },
   {
+    key: "keepAwake",
+    type: { kind: "bool" },
+    description: "Keep the Mac from sleeping while ctrl is open, so sessions and remote control keep running when the screen locks or turns off (closing a laptop's lid still sleeps it)",
+  },
+  {
     key: "worktreeRoot",
     type: { kind: "string", nullable: true },
     description: "Folder git worktrees are created in (`ctrl worktree up`); null = ~/.ctrl/worktrees. Worktrees that exist stay where they are",

@@ -288,6 +288,8 @@ export type Settings = {
   companion: boolean
   /** Remote control: a web page on your Tailscale network to use ctrl from your phone (src/main/remote.ts) */
   remoteControl: boolean
+  /** Keep the Mac from sleeping while ctrl is open, so sessions and remote control keep running when the screen locks or turns off (src/main/keep-awake.ts) */
+  keepAwake: boolean
   /** Folder git worktrees are created in (src/main/worktrees); null = ~/.ctrl/worktrees */
   worktreeRoot: string | null
   /** Size each repo's warm pool from how often its worktrees are taken; off = one warm worktree per repo */

@@ -632,6 +632,7 @@ export function createHandlers(host: CliHost, { sessionNewBudget = SESSION_NEW_B
     sounds: true,
     soundsWhenFocused: false,
     remoteControl: false,
+    keepAwake: false,
     worktreeRoot: null,
     worktreePoolAuto: true,
     worktreeCleanup: true,

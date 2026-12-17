@@ -1602,6 +1602,7 @@ ctrl events [--type <type>...] [--session <session>...]
 | `sounds` | boolean | Sounds when a session needs you, fails or finishes |
 | `soundsWhenFocused` | boolean | Also play sounds while ctrl is focused |
 | `remoteControl` | boolean | Remote control: serve a web page on your Tailscale network to use ctrl from your phone |
+| `keepAwake` | boolean | Keep the Mac from sleeping while ctrl is open, so sessions and remote control keep running when the screen locks or turns off (closing a laptop's lid still sleeps it) |
 | `worktreeRoot` | string \| null | Folder git worktrees are created in (`ctrl worktree up`); null = ~/.ctrl/worktrees. Worktrees that exist stay where they are |
 | `worktreePoolAuto` | boolean | Size each repo's warm worktree pool from the last 7 days of use, at most 4; off = one warm worktree per repo (repos with a fixed size keep it) |
 | `worktreeCleanup` | boolean | Every hour and after a session is archived: release the worktrees of archived and deleted sessions, remove worktree folders nothing tracks |

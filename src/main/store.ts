@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   companion: false,
   remoteControl: false,
+  keepAwake: false,
   worktreeRoot: null,
   worktreePoolAuto: true,
   worktreeCleanup: true,

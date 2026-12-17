@@ -903,7 +903,7 @@ type SectionID =
 /** The sidebar, in order. `keywords` find a section by words none of its rows say. */
 const SECTIONS: { id: SectionID; label: string; icon: string; group?: string; keywords?: string }[] = [
   { id: "appearance", label: "Appearance", icon: "sun", group: "General", keywords: "dark mode light font text size zoom preview" },
-  { id: "sessions", label: "Sessions", icon: "terminal", group: "General" },
+  { id: "sessions", label: "Sessions", icon: "terminal", group: "General", keywords: "sleep lock screen caffeinate awake background" },
   { id: "sounds", label: "Sounds", icon: "bell", group: "General", keywords: "notifications alerts" },
   { id: "shortcuts", label: "Shortcuts", icon: "keyboard", group: "General", keywords: "keyboard keys hotkeys" },
   { id: "agents", label: "Agents", icon: "bot", group: "Integrations", keywords: "skills" },
@@ -1222,6 +1222,17 @@ export function Settings({
             <textarea className="setting-textarea" readOnly value={CTRL_INSTRUCTIONS} rows={12} />
           </div>
         )}
+
+        <div className="setting">
+          <div>
+            <div className="setting-title">Keep awake</div>
+            <div className="setting-desc">
+              Stops this Mac from sleeping while ctrl is open, so sessions and remote control keep running when you lock
+              the screen or it turns off. Closing a laptop's lid still puts it to sleep, unless an external display is connected.
+            </div>
+          </div>
+          <Toggle on={settings.keepAwake} onChange={(keepAwake) => void window.ctrl.setSettings({ keepAwake })} />
+        </div>
       </div>
     ),
 

@@ -421,6 +421,10 @@ where it lives.
   none; the companion's opencode chats still start with no space, since nothing is created until you send), default model per harness (toggle, then a row
   per harness in `HARNESSES`, searchable model menu with variants and favorites; one `defaultModels` map keyed
   by harness, migrated from the older `defaultModel` / `defaultFxModel`) (`src/renderer/ModelPicker.tsx`)
+- Sessions → Keep awake (off by default, `ctrl settings set keepAwake true`): while ctrl is open, a
+  `prevent-app-suspension` power assertion stops the Mac from idle-sleeping, so sessions, their harness services
+  and remote control keep running with the screen locked or off. The display still sleeps, and closing a laptop's
+  lid without an external display still sleeps the Mac (`src/main/keep-awake.ts`)
 - ctrl instructions (on by default, Show text): an invisible instruction entry (`ctrl.cli`) on opencode sessions
   telling the agent it runs in ctrl, how to look around with the `ctrl` CLI, and how to show you an image or
   video (`![alt](path-or-url)` in its reply). Added at creation and synced on
