@@ -4,6 +4,7 @@ import { DEFAULT_SOUND_CHOICES, FONT_SIZE, HARNESSES, harnessOf, type AppState }
 import { ArchivedBanner } from "./ArchivedBanner"
 import { ChatHome, ChatView, type ChatHandle } from "./ChatView"
 import { forgetDraft, localDrafts } from "./drafts"
+import { EMPTY_HISTORY, samePage, step, visit, type History, type Page } from "./history"
 import { jumpTargets, useJumpHints } from "./jump"
 import { Onboarding } from "./Onboarding"
 import { Palette } from "./Palette"
@@ -80,6 +81,66 @@ export function App() {
   const onboarding = checked && (!state.ui.onboarded || !ready)
   const stateRef = useRef(state)
   stateRef.current = state
+
+  // Back/forward over the last pages on screen: sessions, settings, a space's settings.
+  const page: Page | null = settings
+    ? { kind: "settings" }
+    : editingSpace
+      ? { kind: "space", id: editingSpace.id }
+      : chatID
+        ? { kind: "session", id: chatID }
+        : null
+  const pageKey = page ? `${page.kind}:${"id" in page ? page.id : ""}` : ""
+  const history = useRef<History>(EMPTY_HISTORY)
+  // Where back/forward is headed: what shows up on the way there (opening a session is async) isn't a visit.
+  const going = useRef<{ page: Page; until: number } | null>(null)
+  const [nav, setNav] = useState({ back: false, forward: false })
+  const usable = useCallback((p: Page) => p.kind !== "space" || stateRef.current.spaces.some((s) => s.id === p.id), [])
+  const syncNav = useCallback(() => {
+    setNav({ back: !!step(history.current, -1, usable), forward: !!step(history.current, 1, usable) })
+  }, [usable])
+  useEffect(() => {
+    if (!page) return
+    const target = going.current
+    if (target && Date.now() < target.until && !samePage(page, target.page)) return
+    going.current = null
+    history.current = visit(history.current, page)
+    syncNav()
+  }, [pageKey])
+  // A space deleted from under its page: the buttons stop counting it.
+  useEffect(syncNav, [state.spaces, syncNav])
+
+  const go = useCallback(
+    (dir: -1 | 1) => {
+      const next = step(history.current, dir, usable)
+      if (!next) return
+      history.current = next
+      const target = next.pages[next.index]
+      going.current = { page: target, until: Date.now() + 2000 }
+      setPalette(false)
+      setSettings(target.kind === "settings")
+      setSpaceSettingsID(target.kind === "space" ? target.id : null)
+      if (target.kind === "session") {
+        void window.ctrl.openSession(target.id)
+        focusMain()
+      }
+      syncNav()
+    },
+    [usable, syncNav],
+  )
+  const goRef = useRef(go)
+  goRef.current = go
+
+  // The mouse's back and forward buttons.
+  useEffect(() => {
+    const onMouse = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return
+      e.preventDefault()
+      goRef.current(e.button === 3 ? -1 : 1)
+    }
+    window.addEventListener("mouseup", onMouse)
+    return () => window.removeEventListener("mouseup", onMouse)
+  }, [])
 
   useEffect(() => {
     void window.ctrl.getState().then(setState)
@@ -196,6 +257,8 @@ export function App() {
       window.ctrl.onShortcut((name) => {
         cancelHints()
         if (name === "palette") setPalette((p) => !p)
+        if (name === "back") goRef.current(-1)
+        if (name === "forward") goRef.current(1)
         if (name === "settings") {
           setPalette(false)
           setSpaceSettingsID(null)
@@ -229,6 +292,9 @@ export function App() {
         onOpen={open}
         onNew={create}
         onSearch={() => setPalette(true)}
+        nav={nav}
+        onBack={() => go(-1)}
+        onForward={() => go(1)}
         onSettings={() => {
           setSpaceSettingsID(null)
           setSettings((v) => !v)

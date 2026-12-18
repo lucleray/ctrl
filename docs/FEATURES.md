@@ -117,6 +117,10 @@ where it lives.
   (`src/renderer/Palette.tsx`, `src/indexer/indexer.ts`, `src/main/search-db.ts`)
 - ⌘N new chat in the default space (Settings → Sessions → Space, else none) and folder (the space's, else Settings → Sessions → Folder, else ~), ⌘T new session in the current session's folder, space and harness
 - Search and settings icons at the top of the sidebar
+- Back / forward over the last 20 pages on screen (sessions, Settings, a space's settings), like a browser:
+  the arrows next to the traffic lights, ⌘[ / ⌘] (rebindable in Settings → Shortcuts) or the mouse's back and
+  forward buttons. A new chat screen isn't a page, deleted spaces are skipped; kept in memory only
+  (`src/renderer/history.ts`)
 
 ## Resources panel
 

@@ -97,6 +97,33 @@ button {
   height: 44px;
   flex-shrink: 0;
   -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 4px 6px 0 0;
+}
+
+/* Back / forward, level with the traffic lights */
+.nav-actions {
+  display: flex;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+
+.nav-actions .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.nav-actions .icon-btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.nav-actions .icon-btn:disabled {
+  opacity: 0.35;
+  background: none;
+  color: var(--muted);
 }
 
 .brand {

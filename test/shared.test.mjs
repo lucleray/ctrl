@@ -5,16 +5,50 @@ import { before, describe, test } from "node:test"
 import { load, tmpDir } from "./helpers.mjs"
 
 const tmp = tmpDir("ctrl-shared-test-")
-let shortcuts, settings, asks, types
+let shortcuts, settings, asks, types, history
 
 before(async () => {
-  ;[shortcuts, settings, asks, types] = await load(
+  ;[shortcuts, settings, asks, types, history] = await load(
     tmp,
     "src/shared/shortcuts.ts",
     "src/shared/cli/settings.ts",
     "src/shared/asks.ts",
     "src/shared/types.ts",
+    "src/renderer/history.ts",
   )
+})
+
+describe("back / forward history", () => {
+  const s = (id) => ({ kind: "session", id })
+  const walk = (...pages) => pages.reduce((h, p) => history.visit(h, p), history.EMPTY_HISTORY)
+
+  test("back and forward step like a browser; a new visit drops what was ahead", () => {
+    let h = walk(s("a"), { kind: "settings" }, s("b"))
+    h = history.step(h, -1)
+    assert.deepEqual(h.pages[h.index], { kind: "settings" })
+    h = history.step(h, -1)
+    assert.deepEqual(h.pages[h.index], s("a"))
+    assert.equal(history.step(h, -1), null)
+    assert.deepEqual(history.step(h, 1).pages[1], { kind: "settings" })
+    h = history.visit(h, s("c"))
+    assert.deepEqual(h.pages, [s("a"), s("c")])
+    assert.equal(history.step(h, 1), null)
+  })
+
+  test("the same page twice is one visit, and only the last 20 are kept", () => {
+    assert.equal(walk(s("a"), s("a")).pages.length, 1)
+    const h = walk(...Array.from({ length: 25 }, (_, i) => s(String(i))))
+    assert.equal(h.pages.length, history.HISTORY_LIMIT)
+    assert.deepEqual(h.pages[0], s("5"))
+  })
+
+  test("pages that can't be opened anymore are skipped", () => {
+    const h = walk(s("a"), { kind: "space", id: "gone" }, s("a"), s("b"))
+    const back = history.step(h, -1, (p) => p.kind !== "space")
+    assert.deepEqual(back.pages[back.index], s("a"))
+    const further = history.step(back, -1, (p) => p.kind !== "space")
+    assert.equal(further, null, "the space is gone and the page before it is the one on screen")
+  })
 })
 
 describe("harness list", () => {

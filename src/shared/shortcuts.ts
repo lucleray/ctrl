@@ -12,6 +12,8 @@ export type CommandID =
   | "companion-new-session"
   | "next-favorite-model"
   | "model-menu"
+  | "back"
+  | "forward"
 
 export type Command = {
   id: CommandID
@@ -34,6 +36,8 @@ export const COMMANDS: Command[] = [
   { id: "archive-session", label: "Archive session", desc: "Archives the current session", defaults: ["Cmd+W"] },
   { id: "undo", label: "Undo", desc: "While an undo notice is showing", defaults: ["Cmd+Z"] },
   { id: "settings", label: "Settings", defaults: ["Cmd+,"] },
+  { id: "back", label: "Back", desc: "To the previous session or page", defaults: ["Cmd+["] },
+  { id: "forward", label: "Forward", defaults: ["Cmd+]"] },
   {
     id: "toggle-resources",
     label: "Resources panel",

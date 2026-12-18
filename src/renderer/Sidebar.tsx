@@ -17,6 +17,10 @@ type Props = {
   onNew(spaceID: string | null): void
   onSearch(): void
   onSettings(): void
+  /** Whether there's a page to go back or forward to */
+  nav: { back: boolean; forward: boolean }
+  onBack(): void
+  onForward(): void
   onToggleResources(): void
   /** Pinned under the list, above the connection banner (the toast) */
   footer?: ReactNode
@@ -79,7 +83,7 @@ function sessionTree(list: SessionItem[], parents: Record<string, string>, folde
   return rows
 }
 
-export function Sidebar({ state, hints, onOpen, onNew, onSearch, onSettings, onToggleResources, footer }: Props) {
+export function Sidebar({ state, hints, onOpen, onNew, onSearch, onSettings, nav, onBack, onForward, onToggleResources, footer }: Props) {
   const [creating, setCreating] = useState(false)
   const [renamingSpace, setRenamingSpace] = useState<string | null>(null)
   const [renamingSession, setRenamingSession] = useState<string | null>(null)
@@ -390,7 +394,26 @@ export function Sidebar({ state, hints, onOpen, onNew, onSearch, onSettings, onT
   return (
     <aside className="sidebar" style={{ width }}>
       {handle}
-      <div className="sidebar-drag" />
+      <div className="sidebar-drag">
+        <span className="nav-actions">
+          <button
+            className="icon-btn"
+            title={withShortcut("Back", shortcutLabel("back", state.settings.shortcuts))}
+            disabled={!nav.back}
+            onClick={onBack}
+          >
+            <Icon name="chevron-left" />
+          </button>
+          <button
+            className="icon-btn"
+            title={withShortcut("Forward", shortcutLabel("forward", state.settings.shortcuts))}
+            disabled={!nav.forward}
+            onClick={onForward}
+          >
+            <Icon name="chevron-right" />
+          </button>
+        </span>
+      </div>
       <div className="brand">
         <span className="brand-name">
           ctrl
