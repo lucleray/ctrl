@@ -13,6 +13,8 @@ const COMMANDS: ChatCommand[] = [{ name: "compact", description: "Summarize the 
 type Deps = {
   /** The connected client; throws while opencode isn't connected. */
   client(): Client
+  /** Resolves once opencode is first connected and synced (OpenCodeService.ready). */
+  connected?(): Promise<unknown>
   /** Permissions and questions waiting in a session (OpenCodeService.pendingFor). */
   pending(sessionID: string): ChatPending[]
   /** The session's settled forms that its messages don't have (src/main/questions.ts). */
@@ -56,6 +58,15 @@ export class OpenCodeChat implements HarnessChat {
   onChange?: (sessionID: string, modelChanged: boolean) => void
 
   constructor(private deps: Deps) {}
+
+  /**
+   * The client, once opencode is connected: the chat view asks for the model and spend once, as it opens, and
+   * after a restart that's before opencode is up (it would show "Model" and no spend until something changed).
+   */
+  private async connectedClient() {
+    await this.deps.connected?.()
+    return this.deps.client()
+  }
 
   page(sessionID: string, cursor?: string, detail = false) {
     return chatPage(this.deps.client(), sessionID, cursor, detail, this.deps.asked(sessionID))
@@ -113,7 +124,7 @@ export class OpenCodeChat implements HarnessChat {
   model = {
     /** The session's model, else what opencode would use in its folder (a session that never picked one). */
     get: async (sessionID: string): Promise<ModelRef | null> => {
-      const client = this.deps.client()
+      const client = await this.connectedClient()
       const session = await client.session.get({ sessionID })
       if (session.model) return { providerID: session.model.providerID, id: session.model.id, variant: session.model.variant }
       const fallback = await client.model.default({ location: { directory: session.location.directory } }).catch(() => null)
@@ -141,7 +152,7 @@ export class OpenCodeChat implements HarnessChat {
    * model, else what opencode says it cost; titles and compactions (no message) at opencode's cost.
    */
   async stats(sessionID: string): Promise<ChatStats> {
-    const client = this.deps.client()
+    const client = await this.connectedClient()
     const [session, { all, newest }] = await Promise.all([client.session.get({ sessionID }), this.assistantMessages(sessionID)])
     const used = (m: Priced) => {
       const t = m.tokens

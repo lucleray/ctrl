@@ -790,6 +790,7 @@ export class OpenCodeService implements HarnessSource {
       if (!this.client) throw new Error("The opencode service isn't connected")
       return this.client
     },
+    connected: () => this.ready,
     pending: (sessionID) => this.pendingFor(sessionID),
     asked: (sessionID) => this.askedForms.list(sessionID),
     settled: (id, answer) => this.settle(id, answer),
