@@ -10,7 +10,7 @@ import { Onboarding } from "./Onboarding"
 import { Palette } from "./Palette"
 import { ReferenceDrop } from "./ReferenceDrop"
 import { ResourcesPanel } from "./ResourcesPanel"
-import { openSettingsSection, Settings } from "./Settings"
+import { FIRST_SETTINGS_SECTION, Settings, settingsSection } from "./Settings"
 import { Sidebar } from "./Sidebar"
 import { SpaceSettings } from "./SpaceSettings"
 import { Toasts } from "./Toast"
@@ -58,6 +58,7 @@ export function App() {
   const [paletteQuery, setPaletteQuery] = useState("")
   const [settings, setSettings] = useState(false)
   const [spaceSettingsID, setSpaceSettingsID] = useState<string | null>(null)
+  const [section, setSection] = useState<string>(FIRST_SETTINGS_SECTION)
   // A prompt for ChatHome's composer (a fix-it prompt); `n` gives each one a fresh composer.
   const [draft, setDraft] = useState<{ text: string; n: number; home?: boolean; target?: string } | null>(null)
   const editingSpace = state.spaces.find((s) => s.id === spaceSettingsID)
@@ -84,13 +85,13 @@ export function App() {
 
   // Back/forward over the last pages on screen: sessions, settings, a space's settings.
   const page: Page | null = settings
-    ? { kind: "settings" }
+    ? { kind: "settings", id: section }
     : editingSpace
       ? { kind: "space", id: editingSpace.id }
       : chatID
         ? { kind: "session", id: chatID }
         : null
-  const pageKey = page ? `${page.kind}:${"id" in page ? page.id : ""}` : ""
+  const pageKey = page ? `${page.kind}:${page.id}` : ""
   const history = useRef<History>(EMPTY_HISTORY)
   // Where back/forward is headed: what shows up on the way there (opening a session is async) isn't a visit.
   const going = useRef<{ page: Page; until: number } | null>(null)
@@ -119,6 +120,7 @@ export function App() {
       going.current = { page: target, until: Date.now() + 2000 }
       setPalette(false)
       setSettings(target.kind === "settings")
+      if (target.kind === "settings") setSection(target.id)
       setSpaceSettingsID(target.kind === "space" ? target.id : null)
       if (target.kind === "session") {
         void window.ctrl.openSession(target.id)
@@ -215,7 +217,8 @@ export function App() {
       window.ctrl.onUiSettings((open) => {
         setPalette(false)
         setSpaceSettingsID(null)
-        if (typeof open === "string") openSettingsSection(open)
+        const id = typeof open === "string" && settingsSection(open)
+        if (id) setSection(id)
         setSettings(!!open)
       }),
     [],
@@ -364,7 +367,7 @@ export function App() {
             }}
           />
         )}
-        {settings && <Settings state={state} onClose={closeSettings} onFixTool={fixTool} />}
+        {settings && <Settings state={state} section={section} onSection={setSection} onClose={closeSettings} onFixTool={fixTool} />}
         {editingSpace && (
           <SpaceSettings
             key={editingSpace.id}

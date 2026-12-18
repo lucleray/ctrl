@@ -23,16 +23,22 @@ describe("back / forward history", () => {
   const walk = (...pages) => pages.reduce((h, p) => history.visit(h, p), history.EMPTY_HISTORY)
 
   test("back and forward step like a browser; a new visit drops what was ahead", () => {
-    let h = walk(s("a"), { kind: "settings" }, s("b"))
+    let h = walk(s("a"), { kind: "settings", id: "appearance" }, s("b"))
     h = history.step(h, -1)
-    assert.deepEqual(h.pages[h.index], { kind: "settings" })
+    assert.deepEqual(h.pages[h.index], { kind: "settings", id: "appearance" })
     h = history.step(h, -1)
     assert.deepEqual(h.pages[h.index], s("a"))
     assert.equal(history.step(h, -1), null)
-    assert.deepEqual(history.step(h, 1).pages[1], { kind: "settings" })
+    assert.deepEqual(history.step(h, 1).pages[1], { kind: "settings", id: "appearance" })
     h = history.visit(h, s("c"))
     assert.deepEqual(h.pages, [s("a"), s("c")])
     assert.equal(history.step(h, 1), null)
+  })
+
+  test("each settings section is a page of its own", () => {
+    const h = walk({ kind: "settings", id: "appearance" }, { kind: "settings", id: "shortcuts" })
+    assert.equal(h.pages.length, 2)
+    assert.deepEqual(history.step(h, -1).pages[0], { kind: "settings", id: "appearance" })
   })
 
   test("the same page twice is one visit, and only the last 20 are kept", () => {
