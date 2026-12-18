@@ -917,13 +917,10 @@ const SECTIONS: { id: SectionID; label: string; icon: string; group?: string; ke
   { id: "about", label: "About", icon: "info", keywords: "version" },
 ]
 
-/** Reopening settings comes back to the section you left. */
-let lastSection: SectionID = "appearance"
+export const FIRST_SETTINGS_SECTION: SectionID = "appearance"
 
-/** The next time settings opens, it opens on this section (a toast's "Set up", `ui:settings` with an id). */
-export const openSettingsSection = (id: string) => {
-  if (SECTIONS.some((s) => s.id === id)) lastSection = id as SectionID
-}
+/** A section id from outside (a toast's "Set up", `ui:settings` with an id), or null when there's no such section. */
+export const settingsSection = (id: string): string | null => (SECTIONS.some((s) => s.id === id) ? id : null)
 
 const HIGHLIGHT = "settings-search"
 
@@ -1003,10 +1000,15 @@ function filterRows(root: HTMLElement, terms: string[]): SectionID[] {
 
 export function Settings({
   state,
+  section,
+  onSection,
   onClose,
   onFixTool,
 }: {
   state: AppState
+  /** The section on screen: App keeps it, so reopening settings comes back to it and back/forward walk through them */
+  section: string
+  onSection(id: string): void
   onClose(): void
   onFixTool(id: string): void
 }) {
@@ -1017,7 +1019,7 @@ export function Settings({
   const search = useRef<HTMLInputElement>(null)
   const results = useRef<HTMLDivElement>(null)
   const [showCtrlText, setShowCtrlText] = useState(false)
-  const [active, setActive] = useState<SectionID>(lastSection)
+  const active = (settingsSection(section) ?? FIRST_SETTINGS_SECTION) as SectionID
   const [query, setQuery] = useState("")
   const [found, setFound] = useState<SectionID[]>([])
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -1036,8 +1038,7 @@ export function Settings({
   })
 
   const open = (id: SectionID) => {
-    lastSection = id
-    setActive(id)
+    onSection(id)
     setQuery("")
   }
 
