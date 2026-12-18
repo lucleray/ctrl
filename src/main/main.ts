@@ -1739,7 +1739,13 @@ function registerIpc() {
     if (store.data.archived[sessionID]) store.setArchived([sessionID], false)
     push()
   }
-  ipcMain.handle("session:move", (_e, sessionID: string, spaceID: string | null) => move(sessionID, spaceID))
+  ipcMain.handle("session:move", (_e, sessionID: string, spaceID: string | null) => {
+    // Dropped on a space (not on a session): it goes to the top of that space. A child that would still
+    // nest under its parent there is detached, otherwise dragging a child onto its own space does nothing.
+    const parentID = store.data.parents[sessionID]
+    if (parentID && (store.data.assignments[parentID] ?? null) === spaceID) store.setParent(sessionID, null)
+    move(sessionID, spaceID)
+  })
   ipcMain.handle("session:set-parent", (_e, sessionID: string, parentID: string | null) => {
     if (!store.setParent(sessionID, parentID)) return
     // A child lives with its parent: same as `ctrl session move --parent`.
