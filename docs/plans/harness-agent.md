@@ -1,6 +1,17 @@
 # Plan: every harness through HarnessAgent
 
-Status: plan only, nothing of it is built yet. It comes after the prep work listed below.
+Status: the prep work is done and the spike ran ([results](#spike-results-december-23-2026)). Nothing is built
+in ctrl yet.
+
+## Milestones
+
+Remote first: it adds an entry next to the current harnesses, so nothing people use today can break.
+
+1. **"fx remote", experimental.** fx through HarnessAgent, its tools in a Vercel Sandbox.
+   - **a.** ctrl drives the turns, so the Mac has to be awake.
+   - **b.** A small deployed app drives them, so they survive the Mac sleeping.
+2. **Local sessions through HarnessAgent**, with a local-folder sandbox provider, and moving a session between
+   the Mac and the cloud. The current sources go only once the gaps below are closed.
 
 ## Goal
 
@@ -99,17 +110,30 @@ Check each with a throwaway spike before building:
 - Local stdio MCP servers: use remote MCP servers or host tools instead.
 - Compaction is automatic only (no `/compact`).
 
-## Spike
+## Spike results (December 23, 2026)
 
-A script outside ctrl:
+A script outside ctrl: `@ai-sdk/harness` and `harness-fx` 2.0.13, `sandbox-vercel` 1.0.225, `world-local` 5.7.3.
 
-```text
-local-folder sandbox provider (minimal)
-        │
-opencode or fx session on a local folder
-        │  move
-        ▼
-Vercel Sandbox ──► move back to the local folder
+| Checked | Result |
+|---|---|
+| Clone, fix, test, commit, push | ✅ 18s, 8s of it installing SSH |
+| New sandbox / resumed sandbox | ✅ about 0.5s / 0.2s |
+| Process killed mid-turn | ✅ a new process replays the turn and continues it. The running command comes back as a `tool-error`, though it may have finished |
+| Questions (`ask_user` without `execute`) | ✅ answered from another process with `sendToolResults` |
+| Approval of `git push` only | ✅ approved commands also emit a `tool-approval-request`, with `isAutomatic: true`: skip those |
+| Steer | ✅ taken at the next step |
+| Stop | ⚠️ the turn ends in about 20ms, but its shell command keeps running in the sandbox: ctrl has to kill it |
+| Usage | ✅ with cache reads and writes, per step and per turn |
+| Move to another sandbox | ⚠️ `createSession` refuses another `sandboxId`, but `getSandboxSession` can return any sandbox for it. The conversation follows, the files don't |
+| ctrl's Electron and esbuild bundle | ✅ needs `fx-core.wasm` next to `main.js` (2 MB). `world-local` fails to start once bundled (`Invalid version string: "bundled"`): turns still run, its recovery queue doesn't |
 
-log every stream part: subagents, shells, usage, cache tokens, native questions
-```
+To know when building:
+
+- **One agent `id` for every session.** The world's queue wakes sessions by it, and logs an error every 5
+  seconds for an id nobody registered.
+- **`world-local` is unencrypted** unless it's given a key, and it holds the whole conversation.
+- **The sandbox image has `git` and `gh`, no SSH:** use HTTPS. The sandbox firewall can add the GitHub token to
+  requests, so it never enters the sandbox.
+- **A failing `onSession` must throw,** or the turn goes on in an empty folder.
+
+Not checked: the opencode adapter, subagents, a local-folder sandbox, `world-vercel`.
