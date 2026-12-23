@@ -1,17 +1,28 @@
 # Plan: every harness through HarnessAgent
 
-Status: the prep work is done and the spike ran ([results](#spike-results-december-23-2026)). Nothing is built
+Status: the prep work is done and two spikes ran (results below). Nothing is built
 in ctrl yet.
 
 ## Milestones
 
-Remote first: it adds an entry next to the current harnesses, so nothing people use today can break.
+**The whole agent runs in the sandbox, and ctrl is only the UI over it.** Closing the laptop must not stop a turn.
+That rules out ctrl driving HarnessAgent from the Mac.
 
-1. **"fx remote", experimental.** fx through HarnessAgent, its tools in a Vercel Sandbox.
-   - **a.** ctrl drives the turns, so the Mac has to be awake.
-   - **b.** A small deployed app drives them, so they survive the Mac sleeping.
-2. **Local sessions through HarnessAgent**, with a local-folder sandbox provider, and moving a session between
-   the Mac and the cloud. The current sources go only once the gaps below are closed.
+```text
+ctrl (Mac, phone) ── https + password ──► sandbox
+      UI only                             agent server + sessions
+                                          repo, tools, skills
+                                                │ no secrets
+                                                ▼
+                                          sandbox firewall ─► AI Gateway, GitHub
+                                          (adds the logins)
+```
+
+1. **"opencode remote", experimental.** `opencode serve` in a Vercel Sandbox. ctrl connects its existing opencode
+   client to it.
+2. **The same tools as on the Mac:** GitHub, Kit, skills, then other CLIs.
+3. **fx, then other harnesses.** `fx acp` only speaks over stdio, so it needs a small server in the sandbox.
+   HarnessAgent, running in the sandbox, is one candidate for it.
 
 ## Goal
 
@@ -110,7 +121,28 @@ Check each with a throwaway spike before building:
 - Local stdio MCP servers: use remote MCP servers or host tools instead.
 - Compaction is automatic only (no `/compact`).
 
-## Spike results (December 23, 2026)
+## Spike 2: the agent in the sandbox (December 23, 2026)
+
+opencode 2.4.6 served from a Vercel Sandbox, reached with `@opencode/client`, the library ctrl uses.
+
+| Checked | Result |
+|---|---|
+| A task sent, then no process left on the Mac | ✅ tests, fix, a 60s command, commit and push, all done alone |
+| Reconnecting | ✅ 0.4s, with the whole conversation, tokens and cost |
+| Live streaming | ✅ first text after about 1.5s |
+| Model login added by the firewall | ✅ the sandbox only holds a placeholder key (opencode and fx) |
+| Stopping and waking the sandbox | ✅ 4.3s to stop. 2.3s to be back, with the same address and session |
+| Without the password | ✅ refused (401) |
+| Setup from nothing | ⚠️ about 55s (SSH, opencode): needs a prepared image or snapshot |
+
+- **The image ships opencode 1.x:** ctrl needs 2.x (`@opencode/cli` on npm).
+- **The server has to be started again** each time the sandbox wakes.
+- Not checked: GitHub's login through the firewall, Kit, questions and approvals, stopping an idle sandbox
+  while the laptop is closed, turns longer than the sandbox's time limit.
+
+## Spike 1: HarnessAgent driven from the Mac (December 23, 2026)
+
+Kept for what it says about HarnessAgent. Its model (the agent on the Mac, only its tools in the sandbox) is dropped.
 
 A script outside ctrl: `@ai-sdk/harness` and `harness-fx` 2.0.13, `sandbox-vercel` 1.0.225, `world-local` 5.7.3.
 
